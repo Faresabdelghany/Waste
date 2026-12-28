@@ -94,8 +94,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       ["missed-collection", "high", "driver-app", "open", "Missed collection: BIN-1 at Parkvej 18, 2100 København Ø", "The driver could not collect this stop. Reason: Not presented. Note: No bin at the kerb"],
     )
     assert.deepEqual(
-      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.sharedCollectionPointId, row.driverId, row.customerId, row.agreementId, row.parentTicketId],
-      [seeded.id, failedId, tenant.containers.bin1.id, tenant.properties.parkvej.id, null, tenant.driverId, tenant.customerId, tenant.agreementId, null],
+      [row.routeId, row.pickupId, row.containerId, row.propertyId, row.driverId, row.customerId, row.agreementId, row.parentTicketId],
+      [seeded.id, failedId, tenant.containers.bin1.id, tenant.properties.parkvej.id, tenant.driverId, tenant.customerId, tenant.agreementId, null],
       "the links the event named, the driver the route's actual one, and the customer and agreement BIN-1 served under on the service date",
     )
     assert.deepEqual([row.createdBy, row.sourceEventId, row.assigneeUserAccountId, row.dueAt, row.projectId], [null, event.id, null, null, tenant.projectId], "an event's ticket: nobody's, the event's id, no SLA")
@@ -163,7 +163,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
           occurredAt: NOW,
           dueAt: null,
           assigneeUserAccountId: null,
-          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,
@@ -202,7 +202,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
           occurredAt: NOW,
           dueAt: null,
           assigneeUserAccountId: null,
-          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: null, pickupId: null, containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,
@@ -336,8 +336,8 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
     assert.equal((await openTicketFor(onRoute, context())).outcome, "opened")
     const [routeTicket] = await ticketsFrom(onRoute.id)
     assert.deepEqual(
-      [routeTicket.kind, routeTicket.subject, routeTicket.routeId, routeTicket.pickupId, routeTicket.containerId, routeTicket.propertyId, routeTicket.sharedCollectionPointId, routeTicket.driverId],
-      ["reported-problem", "Problem reported: Safety", seeded.id, null, null, null, null, tenant.driverId],
+      [routeTicket.kind, routeTicket.subject, routeTicket.routeId, routeTicket.pickupId, routeTicket.containerId, routeTicket.propertyId, routeTicket.driverId],
+      ["reported-problem", "Problem reported: Safety", seeded.id, null, null, null, tenant.driverId],
       "on the route: no stop, so no container and no place",
     )
     assert.deepEqual([routeTicket.customerId, routeTicket.agreementId], [null, null], "nor a customer or an agreement")
@@ -607,7 +607,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       const problemId =
         touched === "the office's own"
           ? await withCompany(pool.db, tenant.companyId, async (tx) => {
-              const links = { routeId: seeded.id, pickupId: stop, containerId: tenant.containers.bin2.id, propertyId: tenant.properties.havnegade.id, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
+              const links = { routeId: seeded.id, pickupId: stop, containerId: tenant.containers.bin2.id, propertyId: tenant.properties.havnegade.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
               const draft = { projectId: tenant.projectId, kind: "reported-problem" as const, priority: "medium" as const, source: "phone" as const, subject: "Caller: bin blocked", description: "The customer called: the bin is blocked.", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links, alertId: null }
               return (await openTicket(tx, { companyId: tenant.companyId, draft, createdBy: tenant.officeUserId, sourceEventId: null, newId, now: () => NOW, automation: { send: async () => null, by: null } })).row.id
             })
@@ -735,7 +735,7 @@ describe("resolution.open-tickets", { skip: api.skip || owner.skip }, () => {
       withCompany(pool.db, tenant.companyId, (tx) =>
         openTicket(tx, {
           companyId: tenant.companyId,
-          draft: { projectId: tenant.projectId, kind: "missed-collection", priority: "high", source: "driver-app", subject: "Again", description: "Again", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, alertId: null },
+          draft: { projectId: tenant.projectId, kind: "missed-collection", priority: "high", source: "driver-app", subject: "Again", description: "Again", occurredAt: NOW, dueAt: null, assigneeUserAccountId: null, links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }, alertId: null },
           createdBy: null,
           sourceEventId: event.id,
           newId,

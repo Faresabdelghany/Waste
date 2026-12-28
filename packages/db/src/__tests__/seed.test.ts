@@ -27,8 +27,6 @@ import {
   propertyGroup,
   propertyGroupMember,
   propertyParty,
-  sharedCollectionPoint,
-  sharedCollectionPointMember,
 } from "../schema/customers"
 import { driver } from "../schema/fleet"
 import { company, project, serviceProvider } from "../schema/organisation"
@@ -52,8 +50,6 @@ const REGISTRY_COUNTS = {
   propertyParties: 113,
   propertyGroups: 2,
   propertyGroupMembers: 9,
-  sharedCollectionPoints: 2,
-  sharedCollectionPointMembers: 6,
   agreements: 53,
   subscriptions: 38,
   containers: 107,
@@ -236,7 +232,7 @@ describe("the demo seed's fixed ids", () => {
     assert.deepEqual(Object.keys(registry.serviceFrequencies.harbor), ["freq-weekly", "freq-every-2-weeks", "freq-monthly", "freq-on-demand"])
     assert.ok(registry.customers["company-osterbro-housing"])
     assert.ok(registry.properties["property-parkvej-18"] && registry.properties["property-seed-101"] && registry.properties["property-seed-150"])
-    assert.ok(registry.propertyGroups["group-osterbro-east"] && registry.sharedCollectionPoints["shared-point-17"])
+    assert.ok(registry.propertyGroups["group-osterbro-east"])
     assert.ok(registry.propertyGroupMembers["group-osterbro-east:property-parkvej-18"])
     assert.ok(registry.propertyParties["property-parkvej-18:contact-mikkel:service-contact"])
     assert.ok(registry.agreements["AGR-2408"] && registry.agreements["AGR-2600"] && registry.agreements["AGR-2649"])
@@ -420,7 +416,7 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
     )
   })
 
-  test("the Registry: the catalogue, the customers with their properties, groups and points, the agreements with their subscriptions, and the containers with their placements", async () => {
+  test("the Registry: the catalogue, the customers with their properties and groups, the agreements with their subscriptions, and the containers with their placements", async () => {
     const { registry } = DEMO_IDS
     const [own] = await owner.sql<{ count: number }[]>`select count(*)::int as count from wms.customer where company_id <> ${DEMO_IDS.company}`
     assert.equal(own.count, 0, "a fresh database holds no other company's rows")
@@ -436,8 +432,6 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
       propertyParties: propertyParty,
       propertyGroups: propertyGroup,
       propertyGroupMembers: propertyGroupMember,
-      sharedCollectionPoints: sharedCollectionPoint,
-      sharedCollectionPointMembers: sharedCollectionPointMember,
       agreements: agreement,
       subscriptions: subscription,
       containers: container,
@@ -528,20 +522,10 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
           where p.valid_to is distinct from s.valid_to) as ends`
     assert.deepEqual(strays, { subscriptions: 0, placements: 0, ends: 0 })
 
-    // Groups and points: the Østerbro East members are the Copenhagen properties Østerbro Housing owns; Kongens Nytorv is a located point with no member.
+    // Groups: the Østerbro East members are the Copenhagen properties Østerbro Housing owns.
     const east = await owner.db.select().from(propertyGroupMember).where(eq(propertyGroupMember.propertyGroupId, registry.propertyGroups["group-osterbro-east"]))
     assert.equal(east.length, 7)
     assert.ok(east.some((row) => row.propertyId === registry.properties["property-parkvej-18"]))
-    const [nytorv] = await owner.db.select().from(sharedCollectionPoint).where(eq(sharedCollectionPoint.id, registry.sharedCollectionPoints["shared-point-17"]))
-    assert.deepEqual(
-      [nytorv.kind, nytorv.operatingModel, nytorv.accessMode, nytorv.billingMode, nytorv.status, nytorv.eligibilityDistanceM, nytorv.location],
-      ["underground", "municipal", "open", "municipal", "open", 350, { type: "Point", coordinates: [12.5855, 55.6805] }],
-    )
-    const dockMembers = await owner.db
-      .select()
-      .from(sharedCollectionPointMember)
-      .where(eq(sharedCollectionPointMember.sharedCollectionPointId, registry.sharedCollectionPoints["shared-point-23"]))
-    assert.equal(dockMembers.length, 6)
 
     // Agreements: the fixture's "1 Jan–31 Dec 2026" as a half-open period, a draft from the month its container's collection starts.
     const [agr2408] = await owner.db.select().from(agreement).where(eq(agreement.id, registry.agreements["AGR-2408"]))
@@ -594,7 +578,7 @@ describe("the demo seed against a fresh database", { skip: database.skip }, () =
     const [future] = await owner.db.select().from(containerServicePlacement).where(eq(containerServicePlacement.containerId, registry.containers["asset-seed-91029"]))
     assert.equal(future.validFrom, "2026-10-01")
     const [pair] = await owner.db.select().from(subscription).where(eq(subscription.id, registry.subscriptions["AGR-2600:product-res-240:property-seed-101"]))
-    assert.deepEqual([pair.quantity, pair.propertyId, pair.sharedCollectionPointId, pair.locationId], [2, registry.properties["property-seed-101"], null, registry.properties["property-seed-101"]])
+    assert.deepEqual([pair.quantity, pair.propertyId], [2, registry.properties["property-seed-101"]])
   })
 
   test("a second run writes nothing: not a row, not an updated_at", async () => {

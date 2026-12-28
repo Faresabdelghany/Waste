@@ -169,7 +169,6 @@ describe("the job registry", () => {
       "messaging.send",
       "messaging.collection-reminders",
       "finance.dunning",
-      "customers.propose-right-sizing",
     ])
   })
 
@@ -192,7 +191,6 @@ describe("the job registry", () => {
         "messaging.send": { schedule: null, deleteAfterSeconds: null },
         "messaging.collection-reminders": { schedule: "7 * * * *", deleteAfterSeconds: 86_400 },
         "finance.dunning": { schedule: "23 * * * *", deleteAfterSeconds: 86_400 },
-        "customers.propose-right-sizing": { schedule: "23 3 * * *", deleteAfterSeconds: 604_800 },
       },
     )
   })

@@ -1,39 +1,37 @@
-// Properties, property groups and shared collection points on the
-// prototype's records (Issue #184, slice 9b of #81): the Registry's places
-// and their sets (`@waste/contracts/customers`, imported as types so no zod
-// reaches the bundle; the routes are apps/api/src/routes/{properties,
-// property-groups,shared-collection-points}.ts) as the rows of
-// `customers.properties`, `customers.groups` and `customers.shared`. The
-// forms they write through are lib/data/properties.ts's, whose field ids the
+// Properties and property groups on the prototype's records (Issue #184,
+// slice 9b of #81): the Registry's places and their sets
+// (`@waste/contracts/customers`, imported as types so no zod reaches the
+// bundle; the routes are apps/api/src/routes/{properties,property-groups}.ts)
+// as the rows of `customers.properties` and `customers.groups`. The forms
+// they write through are lib/data/properties.ts's, whose field ids the
 // mappings here speak.
 //
 // A property names its parties — a customer and what it is to the property —
-// through the switched contacts module, a group and a point their member
-// properties through the properties loaded just before them, and each
-// resolves its project through the organisation: by web id on the record,
-// the server's id on a write, refused where the store holds no such row of
-// the kind, an id chip (`customer-<uuid>`) where the row is not loaded. A set
-// is replaced whole through its own route (`PUT /properties/:id/parties`,
-// `PUT …/members`), never on a patch: an edit is the record's `PATCH` for
-// the fields that moved, then the set's `PUT` when the set did, two requests
-// as a station's fractions are. A member already in a group or a point keeps
-// the role it holds; a new one joins in the form's role for new members. A
-// party holds its role over a period (#374), and a record names those in
-// force on the project's today, the set its `PUT` replaces.
+// through the switched contacts module, a group its member properties through
+// the properties loaded just before it, and each resolves its project through
+// the organisation: by web id on the record, the server's id on a write,
+// refused where the store holds no such row of the kind, an id chip
+// (`customer-<uuid>`) where the row is not loaded. A set is replaced whole
+// through its own route (`PUT /properties/:id/parties`, `PUT …/members`), never
+// on a patch: an edit is the record's `PATCH` for the fields that moved, then
+// the set's `PUT` when the set did, two requests as a station's fractions are.
+// A member already in a group keeps the role it holds; a new one joins in the
+// form's role for new members. A party holds its role over a period (#374), and
+// a record names those in force on the project's today, the set its `PUT`
+// replaces.
 //
-// Statuses are the wire's, on the patch: a property active or inactive, a
-// group draft, active or inactive, a point draft, open, restricted or closed,
-// each listed as the adapter's `statuses`, so the lifecycle's other labels
-// (Prospect, On hold, Archived) are refused before the API sees them. What a
-// status gates is the API's (#79): a subscription or a placement at an
-// inactive property or at a point not open nor restricted is its 409, whose
-// sentence the store's toast shows.
+// Statuses are the wire's, on the patch: a property active or inactive, a group
+// draft, active or inactive, each listed as the adapter's `statuses`, so the
+// lifecycle's other labels (Prospect, On hold, Archived) are refused before the
+// API sees them. What a status gates is the API's (#79): a subscription or a
+// placement at an inactive property is its 409, whose sentence the store's
+// toast shows.
 //
 // Ids, rule (b) of the plan on #81: no fixture lends its id. Nothing on
-// fixtures names a property, a group or a point by id, and a property's
-// address — its natural handle, which the seed spells as the fixtures do — is
-// no key on the wire, so every row is `<prefix>-<uuid>` from the start.
-import type { Property, PropertyGroup, PropertyGroupMember, PropertyParty, PropertyPartyHeld, SharedCollectionPoint, SharedCollectionPointMember } from "@waste/contracts/customers"
+// fixtures names a property or a group by id, and a property's address — its
+// natural handle, which the seed spells as the fixtures do — is no key on the
+// wire, so every row is `<prefix>-<uuid>` from the start.
+import type { Property, PropertyGroup, PropertyGroupMember, PropertyParty, PropertyPartyHeld } from "@waste/contracts/customers"
 import { splitList } from "@/lib/prototype/record-values"
 import { periodOn } from "@waste/domain/periods"
 import { SET_MAX } from "@waste/domain/requests"
@@ -44,33 +42,21 @@ import {
   PROPERTY_KINDS,
   PROPERTY_PARTY_ROLES,
   PROPERTY_STATUSES,
-  SHARED_COLLECTION_POINT_ACCESS_MODES,
-  SHARED_COLLECTION_POINT_BILLING_MODES,
-  SHARED_COLLECTION_POINT_KINDS,
-  SHARED_COLLECTION_POINT_MEMBER_ROLES,
-  SHARED_COLLECTION_POINT_OPERATING_MODELS,
-  SHARED_COLLECTION_POINT_STATUSES,
 } from "@waste/domain/registry/vocabulary"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import {
-  ACCESS_MODE_LABELS,
-  BILLING_MODE_LABELS,
   GROUP_MEMBER_FACTS,
   GROUP_PREFIX,
   GROUP_PURPOSE_LABELS,
   isPropertyGroupRecord,
   isPropertyRecord,
-  isSharedPointRecord,
   MEMBER_ROLE_KEY,
   MEMBER_ROLES_KEY,
   MEMBERS_KEY,
   NO_ONE,
-  OPERATING_MODEL_LABELS,
   PARTY_FIELDS,
   PARTY_ROLE_LABELS,
-  POINT_KIND_LABELS,
-  POINT_MEMBER_FACTS,
   PROPERTIES_MODULE,
   PROPERTY_FORM,
   PROPERTY_GROUP_FORM,
@@ -79,10 +65,6 @@ import {
   PROPERTY_KIND_LABELS,
   PROPERTY_PREFIX,
   PROPERTY_RECORD_KIND,
-  SHARED_POINT_FORM,
-  SHARED_POINT_PREFIX,
-  SHARED_POINT_RECORD_KIND,
-  SHARED_POINTS_MODULE,
 } from "@/lib/data/properties"
 
 import { AGREEMENTS_MODULE, isSubscriptionRecord } from "@/lib/data/agreements"
@@ -94,7 +76,7 @@ import { create, get, listAll, patch, put } from "../client"
 import { PartialWrite, patchOf, type Client, type MappingContext, type Resolver, type Resource, type ResourceAdapter, type ServerModule } from "./adapter"
 import { isLocalRefusal, statusLabel, typed, type LocalRefusal } from "@/lib/records/fields"
 import { isCompanyRecord } from "./organisation"
-import { coordinatesFact, coordinatesOf, countOf, createStatusOf, patchStatusOf, pointOf, projectMoved, projectServerIdOf, referenced, refusal, requiredText, sameSet, tokenOf, withStatus } from "./places"
+import { coordinatesFact, coordinatesOf, createStatusOf, patchStatusOf, pointOf, projectMoved, projectServerIdOf, referenced, refusal, requiredText, sameSet, tokenOf, withStatus } from "./places"
 import { todayIn } from "./clock"
 import { referencedServerId } from "./references"
 import { customerAdapter } from "./registry"
@@ -121,9 +103,6 @@ const PICK_CUSTOMERS = "Pick customers"
 const PICK_CUSTOMER = "Pick a customer"
 const PICK_PROPERTIES = "Pick properties"
 const BOTH_OR_NEITHER = "Give both the latitude and the longitude, or neither"
-const POINT_LOCATED = "A shared collection point has a location: give the latitude and longitude"
-const POINT_KEEPS_LOCATION = "A shared collection point keeps a location: give the latitude and longitude"
-const DISTANCE_IS_A_COUNT = "An eligibility distance is a whole number of metres, 1 or more"
 
 const SET_TOO_LONG = `A form names at most ${SET_MAX} of a set; a longer one arrives through an import`
 
@@ -142,7 +121,6 @@ const PROPERTY_LABELS = formLabels(PROPERTY_FORM, {
   "serviceWindow.to": SERVICE_WINDOW_KEYS.to,
 })
 const GROUP_LABELS = { ...formLabels(PROPERTY_GROUP_FORM, { members: MEMBERS_KEY }), status: "Status" }
-const POINT_LABELS = { ...formLabels(SHARED_POINT_FORM, { kind: "pointType", eligibilityDistanceM: "eligibilityDistance", members: MEMBERS_KEY }), status: "Status" }
 
 /**
  * The record's patch, then its set's whole replacement: the answer is the row
@@ -551,180 +529,10 @@ export const propertyGroupAdapter: ResourceAdapter<PropertyGroup, unknown, Group
   },
 }
 
-/** What a point's update carries: a patch of the point, the whole membership, or both, each to its own route. */
-type PointWrite = { point?: object; members?: SharedCollectionPointMember[] }
-
-const POINT_NOUN = "a shared collection point"
-const POINT_MEMBER = "a point member"
-
-const pointToken = (record: BusinessRecord, key: string, tokens: readonly string[], what: string) =>
-  tokenOf(record, key, tokens, what, POINT_NOUN) ?? refusal(key, `A shared collection point needs ${/^[aeiou]/.test(what) ? "an" : "a"} ${what}`)
-
-export const sharedPointAdapter: ResourceAdapter<SharedCollectionPoint, unknown, PointWrite> = {
-  prefix: SHARED_POINT_PREFIX,
-  labels: POINT_LABELS,
-  auditTable: "shared_collection_point",
-  owns: isSharedPointRecord,
-  statuses: SHARED_COLLECTION_POINT_STATUSES,
-  list: (client) => listAll<SharedCollectionPoint>(client, "/shared-collection-points"),
-  toRecord: (point, context) => {
-    const project = referenced(context, "project", point.projectId)
-    const responsible = point.responsibleCustomerId === null ? undefined : referenced(context, CUSTOMER_CHIP, point.responsibleCustomerId)
-    const members = entriesOf(point.members.map((member) => ({ id: member.propertyId, role: member.role })), PROPERTY_PREFIX, context)
-    return {
-      name: point.name,
-      context: `${OPERATING_MODEL_LABELS[point.operatingModel]} · ${ACCESS_MODE_LABELS[point.accessMode]}`,
-      status: statusLabel(point.status),
-      value: countLabel(members.length, "member property", "member properties"),
-      facts: {
-        Type: POINT_KIND_LABELS[point.kind],
-        Address: point.address,
-        Coordinates: coordinatesFact(point.location),
-        "Operating model": OPERATING_MODEL_LABELS[point.operatingModel],
-        Access: ACCESS_MODE_LABELS[point.accessMode],
-        ...(point.accessConditions === null ? {} : { "Access conditions": point.accessConditions }),
-        ...(point.availability === null ? {} : { Availability: point.availability }),
-        ...(point.driverInstructions ? { "Driver instructions": point.driverInstructions } : {}),
-        Billing: BILLING_MODE_LABELS[point.billingMode],
-        ...(point.eligibilityDistanceM === null ? {} : { Eligibility: `Within ${point.eligibilityDistanceM} m` }),
-        ...(responsible === undefined ? {} : { "Responsible customer": responsible.label }),
-        ...(project.name === undefined ? {} : { Project: project.name }),
-        ...roleFacts(members, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER_FACTS),
-      },
-      // As a group's: the facts name the members, since a chip would link to a fixture id.
-      related: [],
-      allowedTransitions: transitionsFrom(SHARED_COLLECTION_POINT_STATUSES, point.status),
-      projectIds: [project.webId],
-      recordKind: SHARED_POINT_RECORD_KIND,
-      submittedValues: {
-        projectId: project.webId,
-        name: point.name,
-        pointType: point.kind,
-        address: point.address,
-        ...coordinatesOf(point.location),
-        eligibilityDistance: point.eligibilityDistanceM === null ? "" : String(point.eligibilityDistanceM),
-        operatingModel: point.operatingModel,
-        availability: point.availability ?? "",
-        accessMode: point.accessMode,
-        accessConditions: point.accessConditions ?? "",
-        driverInstructions: point.driverInstructions ?? "",
-        billingMode: point.billingMode,
-        responsibleCustomerId: responsible?.webId ?? "",
-        ...memberValues(members, SHARED_COLLECTION_POINT_MEMBER_ROLES[0]),
-      },
-    }
-  },
-  toCreateBody: (record, context) => {
-    const projectId = projectServerIdOf(record, context)
-    if (isLocalRefusal(projectId)) return projectId
-    const name = requiredText(record, "name", "A shared collection point", "a name")
-    if (isLocalRefusal(name)) return name
-    const kind = pointToken(record, "pointType", SHARED_COLLECTION_POINT_KINDS, "collection-point type")
-    if (isLocalRefusal(kind)) return kind
-    const address = requiredText(record, "address", "A shared collection point", "an address")
-    if (isLocalRefusal(address)) return address
-    const location = pointOf(record, POINT_LOCATED)
-    if (isLocalRefusal(location)) return location
-    if (location === null) return refusal("latitude", POINT_LOCATED)
-    const eligibilityDistanceM = countOf(record, "eligibilityDistance", DISTANCE_IS_A_COUNT)
-    if (isLocalRefusal(eligibilityDistanceM)) return eligibilityDistanceM
-    const operatingModel = pointToken(record, "operatingModel", SHARED_COLLECTION_POINT_OPERATING_MODELS, "operating model")
-    if (isLocalRefusal(operatingModel)) return operatingModel
-    const accessMode = pointToken(record, "accessMode", SHARED_COLLECTION_POINT_ACCESS_MODES, "access mode")
-    if (isLocalRefusal(accessMode)) return accessMode
-    const billingMode = pointToken(record, "billingMode", SHARED_COLLECTION_POINT_BILLING_MODES, "billing mode")
-    if (isLocalRefusal(billingMode)) return billingMode
-    const responsibleCustomerId = customerServerIdOf(record, "responsibleCustomerId", context)
-    if (isLocalRefusal(responsibleCustomerId)) return responsibleCustomerId
-    const status = createStatusOf(record, SHARED_COLLECTION_POINT_STATUSES, POINT_NOUN)
-    if (isLocalRefusal(status)) return status
-    const members = membersOf(record, undefined, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER, context)
-    if (isLocalRefusal(members)) return members
-    const accessConditions = typed(record, "accessConditions")
-    const availability = typed(record, "availability")
-    const driverInstructions = typed(record, "driverInstructions")
-    return {
-      projectId,
-      name,
-      kind,
-      address,
-      location,
-      ...(eligibilityDistanceM === undefined ? {} : { eligibilityDistanceM }),
-      operatingModel,
-      accessMode,
-      ...(accessConditions === undefined ? {} : { accessConditions }),
-      ...(availability === undefined ? {} : { availability }),
-      ...(driverInstructions === undefined ? {} : { driverInstructions }),
-      billingMode,
-      ...(responsibleCustomerId === null ? {} : { responsibleCustomerId }),
-      ...(status === undefined ? {} : { status }),
-      members,
-    }
-  },
-  toPatchBody: (before, after, context) => {
-    if (projectMoved(before, after)) return refusal("projectId", "A shared collection point stays in its project")
-    const location = pointOf(after, POINT_KEEPS_LOCATION)
-    if (isLocalRefusal(location)) return location
-    if (location === null) return refusal("latitude", POINT_KEEPS_LOCATION)
-    for (const [key, tokens, what] of [
-      ["pointType", SHARED_COLLECTION_POINT_KINDS, "collection-point type"],
-      ["operatingModel", SHARED_COLLECTION_POINT_OPERATING_MODELS, "operating model"],
-      ["accessMode", SHARED_COLLECTION_POINT_ACCESS_MODES, "access mode"],
-      ["billingMode", SHARED_COLLECTION_POINT_BILLING_MODES, "billing mode"],
-    ] as const) {
-      const token = tokenOf(after, key, tokens, what, POINT_NOUN)
-      if (isLocalRefusal(token)) return token
-    }
-    const distance = countOf(after, "eligibilityDistance", DISTANCE_IS_A_COUNT)
-    if (isLocalRefusal(distance)) return distance
-    const responsible = customerServerIdOf(after, "responsibleCustomerId", context)
-    if (isLocalRefusal(responsible)) return responsible
-    const members = membersOf(after, before, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER, context)
-    if (isLocalRefusal(members)) return members
-    const status = patchStatusOf(before, after, SHARED_COLLECTION_POINT_STATUSES, POINT_NOUN)
-    if (isLocalRefusal(status)) return status
-    const point = withStatus(
-      patchOf(before, after, (record) => {
-        const located = pointOf(record, "")
-        const metres = countOf(record, "eligibilityDistance", "")
-        const customer = customerServerIdOf(record, "responsibleCustomerId", context)
-        return {
-          name: typed(record, "name") ?? record.name,
-          kind: typed(record, "pointType"),
-          address: typed(record, "address"),
-          location: isLocalRefusal(located) || located === null ? undefined : located,
-          eligibilityDistanceM: isLocalRefusal(metres) ? undefined : (metres ?? null),
-          operatingModel: typed(record, "operatingModel"),
-          accessMode: typed(record, "accessMode"),
-          accessConditions: typed(record, "accessConditions") ?? null,
-          availability: typed(record, "availability") ?? null,
-          driverInstructions: typed(record, "driverInstructions") ?? null,
-          billingMode: typed(record, "billingMode"),
-          responsibleCustomerId: isLocalRefusal(customer) ? undefined : customer,
-        }
-      }),
-      before,
-      status,
-      SHARED_COLLECTION_POINT_STATUSES,
-    )
-    const moved = membersMoved(before, members, SHARED_COLLECTION_POINT_MEMBER_ROLES, POINT_MEMBER, context)
-    if (point === null && !moved) return null
-    const write: PointWrite = { ...(point === null ? {} : { point }), ...(moved ? { members } : {}) }
-    return write
-  },
-  create: (client, body) => create<SharedCollectionPoint>(client, "/shared-collection-points", body).then((created) => created.body),
-  update: (client, serverId, write) => {
-    return patchThenReplace<SharedCollectionPoint>(client, `/shared-collection-points/${serverId}`, write.point, `/shared-collection-points/${serverId}/members`, write.members === undefined ? undefined : { members: write.members })
-  },
-}
-
 /** Customers › Properties: the service addresses and who their customers are. */
 export const propertiesModule = { ...PROPERTIES_MODULE, resources: [propertyAdapter] } satisfies ServerModule
 
 /** Customers › Property Groups, after the properties they gather. */
 export const propertyGroupsModule = { ...PROPERTY_GROUPS_MODULE, resources: [propertyGroupAdapter] } satisfies ServerModule
-
-/** Customers › Shared Points, after the properties they serve. */
-export const sharedPointsModule = { ...SHARED_POINTS_MODULE, resources: [sharedPointAdapter] } satisfies ServerModule
 
 export type { Client }

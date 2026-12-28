@@ -28,9 +28,9 @@ import { bookBulky, bulkyAreaOf, bulkyDaysOf, replaceBulkyItems, requireBookable
 import { projectToday } from "@waste/db/query/project-clock"
 import { agreement } from "@waste/db/schema/agreements"
 import { bulkyBooking } from "@waste/db/schema/bulky"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { onlyABookedBooking } from "@waste/domain/execution/bulky"
-import { placeOf, refuseUnservedPlace } from "@waste/domain/registry/served-places"
+import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
 import { ACTIVE_CUSTOMER_STATUSES } from "@waste/domain/registry/vocabulary"
 import { refuseUnless } from "@waste/domain/status-gates"
 import { and, eq, gte, lte } from "drizzle-orm"
@@ -45,7 +45,7 @@ import { created, describeCreated, describeJson, IdParam, routes } from "../oper
 import { pageAt } from "../pagination"
 import { describeProblem, invalidRequest, problem } from "../problem"
 import { scoped } from "../scoped"
-import { NOT_AN_AGREEMENT, requireCustomer, requireProperty, requireSharedCollectionPoint, requireWasteFraction, type Scope } from "./references"
+import { NOT_AN_AGREEMENT, requireCustomer, requireProperty, requireWasteFraction, type Scope } from "./references"
 import { stamp } from "./shared"
 
 const MODULE = "operate.bulky-bookings"
@@ -67,23 +67,14 @@ async function lockedBooked(tx: Tx, principal: Principal, id: string, command: "
   return row
 }
 
-/** The project a place a query names belongs to, among the caller's: the 400 at its field otherwise. */
-async function placeProject(tx: Tx, principal: Principal, place: { propertyId?: string; sharedCollectionPointId?: string }): Promise<string> {
-  if (place.propertyId !== undefined) {
-    const [found] = await tx
-      .select({ projectId: property.projectId })
-      .from(property)
-      .where(and(eq(property.companyId, principal.companyId), inProjects(property.projectId, principal), eq(property.id, place.propertyId)))
-      .limit(1)
-    if (found === undefined) throw invalidRequest("query", [{ path: "propertyId", message: "Not a property of the projects this account works in" }])
-    return found.projectId
-  }
+/** The project the property a query names belongs to, among the caller's: the 400 at its field otherwise. */
+async function placeProject(tx: Tx, principal: Principal, propertyId: string): Promise<string> {
   const [found] = await tx
-    .select({ projectId: sharedCollectionPoint.projectId })
-    .from(sharedCollectionPoint)
-    .where(and(eq(sharedCollectionPoint.companyId, principal.companyId), inProjects(sharedCollectionPoint.projectId, principal), eq(sharedCollectionPoint.id, place.sharedCollectionPointId ?? "")))
+    .select({ projectId: property.projectId })
+    .from(property)
+    .where(and(eq(property.companyId, principal.companyId), inProjects(property.projectId, principal), eq(property.id, propertyId)))
     .limit(1)
-  if (found === undefined) throw invalidRequest("query", [{ path: "sharedCollectionPointId", message: "Not a shared collection point of the projects this account works in" }])
+  if (found === undefined) throw invalidRequest("query", [{ path: "propertyId", message: "Not a property of the projects this account works in" }])
   return found.projectId
 }
 
@@ -98,7 +89,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         operationId: "listBulkyBookings",
         summary: "The projects' bulky bookings",
         description:
-          "One page of the Bulky Bookings of the projects the caller works in, oldest first (ids are time-ordered), each with its items in the order listed and its live stop — the planned one, or the one that collected it — and its status read from the two: `booked`, `routed`, `collected` or `cancelled`. `projectId` narrows it to one of those projects (naming another is refused); `status`, `customerId`, `propertyId`, `sharedCollectionPointId` and `planningAreaId` to one of each; `from` and `to` to a window of the booking's day, both inclusive. Hand `nextCursor` back as `cursor` for the next page.",
+          "One page of the Bulky Bookings of the projects the caller works in, oldest first (ids are time-ordered), each with its items in the order listed and its live stop — the planned one, or the one that collected it — and its status read from the two: `booked`, `routed`, `collected` or `cancelled`. `projectId` narrows it to one of those projects (naming another is refused); `status`, `customerId`, `propertyId` and `planningAreaId` to one of each; `from` and `to` to a window of the booking's day, both inclusive. Hand `nextCursor` back as `cursor` for the next page.",
         module: MODULE,
         action: "view",
         query: BulkyBookingListQuery,
@@ -108,7 +99,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         },
       },
       async (c) => {
-        const { limit, cursor, projectId, status, customerId, propertyId, sharedCollectionPointId, planningAreaId, from, to } = c.req.valid("query")
+        const { limit, cursor, projectId, status, customerId, propertyId, planningAreaId, from, to } = c.req.valid("query")
         const at = pageAt({ cursor, limit })
         const tx = c.get("tx")
         const principal = c.get("principal")
@@ -121,7 +112,6 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
           status === undefined ? undefined : bookingStatusIs(status),
           customerId === undefined ? undefined : eq(bulkyBooking.customerId, customerId),
           propertyId === undefined ? undefined : eq(bulkyBooking.propertyId, propertyId),
-          sharedCollectionPointId === undefined ? undefined : eq(bulkyBooking.sharedCollectionPointId, sharedCollectionPointId),
           planningAreaId === undefined ? undefined : eq(bulkyBooking.planningAreaId, planningAreaId),
           from === undefined ? undefined : gte(bulkyBooking.day, from),
           to === undefined ? undefined : lte(bulkyBooking.day, to),
@@ -140,7 +130,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         operationId: "getBulkyAvailability",
         summary: "The days a place may be booked for a bulky collection",
         description:
-          "The days of the window, both ends included, a place — `propertyId` or `sharedCollectionPointId`, one of the two, of a project the caller works in (400 at the field otherwise), and of `projectId` where the query names one (400 at `projectId` for a project the caller does not work in, at the place's field for a place of another) — may book a bulky collection on: each day after the project's today, on its clock, that a planned or ready route of the project runs on, in date order, with how many such routes run and how many bookings not cancelled are for it. A day no route runs on is not listed: add the route first. The window is at most 92 days.",
+          "The days of the window, both ends included, a place — the property `propertyId` names, of a project the caller works in (400 at the field otherwise), and of `projectId` where the query names one (400 at `projectId` for a project the caller does not work in, at `propertyId` for a property of another) — may book a bulky collection on: each day after the project's today, on its clock, that a planned or ready route of the project runs on, in date order, with how many such routes run and how many bookings not cancelled are for it. A day no route runs on is not listed: add the route first. The window is at most 92 days.",
         module: MODULE,
         action: "view",
         query: BulkyAvailabilityQuery,
@@ -150,13 +140,12 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         },
       },
       async (c) => {
-        const { projectId: named, propertyId, sharedCollectionPointId, from, to } = c.req.valid("query")
+        const { projectId: named, propertyId, from, to } = c.req.valid("query")
         const tx = c.get("tx")
         const principal = c.get("principal")
         if (named !== undefined) requireProject(principal, named, "projectId", "query")
-        const projectId = await placeProject(tx, principal, { propertyId, sharedCollectionPointId })
-        if (named !== undefined && named !== projectId)
-          throw invalidRequest("query", [{ path: propertyId !== undefined ? "propertyId" : "sharedCollectionPointId", message: NOT_THE_PROJECTS_PLACE }])
+        const projectId = await placeProject(tx, principal, propertyId)
+        if (named !== undefined && named !== projectId) throw invalidRequest("query", [{ path: "propertyId", message: NOT_THE_PROJECTS_PLACE }])
         const scope: Scope = { companyId: principal.companyId, projectId }
         const today = await projectToday(tx, scope, now)()
         const days = await bulkyDaysOf(tx, scope, { from, to }, today)
@@ -168,7 +157,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
       {
         operationId: "createBulkyBooking",
         summary: "Book a bulky collection",
-        description: `Books a bulky collection for a customer: at one of the two places — a property or a shared collection point of the agreement's project — on a day, of a waste fraction, with its items (at least one, each a description and a count), under an agreement of a project the caller works in (400 at \`agreementId\` otherwise). The customer is the company's (400) and the agreement's (400 at \`customerId\`), the place the project's (400 at its field) and the fraction the company's (400). Then the rows: the customer active (409), the place served — an active property, an open or restricted point (409); the agreement signed, in force on the day, and serving the place that day through a subscription there (409 each); then the day: ${DAY_REFUSALS} (409). The booking names no product and its collection is charged nothing. It keeps the planning area its place lies in that day, null for none, and stands \`booked\` until the office routes it as a stop (\`POST /routes/{id}/pickups\` with \`service: bulky\`). \`bulky-booking-booked\` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290). The same statement answers the citizen portal's door (#383).`,
+        description: `Books a bulky collection for a customer: at a property of the agreement's project, on a day, of a waste fraction, with its items (at least one, each a description and a count), under an agreement of a project the caller works in (400 at \`agreementId\` otherwise). The customer is the company's (400) and the agreement's (400 at \`customerId\`), the place the project's (400 at its field) and the fraction the company's (400). Then the rows: the customer active (409), the property active (409); the agreement signed, in force on the day, and serving the place that day through a subscription there (409 each); then the day: ${DAY_REFUSALS} (409). The booking names no product and its collection is charged nothing. It keeps the planning area its place lies in that day, null for none, and stands \`booked\` until the office routes it as a stop (\`POST /routes/{id}/pickups\` with \`service: bulky\`). \`bulky-booking-booked\` is written to the outbox with the booking as answered, from which the customer is sent the project's notice where a rule names one (O16 of #290). The same statement answers the citizen portal's door (#383).`,
         module: MODULE,
         action: "create",
         body: BulkyBookingCreate,
@@ -191,13 +180,12 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         const scope: Scope = { companyId: principal.companyId, projectId: found.projectId }
         const customerStatus = await requireCustomer(tx, principal.companyId, body.customerId)
         const propertyStatus = await requireProperty(tx, scope, body.propertyId)
-        const pointStatus = await requireSharedCollectionPoint(tx, scope, body.sharedCollectionPointId)
         await requireWasteFraction(tx, principal.companyId, body.wasteFractionId)
-        const place = { propertyId: body.propertyId ?? null, sharedCollectionPointId: body.sharedCollectionPointId ?? null }
+        const place = { propertyId: body.propertyId }
         // The agreement's customer is the body's own field, a 400 asked before any 409.
         await requireCustomersAgreement(tx, scope, { customerId: body.customerId, agreementId: body.agreementId, day: body.day })
         refuseUnless(customerStatus, ACTIVE_CUSTOMER_STATUSES, INACTIVE_CUSTOMER)
-        refuseUnservedPlace(placeOf(propertyStatus, pointStatus), "booking")
+        refuseUnservedPlace(propertyStatus, "booking")
         const today = await projectToday(tx, scope, now)()
         const id = await bookBulky(tx, scope, newId(), { ...body, place, note: body.note ?? null, bookedBy: principal.user.id }, today)
         const row = await findBooking(tx, principal, id)
@@ -253,7 +241,7 @@ export function bulkyBookingRoutes(deps: RouteDeps) {
         const principal = c.get("principal")
         const current = await lockedBooked(tx, principal, id, "change")
         const scope: Scope = { companyId: principal.companyId, projectId: current.projectId }
-        const place = { propertyId: current.propertyId, sharedCollectionPointId: current.sharedCollectionPointId }
+        const place = { propertyId: current.propertyId }
         const moved = fields.day !== undefined && fields.day !== current.day
         let newDay = {}
         if (moved) {

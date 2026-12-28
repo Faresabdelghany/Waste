@@ -90,11 +90,7 @@ _Avoid_: Audit
 
 **Property Group**:
 A managed grouping of properties that share administration, reporting, service rules, or agreements.
-_Avoid_: Shared collection point, customer
-
-**Shared Collection Point**:
-A physical collection location whose services and containers are shared by several participating properties or organizations.
-_Avoid_: Property group, warehouse
+_Avoid_: Customer
 
 **Agreement**:
 An effective-dated commercial or service entitlement between the company and a customer.
@@ -112,14 +108,6 @@ _Avoid_: Request, case (that is a Ticket), exemption (that is one kind)
 The office's verdict on an Application: granted, partly granted or refused, with what it holds the customer to, the period a grant is in force, and how to appeal anything less than a grant in full. Appended, never rewritten: an appeal reopens the Application and the next Decision follows the last.
 _Avoid_: Approval (a controlled change's), ruling
 
-**Lead**:
-A prospect the office is working to win, in one project: who they are, as the Customer made from them would carry it, where they came from, and the calls, e-mails, meetings and site visits recorded on them. Open, qualified, won or lost; won only by a Quotation's acceptance, which makes the Customer or names the one the lead already was.
-_Avoid_: Prospect (as a record), opportunity, deal, contact (that is a Customer's)
-
-**Quotation**:
-An offer to a Lead: products at places, each priced by the Price Engine on the day service would start and frozen with the row that won, and the first day the offer no longer stands. Drafted, sent, then accepted, declined or withdrawn; expired is a reading of its validity, never a status. Its acceptance converts it into a Customer, an Agreement and its Subscriptions.
-_Avoid_: Quote (in UI copy), offer, estimate, proposal (that is a right-sizing's)
-
 **Service frequency**:
 The promised collection cadence — a small reusable, project-scoped frequency record (collections per week plus weeks or days between) referenced by containers and products; agreements store none of their own and display what the assigned container inherits. It constrains scheme recurrence, never generates dates.
 _Avoid_: Pickup setting, billing frequency, recurrence (the scheme's cadence)
@@ -131,7 +119,7 @@ A sellable service definition with a category, unit, service level, components, 
 _Avoid_: Collection, service provider offering
 
 **Container**:
-A physical bin, tank, or unit tracked at a location within a project, classified by container type and waste fraction, serviced inside a Planning Area while in service, and optionally paired with a sensor or bound to an agreement.
+A physical bin, tank, or unit tracked at a location within a project, classified by container type and waste fraction, serviced inside a Planning Area while in service, and optionally bound to an agreement.
 _Avoid_: Container type, stock movement, inventory quantity, generic asset
 
 **Asset**:
@@ -139,7 +127,7 @@ An umbrella navigation term for physical-resource registries; it is not a separa
 _Avoid_: Container when referring to a specific physical bin, tank, or unit
 
 **Container Service Placement**:
-The effective-dated record, owned by the Registry, of where a Container serves: the property or shared collection point, the agreement, the product, and the waste fraction. A Container has at most one placement valid at a time.
+The effective-dated record, owned by the Registry, of where a Container serves: the property, the agreement, the product, and the waste fraction. A Container has at most one placement valid at a time.
 _Avoid_: Installation record, container location, container address
 
 **Container Asset State**:
@@ -187,24 +175,8 @@ A destination where a route unloads collected material and records weight or dis
 _Avoid_: Depot, warehouse
 
 **Transfer Station**:
-An Unloading Station that holds what is tipped there and sends it on in Outbound Loads to the site that treats or disposes of it. What it holds loose is read by project and fraction: what Unloads tipped there by their weight review, less what Outbound Loads took away and what was pressed into Bales not voided, plus the office's adjustments after a stock count. It is stored nowhere and may read below zero. Its Bales are its Commodity Stock.
+An Unloading Station that holds what is tipped there and sends it on in Outbound Loads to the site that treats or disposes of it. What it holds loose is read by project and fraction: what Unloads tipped there by their weight review, less what Outbound Loads took away, plus the office's adjustments after a stock count. It is stored nowhere and may read below zero.
 _Avoid_: Depot, warehouse, transfer note (the document)
-
-**Grade**:
-A saleable quality of sorted material a sorting facility presses into Bales and sells — clear PET, natural HDPE, mixed paper — sorted from one waste fraction, set once. Company-wide master data; a retired grade takes no new Bale or Sales Contract.
-_Avoid_: Commodity (the trade as a whole), material type, quality class, waste fraction (what is collected; a grade is what is sold)
-
-**Bale**:
-A pressed bale of one Grade at a Transfer Station: its number, its net weight, when it was pressed and where it stands in the yard. Its kilograms leave the station's loose stock of the grade's fraction. A bale stands in stock until it is shipped, or is voided with a reason when it should never have been; it is never deleted.
-_Avoid_: Lot, pallet, batch
-
-**Commodity Stock**:
-What a Transfer Station holds in Bales, read by project and Grade: the bales in stock, counted and weighed. It is stored nowhere.
-_Avoid_: Inventory (the containers' ledger), stock (alone, which is the loose material)
-
-**Sales Contract**:
-A Grade sold to a buyer, one of the company's Customers, over a period: so many kilograms at a price per tonne in the project's currency, which changes from a day as a chain of prices inside the contract's period. It stands open, or is cancelled with a reason when it should never have been; one that ends early has its last day moved.
-_Avoid_: Agreement (what a customer pays the company for service), offtake (in copy), Subscription
 
 **Treatment**:
 How a waste fraction is handled once collected: reuse, recycling (composting and digestion among it), energy recovery, or disposal.
@@ -225,18 +197,6 @@ _Avoid_: Reorder level, safety stock, par level
 **Decommission Reason**:
 Why a container was scrapped: one of the company's own list, kept in the master data, which a decommission names beside an optional note. A reason is retired rather than deleted, so a decommission given it still reads it.
 _Avoid_: Scrap code, disposal reason, retirement reason
-
-**Sensor**:
-A fill-level device the company owns, identified by the identifier its network knows it by, which reports how full the Container it is paired with is. A Sensor is retired rather than deleted; a retired one's readings are refused.
-_Avoid_: Device (the Driver App's phone), IoT unit, tag
-
-**Sensor Pairing**:
-The effective-dated record that a Sensor measures a Container, with the full threshold, in whole percent, at which the container is full enough to raise an Alert. A Sensor measures one Container at a time, and a Container is measured by one Sensor at a time; the pairing is the bin's, not its place's, so it outlives a move. A pairing may book an emptying: a filling then puts the office's emptying of the container on the earliest route of its round ahead of its next scheduled emptying, where one runs and its vehicle takes the bin, and the Alert says what came of it.
-_Avoid_: Installation, assignment, mounting
-
-**Fill Reading**:
-One measurement a Sensor sent: when it was measured, how full the Container was in whole percent, and the battery and signal strength where the vendor reports them. Readings are a ledger a vendor's integration appends; a reading is tied to the Sensor Pairing in force on its day.
-_Avoid_: Telemetry (as the record), ping, measurement
 
 **Hauler / Service Provider**:
 An external organization, typically a hauler, that delivers collection work for a company within awarded Service Areas and is settled for it through Settlements. It is Active while it works for the company and Inactive once the relationship has ended: an inactive provider keeps everything already recorded against it, and is given no new route, collection group, vehicle, driver or award. It is deactivated only once it holds no live work.
@@ -297,7 +257,7 @@ A Pickup the office books whose service is not an emptying: a delivery, a remova
 _Avoid_: Job, task (a Ticket's kind), collection
 
 **Bulky Booking**:
-A Customer's booked collection of bulky items at one of their places, a Property or a Shared Collection Point, on a day after today that a planned or ready Route of the Project runs on: the Agreement it is made under, the waste fraction and the items, each a description and a count. The office adds the Route first; a day takes any number of bookings. The office then routes the booking as a Pickup at its address with no container, on a Route running on its day. It names no Product and its completion is charged nothing; one made under a Bulky Schedule before 2026-12-27 keeps its Product and is charged at it. Booked, routed, collected or cancelled is read from its cancellation and its stop; a stop missed leaves it booked, the office's to move and route again.
+A Customer's booked collection of bulky items at one of their Properties, on a day after today that a planned or ready Route of the Project runs on: the Agreement it is made under, the waste fraction and the items, each a description and a count. The office adds the Route first; a day takes any number of bookings. The office then routes the booking as a Pickup at its address with no container, on a Route running on its day. It names no Product and its completion is charged nothing; one made under a Bulky Schedule before 2026-12-27 keeps its Product and is charged at it. Booked, routed, collected or cancelled is read from its cancellation and its stop; a stop missed leaves it booked, the office's to move and route again.
 _Avoid_: Order, reservation, appointment, Work Order (a Work Order is of a container)
 
 **Clearance**:
@@ -313,7 +273,7 @@ A Planning Area's recurring bulky days with their slots and Product. Removed on 
 _Avoid_: using the term in the product
 
 **Pickup Exception**:
-A Pickup whose outcome the customer caused — failed or skipped for a driver's reason other than capacity or safety, or completed but tagged with a Contaminant Code. It may be charged under its project's rules, the first few in a window free and the rest stepped up a ladder of products, and is read in its Property's or Shared Collection Point's exception history.
+A Pickup whose outcome the customer caused — failed or skipped for a driver's reason other than capacity or safety, or completed but tagged with a Contaminant Code. It may be charged under its project's rules, the first few in a window free and the rest stepped up a ladder of products, and is read in its Property's exception history.
 _Avoid_: Alert, exception (unqualified — the alerts module's legacy id), deviation, missed collection (a missed collection is the operator's)
 
 **Contaminant Code**:
@@ -365,12 +325,8 @@ Evidence that work occurred, such as time, GPS, photo, weight, signature, or dri
 _Avoid_: Route status, customer note
 
 **Fill Estimate**:
-How full a stop's container was when the driver emptied it, judged by eye: empty, a quarter, half, three quarters, full or overflowing. Recorded from the Driver App on a stop with a container, a later estimate of the same stop replacing it; what right-sizing reads. It is the driver's alone: an inspector's "overfilled" is a finding, not an estimate.
-_Avoid_: Fill level reading (a sensor's), weight, capacity
-
-**Right-sizing Proposal**:
-A subscription's container a size down or up — the product of the same project, kind, fraction and frequency the catalogue sells the next size of — or its collections fewer or more where it sells none, proposed from the drivers' latest Fill Estimates. It changes nothing until the office approves it: a size into the subscription's change from a day, the price following the product, refused when the subscription changed since the proposal was made; a frequency as a decision the office then makes in the scheme. Dismissed with why, and proposed again only on newer estimates.
-_Avoid_: Recommendation, upsell, automatic resize
+How full a stop's container was when the driver emptied it, judged by eye: empty, a quarter, half, three quarters, full or overflowing. Recorded from the Driver App on a stop with a container, a later estimate of the same stop replacing it. It is the driver's alone: an inspector's "overfilled" is a finding, not an estimate.
+_Avoid_: Fill level reading, weight, capacity
 
 **Field Inspection**:
 An inspector's visit to a container or a property — exactly one — with what it came to (compliant, a minor or a major finding), what was found, a note and photos. The office corrects it while it is open and closes it once done; a closed inspection changes no more. It changes nothing it names: a finding is followed up by a ticket or a change the office makes.
@@ -435,7 +391,7 @@ A Message a project sends a Customer on its own account when something happens t
 _Avoid_: Notification, alert, automatic e-mail, push
 
 **Alert**:
-A condition that requires attention, notification, or acknowledgement and may create or link to a ticket. It is acknowledged and resolved, and links to at most one Ticket. The office raises one by hand; the worker's rules raise one per occurrence of a route not started, a device silent, a licence running out, a ticket overdue, a position stale, a Container filled past its Sensor Pairing's threshold, an Outbound Load not received, weighed beyond the tolerance or over its vehicle's payload, or a route that never tipped — an overdue ticket's alert is about that Ticket, never a new one — and resolve it when the condition clears.
+A condition that requires attention, notification, or acknowledgement and may create or link to a ticket. It is acknowledged and resolved, and links to at most one Ticket. The office raises one by hand; the worker's rules raise one per occurrence of a route not started, a device silent, a licence running out, a ticket overdue, a position stale, an Outbound Load not received, weighed beyond the tolerance or over its vehicle's payload, or a route that never tipped — an overdue ticket's alert is about that Ticket, never a new one — and resolve it when the condition clears.
 _Avoid_: Ticket, insight
 
 **Team**:

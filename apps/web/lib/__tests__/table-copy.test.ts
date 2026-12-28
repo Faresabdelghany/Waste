@@ -4,9 +4,6 @@ import { describe, test } from "node:test"
 import { problemOfResponse, UNREACHABLE_STATUS } from "../api/client"
 import { unansweredProblem } from "../api/problem"
 import { KEPT_ON_API } from "../api/records/server-records"
-import { RIGHT_SIZING_MIN } from "@waste/domain/inspections/right-sizing"
-
-import { RIGHT_SIZING_SCHEMA } from "../data/right-sizing"
 import { awaitedRowsSentence, emptyTableHint, listCountLabel, NARROWED_HINT, pageRangeLabel, recordCountLabel } from "../table-copy"
 
 describe("recordCountLabel", () => {
@@ -95,9 +92,5 @@ describe("emptyTableHint", () => {
     assert.equal(emptyTableHint({ narrowed: true, waiting: null, moduleHint }), NARROWED_HINT)
     assert.equal(emptyTableHint({ narrowed: false, waiting: "Loading records…", moduleHint }), null)
     assert.equal(emptyTableHint({ narrowed: false, waiting: null }), null, "a module with no hint says only that there are no records yet")
-  })
-
-  test("the right-sizing list says how many fill estimates a container needs before anything is proposed", () => {
-    assert.match(RIGHT_SIZING_SCHEMA.emptyHint ?? "", new RegExp(`needs ${RIGHT_SIZING_MIN} fill estimates for a container`))
   })
 })

@@ -76,14 +76,7 @@ describe("a duplicate name notice", () => {
     assert.equal(serverHoldsUnique("fleet.vehicles", "registrationNumber"), true)
   })
 
-  test("a lead is named by its name field, inside its project, the form's or the one an edit names; agreements are never judged", () => {
-    const lead = row("lead-1", "L-0012 · Hansen ApS", { recordKind: "Lead", projectIds: ["project-a"], submittedValues: { name: "Hansen ApS", projectId: "project-a" } })
-    const create = { key: "customers.sales.lead", nameField: "name", recordKind: "Lead" } as const
-    const edit = { key: "customers.sales.lead.edit", nameField: "name", recordKind: "Lead" } as const
-    assert.deepEqual(duplicateNameNotice(create, { name: " hansen aps", projectId: "project-a" }, [lead], onApi), { fieldId: "name", text: "A lead named Hansen ApS already exists.", recordId: "lead-1" })
-    assert.equal(duplicateNameNotice(create, { name: "Hansen ApS", projectId: "project-b" }, [lead], onApi), undefined)
-    assert.equal(duplicateNameNotice(edit, { name: "Hansen ApS" }, [lead], { ...onApi, projectId: "project-b" }), undefined)
-    assert.equal(duplicateNameNotice(edit, { name: "Hansen ApS" }, [lead], { except: ["lead-1"], onApi: true, projectId: "project-a" }), undefined)
+  test("agreements are never judged", () => {
     assert.equal(NAMED_KINDS["customers.agreements"], undefined)
   })
 })

@@ -24,7 +24,6 @@ export const pickupColumns = {
   contaminantCodeId: pickup.contaminantCodeId,
   note: pickup.note,
   propertyId: pickup.propertyId,
-  sharedCollectionPointId: pickup.sharedCollectionPointId,
   location: pickup.location,
   wasteFractionId: pickup.wasteFractionId,
   arrivedAt: pickup.arrivedAt,
@@ -55,7 +54,6 @@ export function pickupOf(row: PickupRow): Pickup {
     contaminantCodeId: row.contaminantCodeId,
     note: row.note,
     propertyId: row.propertyId,
-    sharedCollectionPointId: row.sharedCollectionPointId,
     // The column is flat and refuses a third ordinate on write: what it holds is the contracts' `FlatPoint`.
     location: row.location as FlatPoint | null,
     wasteFractionId: row.wasteFractionId,

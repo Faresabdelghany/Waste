@@ -6,10 +6,7 @@
 // delete: a group an agreement or a report names is behind those records, and
 // `status: "inactive"` is what "remove a group" means here.
 //
-// A Property Group is not a Shared Collection Point. A Group is
-// administrative — one invoice, one report, one agreement — and a Point is a
-// physical place where several properties put their waste; a Property may
-// belong to both, and the two are separate resources for that reason.
+// A Group is administrative: one invoice, one report, one agreement.
 //
 // A Group is project-scoped, so every statement carries the tenant and
 // `inProjects` (auth/projects.ts): a caller reads the groups of the projects

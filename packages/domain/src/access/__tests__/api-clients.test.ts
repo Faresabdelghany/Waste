@@ -12,8 +12,8 @@ describe("machineGrants", () => {
     for (const withheld of MACHINE_WITHHELD_MODULES) assert.equal(grants.some((grant) => grant.moduleKey === withheld), false, withheld)
     assert.equal(grants.length, administrator.grants.length - MACHINE_WITHHELD_MODULES.length)
     assert.deepEqual(
-      grants.find((grant) => grant.moduleKey === "resources.sensors"),
-      administrator.grants.find((grant) => grant.moduleKey === "resources.sensors"),
+      grants.find((grant) => grant.moduleKey === "resources.containers"),
+      administrator.grants.find((grant) => grant.moduleKey === "resources.containers"),
     )
   })
 

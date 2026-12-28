@@ -25,7 +25,7 @@
 // *of that route* through `pickup_route_id_project_key` (the shape a proof's
 // reference has, with `ticket_pickup_shape` saying a pickup names its route,
 // since Postgres leaves a composite key with a null member unchecked), a
-// container, a property, a shared collection point, an agreement, a driver, a
+// container, a property, an agreement, a driver, a
 // customer (the company's, since a Customer is), and a parent ticket through
 // the table's own project key, `ticket_parent_shape` refusing a ticket its own
 // parent — any, several or none, since an internal task is a ticket about
@@ -128,7 +128,7 @@ import { exactlyOne, literal, lowercase, oneOf, positive } from "./checks"
 import { geometry, validGeometry } from "./geometry"
 import { id, projectScoped, recorded, tenant, timestamps } from "./columns"
 import { container } from "./containers"
-import { customer, property, sharedCollectionPoint } from "./customers"
+import { customer, property } from "./customers"
 import { pickup, route } from "./execution"
 import { driver, vehicle } from "./fleet"
 import { outboundLoad } from "./haul-out"
@@ -454,7 +454,6 @@ export const ticket = wms.table(
     pickupId: uuid(),
     containerId: uuid(),
     propertyId: uuid(),
-    sharedCollectionPointId: uuid(),
     agreementId: uuid(),
     driverId: uuid(),
     customerId: uuid(),
@@ -495,7 +494,6 @@ export const ticket = wms.table(
     projectReference(t, [t.routeId, t.pickupId], pickup, [pickup.routeId, pickup.id]),
     projectReference(t, [t.containerId], container),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
     projectReference(t, [t.agreementId], agreement),
     projectReference(t, [t.driverId], driver),
     tenantReference(t, [t.customerId], customer),
@@ -552,7 +550,6 @@ export const ticket = wms.table(
     tenantIndex(t, t.pickupId),
     tenantIndex(t, t.containerId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.sharedCollectionPointId),
     tenantIndex(t, t.agreementId),
     tenantIndex(t, t.driverId),
     tenantIndex(t, t.customerId),

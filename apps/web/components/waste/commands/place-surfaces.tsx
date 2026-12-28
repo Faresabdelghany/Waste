@@ -1,7 +1,6 @@
 "use client"
-// Properties, property groups and shared collection points on the Pilot
-// (Issue #184, slice 9b of #81): the command surfaces of
-// `customers.properties`, `customers.groups` and `customers.shared`. Each
+// Properties and property groups on the Pilot (Issue #184, slice 9b of #81):
+// the command surfaces of `customers.properties` and `customers.groups`. Each
 // module's primary action is its own create form, and a row's details offer
 // its Edit, which saves the fields that moved and the set — the parties, the
 // members — whole through its `PUT` (lib/api/records/properties.ts). The
@@ -31,7 +30,6 @@ import { waitingSentence } from "@/lib/api/read-state"
 import {
   createPropertyGroupRecord,
   createPropertyRecord,
-  createSharedPointRecord,
   formValuesOf,
   PROPERTIES_MODULE,
   PROPERTY_EDIT_FORM,
@@ -40,9 +38,6 @@ import {
   PROPERTY_GROUP_FORM,
   PROPERTY_GROUPS_MODULE,
   propertyRegisteredSentence,
-  SHARED_POINT_EDIT_FORM,
-  SHARED_POINT_FORM,
-  SHARED_POINTS_MODULE,
   updatedRecord,
 } from "@/lib/data/properties"
 
@@ -68,19 +63,6 @@ export function AddPropertyGroupSurface({ label }: PrimarySurfaceProps) {
       schema={PROPERTY_GROUP_FORM}
       make={(values, now) => createPropertyGroupRecord(values, { now })}
       created={(record) => ({ title: "Property group created", description: `${record.name} is ${record.status.toLowerCase()}.` })}
-    />
-  )
-}
-
-/** Create shared point: the place, its access and billing, and its members in one request. */
-export function AddSharedPointSurface({ label }: PrimarySurfaceProps) {
-  return (
-    <CreateSurface
-      label={label}
-      module={SHARED_POINTS_MODULE}
-      schema={SHARED_POINT_FORM}
-      make={(values, now) => createSharedPointRecord(values, { now })}
-      created={(record) => ({ title: "Shared collection point created", description: `${record.name} is ${record.status.toLowerCase()}.` })}
     />
   )
 }
@@ -136,11 +118,11 @@ export function PropertyCommandsSurface({ record }: RowSurfaceProps) {
   return (
     <>
       <EditSurface record={record} module={PROPERTIES_MODULE} schema={PROPERTY_EDIT_FORM} noun="Property" />
-      <PlaceServicesSection record={record} noun="property" />
+      <PlaceServicesSection record={record} />
       <PropertyZonesSection record={record} module={PROPERTIES_MODULE} />
       <MovePropertySection record={record} />
       <TanksSection record={record} module={PROPERTIES_MODULE} />
-      <PickupExceptionsSection record={record} module={PROPERTIES_MODULE} place="property" />
+      <PickupExceptionsSection record={record} module={PROPERTIES_MODULE} />
     </>
   )
 }
@@ -148,15 +130,4 @@ export function PropertyCommandsSurface({ record }: RowSurfaceProps) {
 /** A property group's details: its Edit, its members replaced whole. */
 export function PropertyGroupCommandsSurface({ record }: RowSurfaceProps) {
   return <EditSurface record={record} module={PROPERTY_GROUPS_MODULE} schema={PROPERTY_GROUP_EDIT_FORM} noun="Property group" />
-}
-
-/** A shared point's details: its Edit, its members replaced whole, its subscriptions and containers (#753), and its Pickup Exceptions (M5 of #293). */
-export function SharedPointCommandsSurface({ record }: RowSurfaceProps) {
-  return (
-    <>
-      <EditSurface record={record} module={SHARED_POINTS_MODULE} schema={SHARED_POINT_EDIT_FORM} noun="Shared point" />
-      <PlaceServicesSection record={record} noun="shared collection point" />
-      <PickupExceptionsSection record={record} module={SHARED_POINTS_MODULE} place="shared-point" />
-    </>
-  )
 }

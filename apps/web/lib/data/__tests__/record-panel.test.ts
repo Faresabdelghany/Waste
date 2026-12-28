@@ -35,11 +35,6 @@ test("a subscription is laid out as itself, not as the agreement it is listed wi
   assert.deepEqual(labels(panel.key), ["Product", "Quantity", "Valid from"])
 })
 
-test("a sales contract's prices are its own list's, not a fact beside it", () => {
-  const panel = panelFactsOf("commercial.sales-contracts", { Buyer: "Harbor", Prices: "From 2026-11-13: DKK 920.00/t" })
-  assert.deepEqual(panel.groups, [])
-})
-
 test("a module with no layout leads with its first three facts", () => {
   const panel = panelFactsOf("configure.templates", { Members: "Two", Status: "Active", Queue: "East", Project: "Copenhagen" })
   assert.deepEqual([labels(panel.key), panel.groups.map((group) => group.title)], [["Members", "Status", "Queue"], ["Record details"]])

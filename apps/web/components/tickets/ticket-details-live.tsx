@@ -11,7 +11,7 @@
 // is handed to a team, New ticket asking for none; the links and the
 // words by Edit ticket's patch (#767), and the project is read-only. Beyond
 // the team, the details show what the forms ask and no more: no source, no
-// point, no customer, agreement, shared collection point or parent case,
+// point, no customer, agreement or parent case,
 // whoever set one; fly-tipping's point is asked by Book a clearance, which needs it,
 // and saved on the ticket from there. A row the person cannot change is
 // plain text, never a button. A
@@ -288,7 +288,7 @@ export function LiveTicketDetailsDialog({ record, onClose }: { record: BusinessR
   const bookable = offeredStop(ADD_STOP) && offersBookAStop(value("kind"), status)
   const bookingWaits = bookAStopWaits(routesState)
   // What the case is about, as the forms ask it: the route, the stop, the container, the property and the driver. The customer,
-  // the agreement, a shared collection point and a parent case are no rows here, whoever set them.
+  // the agreement and a parent case are no rows here, whoever set them.
   const links = TICKET_LINKS.flatMap(([key, , fact]) => {
     const webId = value(key)
     if (webId === "" || !TICKET_LINK_KEYS.includes(key)) return []

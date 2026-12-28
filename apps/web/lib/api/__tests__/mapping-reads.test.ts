@@ -34,7 +34,7 @@ const PRODUCT = "01a0d2a4-a280-700a-8000-000000000001"
 const PROPERTY = "01a0d2a4-a280-700c-8000-000000000001"
 
 const agreement: Agreement = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, projectId: copenhagen.id, number: "AGR-2408", customerId: CUSTOMER, payerCustomerId: CUSTOMER, status: "active", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2026-01-01", validTo: null }
-const subscription: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: agreement.id, productId: PRODUCT, propertyId: PROPERTY, sharedCollectionPointId: null, quantity: 1, validFrom: "2026-10-25", validTo: null }
+const subscription: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: agreement.id, productId: PRODUCT, propertyId: PROPERTY, quantity: 1, validFrom: "2026-10-25", validTo: null }
 const property: Property = { id: PROPERTY, ...STAMPS, projectId: copenhagen.id, name: "Parkvej 18", address: "Parkvej 18, 2100 København Ø", addressId: null, addressParts: null, registryId: null, kind: "residential", location: null, notes: null, driverInstructions: null, serviceWindow: null, status: "active", parties: [{ customerId: CUSTOMER, role: "owner", validFrom: "2026-10-25", validTo: null }] }
 const application: Application = {
   id: "01a0d2a4-a280-7040-8000-000000000001",
@@ -47,7 +47,6 @@ const application: Application = {
   receivedOn: "2026-10-02",
   customerId: CUSTOMER,
   propertyId: null,
-  sharedCollectionPointId: null,
   subscriptionId: null,
   statement: "We compost our food waste in the garden.",
   decision: { id: "01a0d2a4-a280-7041-8000-000000000001", applicationId: "01a0d2a4-a280-7040-8000-000000000001", outcome: "granted", conditions: null, validFrom: "2026-10-25", validTo: null, appealText: null, decidedBy: "01a0d2a4-a280-7005-8000-000000000001", decidedAt: "2026-10-05T09:00:00.000Z" },

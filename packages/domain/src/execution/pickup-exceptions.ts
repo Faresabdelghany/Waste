@@ -7,8 +7,8 @@
 // place.
 //
 // The count is a read over stops, never over money rows: the earlier
-// chargeable stops at the same place — the Property, or the Shared Collection
-// Point for a stop at one, since two bins at one address share one ladder —
+// chargeable stops at the same place — the Property, since two bins at one
+// address share one ladder —
 // that match the rule's outcome, reason and code, within the `windowDays`
 // before the stop's service date, ordered by service date and then by id, a
 // stop since corrected away no longer an exception and so not counted. An
@@ -58,7 +58,7 @@ export const reasonAndCode = (rule: { outcome?: string; reason?: string | null; 
 /** What a rule whose reason and code disagree with its outcome is told, at the reason. */
 export const REASON_AND_CODE = "A tagged collection's rule names no reason, and a code goes with contamination or any reason"
 
-/** A stop as an exception reads it; `place` is its Property's or its Shared Collection Point's id. */
+/** A stop as an exception reads it; `place` is its Property's id. */
 export type PickupExceptionStop = {
   id: string
   status: PickupStatus

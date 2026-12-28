@@ -20,7 +20,7 @@ import type { Tx } from "@waste/db/client"
 import { receiptColumns } from "@waste/db/shapes/driver-commands"
 import { wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { depot, unloadingStation } from "@waste/db/schema/places"
 import { project } from "@waste/db/schema/organisation"
 import { planningArea } from "@waste/db/schema/planning-areas"
@@ -190,14 +190,12 @@ export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pic
       containerLabel: container.label,
       wasteFractionName: wasteFraction.name,
       propertyAddress: property.address,
-      pointAddress: sharedCollectionPoint.address,
       location: pickup.location,
     })
     .from(pickup)
     .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
     .innerJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
-    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
     .where(
       and(
         eq(pickup.companyId, companyId),
@@ -208,8 +206,8 @@ export async function stopNamesOf(tx: Tx, companyId: string, stops: readonly Pic
       ),
     )
   return new Map(
-    rows.map(({ id, containerLabel, wasteFractionName, propertyAddress, pointAddress, location }) => {
-      const address = propertyAddress ?? pointAddress ?? (location === null ? null : pointAddressOf(location as FlatPoint))
+    rows.map(({ id, containerLabel, wasteFractionName, propertyAddress, location }) => {
+      const address = propertyAddress ?? (location === null ? null : pointAddressOf(location as FlatPoint))
       if (address === null) throw new Error(`pickup ${id} names no place that is there`)
       return [id, { containerLabel, wasteFractionName, address }]
     }),

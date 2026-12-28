@@ -59,7 +59,6 @@ describe("a pickup's location", () => {
     contaminantCodeId: null,
     note: null,
     propertyId: null,
-    sharedCollectionPointId: null,
     location: POINT,
     wasteFractionId: OTHER,
     arrivedAt: null,

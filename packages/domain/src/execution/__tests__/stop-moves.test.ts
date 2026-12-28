@@ -61,7 +61,7 @@ describe("an emptying onto a route", () => {
 })
 
 describe("a moved stop and the next generation run", () => {
-  const at = { propertyId: "p", sharedCollectionPointId: null, wasteFractionId: "f" }
+  const at = { propertyId: "p", wasteFractionId: "f" }
   const existing = (id: string, containerId: string, position: number, values: Partial<ExistingPickup> = {}): ExistingPickup => ({ id, containerId, position, origin: "generation", service: "empty", status: "planned", reason: null, ...at, ...values })
   const planned = (containerId: string, position: number): PlannedStop => ({ containerId, position, ...at })
 

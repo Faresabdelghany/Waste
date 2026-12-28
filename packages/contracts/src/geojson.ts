@@ -72,8 +72,8 @@ export type LineString = z.infer<typeof LineString>
 // ordinates here, where the refusal is a 400 naming the position: the same
 // ring rules as `Polygon`, over positions of exactly `[longitude, latitude]`.
 // `FlatPoint` is the same over one position (Issue #101, review round A):
-// every point a column of this system stores — a property's, a shared
-// collection point's, a warehouse's, a depot's, an unloading station's — is a
+// every point a column of this system stores — a property's, a warehouse's,
+// a depot's, an unloading station's — is a
 // `FlatPoint` on the wire, so a third ordinate is a 400 at `coordinates` and
 // never PostGIS's 22023. `Point` stays for a geometry no column holds, such as
 // a stop the map places from an address.

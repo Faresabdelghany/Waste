@@ -116,10 +116,6 @@ const conditionalFields: Record<
     },
     required: true,
   },
-  "customers.shared.responsibleCompanyId": {
-    condition: { fieldId: "billingMode", equals: "single-payer" },
-    required: true,
-  },
   "customers.contacts.projectId": {
     condition: { fieldId: "projectScope", equals: "project" },
     required: true,

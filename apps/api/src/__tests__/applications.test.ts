@@ -13,7 +13,7 @@ import { Page } from "@waste/contracts/pagination"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { agreement, subscription } from "@waste/db/schema/agreements"
 import { product } from "@waste/db/schema/catalogue"
-import { customer, property, propertyParty, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, property, propertyParty } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { withCompany } from "@waste/db/tenant"
 import { APPEAL_TEXT_NEEDED, REFUSAL_HAS_NO_PERIOD } from "@waste/domain/registry/applications"
@@ -45,7 +45,7 @@ describe("Applications and their Decisions", { skip: database.skip || owner.skip
   let other: Call
   /** The viewer: Applications to read and nothing more. */
   let viewer: Call
-  const ids = { anna: testId(), bo: testId(), theirs: testId(), rosenvej: testId(), elmevej: testId(), harborHouse: testId(), point: testId(), product: testId(), agreement: testId(), subscription: testId(), paidByBo: testId(), boPays: testId() }
+  const ids = { anna: testId(), bo: testId(), theirs: testId(), rosenvej: testId(), elmevej: testId(), harborHouse: testId(), product: testId(), agreement: testId(), subscription: testId(), paidByBo: testId(), boPays: testId() }
 
   const refused = async (response: Response, status: number) => {
     assert.equal(response.status, status, JSON.stringify(await response.clone().json()))
@@ -90,7 +90,6 @@ describe("Applications and their Decisions", { skip: database.skip || owner.skip
         { id: ids.elmevej, ...copenhagen, name: "Elmevej 9", address: "Elmevej 9, 2100 København Ø", kind: "residential", location: TOWN_HALL, status: "active" },
         { id: ids.harborHouse, companyId: a.companyId, projectId: a.projects.harbor.id, name: "Kaj 2", address: "Kaj 2, 8000 Aarhus", kind: "commercial", location: TOWN_HALL, status: "active" },
       ])
-      await tx.insert(sharedCollectionPoint).values({ id: ids.point, ...copenhagen, name: "Rosenvej point", kind: "surface", address: "Rosenvej 2, 2100 København Ø", location: TOWN_HALL, operatingModel: "municipal", accessMode: "open", billingMode: "municipal", status: "open" })
       await tx.insert(product).values({ id: ids.product, ...copenhagen, name: "Food waste collection", kind: "additional-service", status: "active", unit: "job" })
       await tx.insert(agreement).values({ id: ids.agreement, ...copenhagen, validFrom: "2026-01-01", number: "AGR-M7", customerId: ids.anna, payerCustomerId: ids.anna, status: "active", billingCadence: "monthly", currency: "DKK" })
       await tx.insert(propertyParty).values([
@@ -121,13 +120,12 @@ describe("Applications and their Decisions", { skip: database.skip || owner.skip
       const first = await make({ subscriptionId: ids.subscription })
       assert.equal(first.status, "received")
       assert.equal(first.decision, null)
-      assert.deepEqual([first.kind, first.channel, first.receivedOn, first.customerId, first.propertyId, first.sharedCollectionPointId, first.subscriptionId], ["home-composting", "email", "2026-11-02", ids.anna, ids.rosenvej, null, ids.subscription])
-      const second = await make({ kind: "pause", propertyId: null, sharedCollectionPointId: ids.point })
+      assert.deepEqual([first.kind, first.channel, first.receivedOn, first.customerId, first.propertyId, first.subscriptionId], ["home-composting", "email", "2026-11-02", ids.anna, ids.rosenvej, ids.subscription])
+      const second = await make({ kind: "pause", propertyId: null })
       assert.equal(second.number, first.number + 1, "the company's next")
     })
 
     test("refuses one place too many, a place, subscription or customer not the project's, and a project not the caller's", async () => {
-      assert.deepEqual((await refused(await olivia("/applications", { method: "POST", body: body({ sharedCollectionPointId: ids.point }) }), 400)).errors?.map((error) => error.path), ["sharedCollectionPointId"])
       assert.deepEqual((await refused(await olivia("/applications", { method: "POST", body: body({ propertyId: ids.harborHouse }) }), 400)).errors?.map((error) => error.path), ["propertyId"])
       assert.deepEqual((await refused(await olivia("/applications", { method: "POST", body: body({ projectId: a.projects.harbor.id, propertyId: null, subscriptionId: ids.subscription }) }), 400)).errors?.map((error) => error.path), ["subscriptionId"])
       assert.deepEqual((await refused(await olivia("/applications", { method: "POST", body: body({ customerId: ids.theirs }) }), 400)).errors?.map((error) => error.path), ["customerId"])
@@ -139,9 +137,7 @@ describe("Applications and their Decisions", { skip: database.skip || owner.skip
       assert.deepEqual(await at({ customerId: ids.bo }), [["propertyId", NOT_A_PARTY]])
       assert.deepEqual(await at({ customerId: ids.bo, propertyId: null, subscriptionId: ids.subscription }), [["subscriptionId", NOT_THE_CUSTOMERS]])
       assert.deepEqual(await at({ propertyId: ids.elmevej, subscriptionId: ids.subscription }), [["subscriptionId", ANOTHER_PLACE]])
-      assert.deepEqual(await at({ propertyId: null, sharedCollectionPointId: ids.point, subscriptionId: ids.subscription }), [["subscriptionId", ANOTHER_PLACE]])
       assert.equal((await make({ customerId: ids.bo, propertyId: null, subscriptionId: ids.boPays })).subscriptionId, ids.boPays, "the payer's own subscription")
-      assert.equal((await make({ customerId: ids.bo, propertyId: null, sharedCollectionPointId: ids.point })).sharedCollectionPointId, ids.point, "a shared point has no parties")
     })
 
     test("is received no later than today on the project's clock", async () => {
@@ -156,11 +152,10 @@ describe("Applications and their Decisions", { skip: database.skip || owner.skip
   })
 
   describe("the moves", () => {
-    test("an undecided Application is corrected, one place at most across the fields; a decided one is not", async () => {
+    test("an undecided Application is corrected; a decided one is not", async () => {
       const made = await make()
       const corrected = await ok(await olivia(`/applications/${made.id}`, { method: "PATCH", body: { kind: "longer-interval", statement: "Every other week is enough for us." } }))
       assert.deepEqual([corrected.kind, corrected.statement], ["longer-interval", "Every other week is enough for us."])
-      assert.deepEqual((await refused(await olivia(`/applications/${made.id}`, { method: "PATCH", body: { sharedCollectionPointId: ids.point } }), 400)).errors?.map((error) => error.path), ["sharedCollectionPointId"])
       assert.deepEqual((await refused(await olivia(`/applications/${made.id}`, { method: "PATCH", body: { receivedOn: "2026-11-06" } }), 400)).errors?.map((error) => [error.path, error.message]), [["receivedOn", RECEIVED_AHEAD]])
       await ok(await send(made.id, "decide", { outcome: "granted", validFrom: "2026-11-09" }))
       const decided = await refused(await olivia(`/applications/${made.id}`, { method: "PATCH", body: { statement: "Too late." } }), 409)

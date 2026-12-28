@@ -61,7 +61,6 @@ describe("registry.apply-pause-grants against Postgres (M11 of #293)", { skip: d
       receivedOn: "2026-10-01",
       customerId: tenant.customers.anna.id,
       propertyId: null,
-      sharedCollectionPointId: null,
       subscriptionId,
       statement: "The summer house stands empty this winter",
       decision: { id: testId(), applicationId, conditions: null, validFrom: null, validTo: null, appealText: null, decidedBy: tenant.users.olivia.id, decidedAt: "2026-10-20T09:00:00.000Z", ...decision },

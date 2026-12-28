@@ -154,8 +154,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       only("configure.templates", VIEW_EDIT),
       // A provider's coordination (#474): it raises the follow-ups and notes, and decides the proposals with its schemes' create.
       only("service-providers.activities", VIEW_EDIT_CREATE),
-      // A sorting facility's yard (M25 of #293): it records the bales pressed there, re-weighs and moves them, and voids a mistake.
-      only("resources.bales", VIEW_EDIT_CREATE),
     ),
   },
   {
@@ -241,8 +239,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       workspace("service-providers", VIEW),
       workspace("improve", VIEW),
       only("configure.finance", VIEW_EDIT),
-      // The bales and the commodity stock its sales contracts sell from (M25 of #293), read and never made.
-      only("resources.bales", VIEW),
     ),
   },
   {
@@ -315,8 +311,6 @@ export const SYSTEM_ROLES: readonly SystemRole[] = [
       only("configure.integrations", VIEW_EDIT),
       // A weighbridge's tickets (O27 of #290): the ingest and its queue's read, never the office's match or dismissal.
       only("route-studio.weighbridge", ["view", "create"]),
-      // A sensor vendor's integration (O26 of #290): it reads the sensors, registers and pairs them as a vendor's provisioning does, and appends their readings; retiring a sensor and ending or moving a pairing are the office's edits.
-      only("resources.sensors", ["view", "create"]),
     ),
   },
   {

@@ -18,28 +18,21 @@
 // takes; null is the project's default list, and an agreement reaching
 // neither blocks its events with `no-price-list`.
 //
-// `subscription` is one Product delivered at one place under one Agreement.
-// The place is a Property or a Shared Collection Point, exactly one of the two
-// (`subscription_location_exactly_one`), and `location_id` is the generated
-// column that makes it one NOT NULL value: an exclusion constraint's key
-// column may not be nullable, since a null never equals anything and rows with
-// one would overlap freely, so `coalesce(property_id,
-// shared_collection_point_id)` is stored and the key
-// `(agreement, product, location)` holds. It is the database's device and
-// never on the wire.
+// `subscription` is one Product delivered at one place, a Property, under one
+// Agreement: the exclusion constraint's key is `(agreement, product,
+// property)`.
 //
 // A subscription's period lies inside its agreement's, and a placement's
 // inside its subscription's; Postgres cannot say that across rows without a
 // trigger, so the API refuses it and a query for "subscribed on day D" joins
 // the agreement's validity too.
 import { AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
-import { sql } from "drizzle-orm"
 import { integer, text, time, uuid } from "drizzle-orm/pg-core"
 
-import { exactlyOne, oneOf, positive, timeWindow } from "./checks"
+import { oneOf, positive, timeWindow } from "./checks"
 import { id, projectScoped, timestamps, validity, validPeriod } from "./columns"
 import { product } from "./catalogue"
-import { customer, property, sharedCollectionPoint } from "./customers"
+import { customer, property } from "./customers"
 // Finance's list (Issue #112) is what an agreement is priced under. finance.ts
 // imports this module back for the agreement a billable event runs under; the
 // cycle is safe because every reference is read inside a table's extra-config
@@ -105,12 +98,7 @@ export const subscription = wms.table(
     ...validity,
     agreementId: uuid().notNull(),
     productId: uuid().notNull(),
-    propertyId: uuid(),
-    sharedCollectionPointId: uuid(),
-    /** Whichever place is set, as one NOT NULL value the exclusion constraint can key on. Never on the wire. */
-    locationId: uuid()
-      .notNull()
-      .generatedAlwaysAs(sql`coalesce("property_id", "shared_collection_point_id")`),
+    propertyId: uuid().notNull(),
     quantity: integer().notNull().default(1),
   },
   (t) => [
@@ -119,14 +107,11 @@ export const subscription = wms.table(
     projectReference(t, [t.agreementId], agreement),
     projectReference(t, [t.productId], product),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
     projectKey(t),
     validPeriod(t),
-    exactlyOne(t, "location", [t.propertyId, t.sharedCollectionPointId]),
     positive(t.quantity),
     tenantIndex(t, t.productId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.sharedCollectionPointId),
   ],
 )
 

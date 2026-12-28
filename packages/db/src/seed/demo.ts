@@ -6,7 +6,7 @@
 // administrator; Lars Mikkelsen, NordRen's Service Provider Manager; and Mads
 // Jensen, on the Driver role, with Project Access to Copenhagen Central alone
 // — and, since 2026-09-25, its Registry: the catalogue, the customers with
-// their properties, groups and shared points, the agreements with their
+// their properties and groups, the agreements with their
 // subscriptions, and the containers with their placements, derived from the
 // web prototype's fixtures in registry.ts and written in the same transaction
 // — and, since #156, the pilot's configuration on top of it: Resources' fleet
@@ -529,8 +529,6 @@ export function spellSeed({ companyId, changed, counts }: DemoSeedReport, adminU
     count(counts.propertyParties, "party", "parties"),
     count(counts.propertyGroups, "property group"),
     count(counts.propertyGroupMembers, "group member"),
-    count(counts.sharedCollectionPoints, "shared collection point"),
-    count(counts.sharedCollectionPointMembers, "point member"),
     count(counts.agreements, "agreement"),
     count(counts.subscriptions, "subscription"),
     count(counts.containers, "container"),

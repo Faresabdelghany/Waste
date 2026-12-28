@@ -187,7 +187,7 @@ export function decisionLetterOf(record: Pick<BusinessRecord, "facts" | "submitt
   if (decision === null) return null
   const values = record.submittedValues ?? {}
   const facts = record.facts ?? {}
-  const place = facts.Property ?? facts["Shared point"]
+  const place = facts.Property
   const kind = kindLabel(String(values.kind))
   const period = decision.validFrom === null ? [] : [decision.validTo === null ? `The decision is in force from ${decision.validFrom}.` : `The decision is in force from ${decision.validFrom} up to and including ${lastDayIn(decision.validTo)}.`]
   return {

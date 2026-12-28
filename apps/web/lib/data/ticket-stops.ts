@@ -16,7 +16,7 @@ import { OPEN_TICKET_STATUSES, type TicketKind } from "@waste/domain/resolution/
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { PICKUP_SERVICE_LABELS } from "./pickup-services"
-import { ROUTE_COMMAND_FORMS, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_POINT, STOP_AT_PROPERTY } from "./routes"
+import { ROUTE_COMMAND_FORMS, STOP_AT_BULKY_BOOKING, STOP_AT_CONTAINER, STOP_AT_PROPERTY } from "./routes"
 import { pointFromText, pointText, TICKET_LOCATION, TICKET_LOCATION_FIELD } from "./ticket-location"
 
 export const offersBookAStop = (kind: string, status: string): boolean => (OPEN_TICKET_STATUSES as readonly string[]).includes(status) && isStopTicketKind(kind as TicketKind)
@@ -92,7 +92,7 @@ const valueOf = (record: Pick<BusinessRecord, "submittedValues">, key: string) =
   return typeof value === "string" && value !== "" ? value : undefined
 }
 
-/** What Book a stop opens on: the first service the kind answers, and what the ticket is about — a defect's or an overflow's container, else an overflow's place; a request's container is the one delivered, picked from stock. */
+/** What Book a stop opens on: the first service the kind answers, and what the ticket is about — a defect's or an overflow's container, else an overflow's property; a request's container is the one delivered, picked from stock. */
 export function bookStopValues(ticket: Pick<BusinessRecord, "submittedValues">): BusinessFormValues {
   const kind = (valueOf(ticket, "kind") ?? "") as TicketKind
   // A clearance stands at the ticket's point: the one it holds already, where a clearance was booked before, else asked for.
@@ -103,9 +103,7 @@ export function bookStopValues(ticket: Pick<BusinessRecord, "submittedValues">):
   if (containerId !== undefined) return { ...values, containerId }
   if (kind !== "overflow") return values
   const propertyId = valueOf(ticket, "propertyId")
-  if (propertyId !== undefined) return { ...values, stopAt: STOP_AT_PROPERTY, propertyId }
-  const sharedCollectionPointId = valueOf(ticket, "sharedCollectionPointId")
-  return sharedCollectionPointId === undefined ? values : { ...values, stopAt: STOP_AT_POINT, sharedCollectionPointId }
+  return propertyId === undefined ? values : { ...values, stopAt: STOP_AT_PROPERTY, propertyId }
 }
 
 /** The route picked and Add stop's input for it, naming the ticket by its web id. A clearance's point is the ticket's, never the stop's input (`clearancePoint`). */

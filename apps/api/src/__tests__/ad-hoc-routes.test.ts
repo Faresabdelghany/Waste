@@ -19,7 +19,7 @@ import { createDb, type Database, type Tx } from "@waste/db/client"
 import { agreement, subscription } from "@waste/db/schema/agreements"
 import { product } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, property } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { withCompany } from "@waste/db/tenant"
 import { activeAnd, doesNotChange } from "@waste/domain/execution/transitions"
@@ -70,7 +70,6 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
   let placed: { id: string; label: string }
   /** BIN-8, whose placement and subscription stand while the agreement over them ended on 1 October: placed nowhere in force on Tuesday. */
   let lapsed: { id: string; label: string }
-  let point: { id: string }
   let inactive: { id: string }
 
   before(async () => {
@@ -89,7 +88,6 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
     ])
     placed = { id: testId(), label: "BIN-9" }
     lapsed = { id: testId(), label: "BIN-8" }
-    point = { id: testId() }
     inactive = { id: testId() }
     const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
@@ -114,7 +112,6 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       await tx.insert(subscription).values({ id: endedSubscriptionId, ...scoped, validFrom: "2026-01-01", agreementId: endedId, productId, propertyId: ex.properties.norrebrogade.id })
       await tx.insert(container).values({ id: lapsed.id, ...scoped, label: lapsed.label, containerTypeId: ex.containerTypes.bin.id, ownership: "company" })
       await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: lapsed.id, subscriptionId: endedSubscriptionId, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(sharedCollectionPoint).values({ id: point.id, ...scoped, name: "Miljøstation Nord", kind: "surface", address: "Parkvej 20, 2100 København Ø", location: TOWN_HALL, operatingModel: "municipal", accessMode: "open", billingMode: "municipal", status: "open" })
       await tx.insert(property).values({ id: inactive.id, ...scoped, name: "Gammel Kongevej 1", address: "Gammel Kongevej 1, 1610 København V", kind: "residential", location: TOWN_HALL, status: "inactive" })
     })
     app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })
@@ -223,8 +220,8 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       const beforeAdding = await read(route.id)
       const stop = await added(route.id, { containerId: placed.id, note: "Extra emptying asked for by phone" })
       assert.deepEqual(
-        { routeId: stop.routeId, containerId: stop.containerId, origin: stop.origin, status: stop.status, position: stop.position, sequence: stop.sequence, propertyId: stop.propertyId, pointId: stop.sharedCollectionPointId, fraction: stop.wasteFractionId, note: stop.note, proofs: stop.proofs },
-        { routeId: route.id, containerId: placed.id, origin: "office", status: "planned", position: 4, sequence: 4, propertyId: ex.properties.parkvej.id, pointId: null, fraction: ex.fractions.glass.id, note: "Extra emptying asked for by phone", proofs: [] },
+        { routeId: stop.routeId, containerId: stop.containerId, origin: stop.origin, status: stop.status, position: stop.position, sequence: stop.sequence, propertyId: stop.propertyId, fraction: stop.wasteFractionId, note: stop.note, proofs: stop.proofs },
+        { routeId: route.id, containerId: placed.id, origin: "office", status: "planned", position: 4, sequence: 4, propertyId: ex.properties.parkvej.id, fraction: ex.fractions.glass.id, note: "Extra emptying asked for by phone", proofs: [] },
       )
       const after = await read(route.id)
       assert.deepEqual(
@@ -236,31 +233,16 @@ describe("the ad-hoc route and the extra pickup", { skip: database.skip || owner
       assert.deepEqual(await eventsAbout(stop.id), [], "no event: the stop is news at its outcome")
     })
 
-    test("an address-only stop names a property or a shared collection point with its fraction and no container, on a ready route too, which the driver's door reads with its address and no label", async () => {
+    test("an address-only stop names a property with its fraction and no container, on a ready route too, which the driver's door reads with its address and no label", async () => {
       const route = ex.routes.ready
       const atTheDoor = await added(route.id, { propertyId: ex.properties.havnegade.id, wasteFractionId: ex.fractions.residual.id, note: "Re-collection of the missed bin" })
       assert.deepEqual([atTheDoor.containerId, atTheDoor.origin, atTheDoor.position, atTheDoor.propertyId, atTheDoor.wasteFractionId], [null, "office", 4, ex.properties.havnegade.id, ex.fractions.residual.id])
-      const atThePoint = await added(route.id, { sharedCollectionPointId: point.id, wasteFractionId: ex.fractions.glass.id })
-      assert.deepEqual([atThePoint.containerId, atThePoint.position, atThePoint.sharedCollectionPointId, atThePoint.propertyId], [null, 5, point.id, null])
       const response = await mads(`/driver/routes/${route.id}`)
       assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
       const driven = DriverRouteDetail.parse(await response.json())
       const seen = driven.pickups.find((pickup) => pickup.id === atTheDoor.id)
       assert.deepEqual([seen?.containerLabel, seen?.address, seen?.note], [null, "Havnegade 3, 1058 København K", "Re-collection of the missed bin"])
-      assert.equal(driven.pickups.find((pickup) => pickup.id === atThePoint.id)?.address, "Parkvej 20, 2100 København Ø")
-      assert.equal(driven.pickups.length, 5, "the generated three and the office's two")
-    })
-
-    test("a public bin (M12 of #293) is added by its container like any other, at the point it stands at for the project with its placement's fraction, though no subscription or agreement is behind it", async () => {
-      const litter = { id: testId(), label: "BIN-PUB-9" }
-      await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-        const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
-        await tx.insert(container).values({ id: litter.id, ...scoped, label: litter.label, containerTypeId: ex.containerTypes.bin.id, ownership: "company" })
-        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: litter.id, sharedCollectionPointId: point.id, wasteFractionId: ex.fractions.residual.id })
-      })
-      const route = await seedRoute(pool, a, fleet, ex, { status: "planned" })
-      const stop = await added(route.id, { containerId: litter.id, note: "Overflowing, reported by phone" })
-      assert.deepEqual([stop.containerId, stop.origin, stop.propertyId, stop.sharedCollectionPointId, stop.wasteFractionId], [litter.id, "office", null, point.id, ex.fractions.residual.id])
+      assert.equal(driven.pickups.length, 4, "the generated three and the office's one")
     })
 
     test("refuses a route that has started (409), then a body that names no stop or names what is not the project's (400 at the field), then a container placed nowhere that day or a place not served (409)", async () => {

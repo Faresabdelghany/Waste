@@ -1,20 +1,30 @@
-// The place a body names (served-places.ts): a property and a shared
-// collection point are counted, a null or absent id naming neither, so each
-// context can say how many it takes.
+// A place that still serves (served-places.ts): an active property takes a
+// new reference, an inactive one refuses it in the reference's own words, and
+// a row not there is the caller's to refuse.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { placesNamed } from "../served-places"
+import { Refused } from "../../refusal"
+import { refuseUnservedPlace } from "../served-places"
 
-const PROPERTY = "01a0d3a5-e5e0-7000-8000-000000000001"
-const POINT = "01a0d3a5-e5e0-7000-8000-000000000002"
+describe("refuseUnservedPlace", () => {
+  test("passes an active property, and a row not there", () => {
+    assert.doesNotThrow(() => refuseUnservedPlace("active", "subscription"))
+    assert.doesNotThrow(() => refuseUnservedPlace(undefined, "stop"))
+    assert.doesNotThrow(() => refuseUnservedPlace(null, "booking"))
+  })
 
-describe("placesNamed", () => {
-  test("counts the ids given, a null as none, as a form with both fields sends it", () => {
-    assert.equal(placesNamed({}), 0)
-    assert.equal(placesNamed({ propertyId: null, sharedCollectionPointId: null }), 0)
-    assert.equal(placesNamed({ propertyId: PROPERTY, sharedCollectionPointId: null }), 1)
-    assert.equal(placesNamed({ sharedCollectionPointId: POINT }), 1)
-    assert.equal(placesNamed({ propertyId: PROPERTY, sharedCollectionPointId: POINT }), 2)
+  test("refuses an inactive property as a conflict naming its status and what the reference needs", () => {
+    const sentenceOf = (reference: Parameters<typeof refuseUnservedPlace>[1]): string => {
+      try {
+        refuseUnservedPlace("inactive", reference)
+      } catch (error) {
+        assert.ok(error instanceof Refused && error.refusal.reason === "conflict")
+        return error.refusal.sentence
+      }
+      return assert.fail("an inactive property is refused")
+    }
+    assert.equal(sentenceOf("stop"), "The property is inactive; a stop needs an active property")
+    assert.equal(sentenceOf("placement"), "The subscription's property is inactive; a placement needs an active property")
   })
 })

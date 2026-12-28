@@ -46,26 +46,17 @@ export const MODULE_KEYS = [
   // Customers
   "customers.properties",
   "customers.groups",
-  "customers.shared",
   "customers.contacts",
   "customers.agreements",
   // A customer's Applications and the office's Decisions on them (M7 of #293).
   "customers.applications",
   "customers.citizen-portal",
-  // Right-sizing proposals (M23 of #293): a subscription's container a size down or up from its fill estimates, approved by the office into a subscription change.
-  "customers.right-sizing",
-  // The sales pipeline (M9 of #293): Leads, their activities, and the Quotations whose acceptance makes a Customer, an Agreement and Subscriptions.
-  "customers.sales",
   // Assets & Inventory
   "resources.containers",
   "resources.inventory",
   "resources.warehouses",
   "resources.depots",
   "resources.drop-off-points",
-  // The fill-level Sensors, their pairings with containers and the readings they send (O26 of #290).
-  "resources.sensors",
-  // Bales pressed at a sorting facility and the commodity stock they add up to (M25 of #293).
-  "resources.bales",
   // Service providers
   "service-providers.service-providers",
   "service-providers.service-areas",
@@ -81,8 +72,6 @@ export const MODULE_KEYS = [
   "commercial.invoices",
   // The payments an invoice is paid by (#291 C6): registered, imported from a bank file and matched.
   "commercial.payments",
-  // A commodity Grade sold to a buyer over a period at a price per tonne (M25 of #293).
-  "commercial.sales-contracts",
   // Dashboard
   "improve.intelligence",
   "improve.autopilot",

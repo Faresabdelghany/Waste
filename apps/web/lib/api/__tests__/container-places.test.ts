@@ -1,6 +1,6 @@
 // Where a server container stands (#184, slice 9b of #81): a container's
-// placement names its subscription, the subscription its property or shared
-// collection point, and the place its point. A container whose placement is
+// placement names its subscription, the subscription its property,
+// and the property its point. A container whose placement is
 // in force on its project's day carries that place — its point as typed
 // coordinates, its name and address as facts — and every planning area whose
 // boundary in force contains the point, so the map places it and the
@@ -14,7 +14,7 @@ import { describe, test } from "node:test"
 import type { Agreement, Subscription } from "@waste/contracts/agreements"
 import type { ContainerType, WasteFraction } from "@waste/contracts/catalogue"
 import type { Container, ContainerServicePlacement } from "@waste/contracts/containers"
-import type { Customer, Property, SharedCollectionPoint } from "@waste/contracts/customers"
+import type { Customer, Property } from "@waste/contracts/customers"
 import type { Project } from "@waste/contracts/organisation"
 import type { PlanningArea, PlanningAreaBoundary } from "@waste/contracts/planning-areas"
 import { FIXTURE_GAZETTEER } from "@waste/fixtures/gazetteer"
@@ -26,12 +26,11 @@ import { NOTHING_RESOLVED, recordFrom, type MappingContext, type Resource, type 
 import { webIdOf } from "@/lib/records/fields"
 import { agreementAdapter, subscriptionAdapter } from "../records/agreements"
 import { containerAdapter, type ContainerResource } from "../records/containers"
-import { SERVED_PUBLICLY } from "../../data/containers"
 import { containersAt, SERVES_AT_KEY, servicesSummary, subscriptionsAt } from "../../data/place-services"
 import { containerTypeAdapter, wasteFractionAdapter } from "../records/master-data"
 import { projectAdapter } from "../records/organisation"
 import { planningAreaAdapter } from "../records/planning"
-import { propertyAdapter, sharedPointAdapter } from "../records/properties"
+import { propertyAdapter } from "../records/properties"
 import { customerAdapter } from "../records/registry"
 import { loaded, resolverOver, type ServerRecordsState } from "../records/server-records"
 
@@ -64,13 +63,14 @@ const bin240: ContainerType = { id: "01a0d2a4-a280-7008-8000-000000000002", ...S
 const osterbro: Customer = { id: "01a0d2a4-a280-700b-8000-000000000002", ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" }
 const parkvej: Property = { id: "01a0d2a4-a280-700c-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Parkvej 18", address: "Parkvej 18, 2100 København Ø", addressId: null, addressParts: null, registryId: null, kind: "residential", location: { type: "Point", coordinates: [12.5709, 55.7012] }, notes: null, driverInstructions: null, serviceWindow: null, status: "active", parties: [] }
 const dock4: Property = { ...parkvej, id: "01a0d2a4-a280-700c-8000-000000000002", name: "Dock 4 · Harbor Offices", address: "Dock 4, Nordhavn", location: null }
-const kongens: SharedCollectionPoint = { id: "01a0d2a4-a280-7010-8000-000000000001", ...STAMPS, projectId: copenhagen.id, name: "Kongens Nytorv Shared Point", kind: "underground", address: "Kongens Nytorv, 1050 København K", location: { type: "Point", coordinates: [12.5855, 55.6805] }, eligibilityDistanceM: 350, operatingModel: "municipal", accessMode: "open", accessConditions: null, availability: "24/7", driverInstructions: null, billingMode: "municipal", responsibleCustomerId: null, status: "open", members: [] }
+// A located property that no planning area's boundary contains.
+const kongens: Property = { ...parkvej, id: "01a0d2a4-a280-700c-8000-000000000003", name: "Kongens Nytorv 4", address: "Kongens Nytorv 4, 1050 København K", kind: "commercial", location: { type: "Point", coordinates: [12.5855, 55.6805] } }
 const agr2408: Agreement = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, projectId: copenhagen.id, number: "AGR-2408", customerId: osterbro.id, payerCustomerId: osterbro.id, status: "active", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2026-01-01", validTo: null }
 const PRODUCT = "01a0d2a4-a280-700a-8000-000000000001"
-const subscriptionAt = (id: string, place: { propertyId: string } | { sharedCollectionPointId: string }): Subscription => ({ id, ...STAMPS, projectId: copenhagen.id, agreementId: agr2408.id, productId: PRODUCT, propertyId: null, sharedCollectionPointId: null, ...place, quantity: 1, validFrom: "2026-01-01", validTo: null })
-const atParkvej = subscriptionAt("01a0d2a4-a280-7013-8000-000000000001", { propertyId: parkvej.id })
-const atKongens = subscriptionAt("01a0d2a4-a280-7013-8000-000000000002", { sharedCollectionPointId: kongens.id })
-const atDock = subscriptionAt("01a0d2a4-a280-7013-8000-000000000003", { propertyId: dock4.id })
+const subscriptionAt = (id: string, propertyId: string): Subscription => ({ id, ...STAMPS, projectId: copenhagen.id, agreementId: agr2408.id, productId: PRODUCT, propertyId, quantity: 1, validFrom: "2026-01-01", validTo: null })
+const atParkvej = subscriptionAt("01a0d2a4-a280-7013-8000-000000000001", parkvej.id)
+const atKongens = subscriptionAt("01a0d2a4-a280-7013-8000-000000000002", kongens.id)
+const atDock = subscriptionAt("01a0d2a4-a280-7013-8000-000000000003", dock4.id)
 // A subscription that ended while its container's placement stays open (the API lets an open placement outlive it until the container is returned), and one under an agreement that ended.
 const endedSubscription: Subscription = { ...atParkvej, id: "01a0d2a4-a280-7013-8000-000000000004", validFrom: "2025-01-01", validTo: "2026-01-01" }
 const agrEnded: Agreement = { ...agr2408, id: "01a0d2a4-a280-7012-8000-000000000002", number: "AGR-2188", validFrom: "2025-01-01", validTo: "2026-01-01" }
@@ -93,8 +93,7 @@ load("configure.areas", planningAreaAdapter, [
 const masterRecords = [recordFrom(wasteFractionAdapter, residual, bare), recordFrom(containerTypeAdapter, bin240, bare)]
 state = new Map([...state, ["configure.master", loaded({ records: masterRecords, serverIds: new Map([[masterRecords[0].id, residual.id], [masterRecords[1].id, bin240.id]]) }, 1)]])
 load("customers.contacts", customerAdapter, [osterbro])
-load("customers.properties", propertyAdapter, [parkvej, dock4])
-load("customers.shared", sharedPointAdapter, [kongens])
+load("customers.properties", propertyAdapter, [parkvej, dock4, kongens])
 load("customers.agreements", agreementAdapter, [agr2408, agrEnded])
 state = new Map([
   ...state,
@@ -113,7 +112,7 @@ state = new Map([
 const context: MappingContext = { ...bare, resolve: resolverOver(state) }
 
 const containerOf = (id: string, label: string): Container => ({ id, ...STAMPS, projectId: copenhagen.id, label, containerTypeId: bin240.id, barcode: null, rfid: null, serialNumber: null, ownership: "company", notes: null, assetState: null })
-const placementOf = (id: string, container: Container, subscription: Subscription, validFrom: string, validTo: string | null): ContainerServicePlacement => ({ id, ...STAMPS, projectId: copenhagen.id, containerId: container.id, subscriptionId: subscription.id, sharedCollectionPointId: null, wasteFractionId: residual.id, serviceFrequencyId: null, effectiveServiceFrequencyId: null, validFrom, validTo })
+const placementOf = (id: string, container: Container, subscription: Subscription, validFrom: string, validTo: string | null): ContainerServicePlacement => ({ id, ...STAMPS, projectId: copenhagen.id, containerId: container.id, subscriptionId: subscription.id, wasteFractionId: residual.id, serviceFrequencyId: null, effectiveServiceFrequencyId: null, validFrom, validTo })
 function placed(label: string, index: number, subscription: Subscription, validFrom: string, validTo: string | null = null): BusinessRecord {
   const ordinal = String(index).padStart(12, "0")
   const container = containerOf(`01a0d2a4-a280-7014-8000-${ordinal}`, label)
@@ -127,15 +126,15 @@ const ASOF = "2026-09-30"
 /** A record's serving, for each placement not ended by today: its period and the areas its place lies in. */
 const readingOf = (record: BusinessRecord) => servingReadingOf(record)
 const PARKVEJ = "Parkvej 18, 2100 København Ø"
-const KONGENS = "Kongens Nytorv Shared Point, Kongens Nytorv, 1050 København K"
+const KONGENS = "Kongens Nytorv 4, 1050 København K"
 const AREA_NAMES: Record<string, string> = { [`area-${"01a0d2a4-a280-7016-8000-000000000002"}`]: "Østerbro Zone 2", [`area-${"01a0d2a4-a280-7016-8000-000000000003"}`]: "Parkvej Block" }
 /** The serving the record carries: each period's areas by id and by name, its fraction, its place, and the one the record shows marked. */
-const serving = (...periods: { from: string; until: string | null; areaIds: string[]; place: string; shown?: true; subscriptionId?: string }[]) => ({
+const serving = (...periods: { from: string; until: string | null; areaIds: string[]; place: string; shown?: true; subscriptionId: string }[]) => ({
   asOf: ASOF,
   periods: periods.map((period) => ({ ...period, areaNames: period.areaIds.map((id) => AREA_NAMES[id]), fractions: ["Residual"] })),
 })
 const blockId = `area-${parkvejBlock.id}`
-/** The subscription a period serves under, by its web id: what Issue into service counts against its quantity (#754); a public placement names none. */
+/** The subscription a period serves under, by its web id: what Issue into service counts against its quantity (#754). */
 const underParkvej = `subscription-${atParkvej.id}`
 const underKongens = `subscription-${atKongens.id}`
 const underDock = `subscription-${atDock.id}`
@@ -166,16 +165,12 @@ describe("a container placed today", () => {
     const record = placed("BIN-91006", 6, atParkvej, "2026-01-01")
     assert.equal(record.facts["Property type"], "Residential")
     assert.equal(record.facts.Agreement, "AGR-2408 · active", "the Selected area's active agreements read it")
-    const atPoint = placed("BIN-91007", 7, atKongens, "2026-06-01")
-    assert.equal(atPoint.facts["Property type"], undefined, "a point has no property type")
-    assert.equal(atPoint.facts.Agreement, "AGR-2408 · active")
   })
 
-  test("at a shared collection point carries the point's place, and no area where no boundary contains it", () => {
+  test("at a property outside every area carries its place, and no area where no boundary contains it", () => {
     const record = placed("BIN-91002", 2, atKongens, "2026-06-01")
-    assert.equal(record.facts["Shared collection point"], "Kongens Nytorv Shared Point")
-    assert.equal(record.facts.Property, undefined, "a point is not a property")
-    assert.equal(record.facts.Address, "Kongens Nytorv, 1050 København K")
+    assert.equal(record.facts.Property, "Kongens Nytorv 4")
+    assert.equal(record.facts.Address, "Kongens Nytorv 4, 1050 København K")
     assert.equal(record.facts["Planning area"], undefined)
     assert.equal(record.submittedValues?.planningAreaId, undefined)
     assert.deepEqual(readingOf(record), serving({ from: "2026-06-01", until: null, areaIds: [], place: KONGENS, subscriptionId: underKongens, shown: true }))
@@ -239,32 +234,6 @@ describe("a container serving nowhere today", () => {
 
 })
 
-describe("a public placement (M12 of #293)", () => {
-  const litter = containerOf("01a0d2a4-a280-7014-8000-000000000201", "BIN-PUB-1")
-  const publicly: ContainerServicePlacement = { ...placementOf("01a0d2a4-a280-7015-8000-000000000201", litter, atKongens, "2026-01-01", null), subscriptionId: null, sharedCollectionPointId: kongens.id }
-  const record = recordFrom(containerAdapter, { ...litter, placements: [publicly] }, context)
-  const pointWebId = String(record.submittedValues?.sharedPointId ?? "")
-
-  test("stands at the project's own point, served under no subscription and no agreement, and is a stop the rule preview reads like any other", () => {
-    assert.equal(record.facts["Public placement"], "Kongens Nytorv Shared Point")
-    assert.equal(record.facts.Subscription, undefined)
-    assert.equal(record.facts["Shared collection point"], "Kongens Nytorv Shared Point")
-    assert.equal(record.facts.Agreement, undefined, "no agreement to name")
-    assert.equal(record.facts.Service, "Public: the project's own")
-    assert.deepEqual([record.submittedValues?.subscriptionId, pointWebId === "" ? undefined : pointWebId.startsWith("shared-point")], ["", true])
-    assert.deepEqual(readingOf(record), serving({ from: "2026-01-01", until: null, areaIds: [], place: KONGENS, shown: true }), "its own period, at its point")
-    assert.deepEqual(containerLocation(record, FIXTURE_GAZETTEER), { lng: 12.5855, lat: 55.6805 })
-  })
-
-  test("is issued publicly by naming the point instead of a subscription, and refused here without one", () => {
-    const issue = containerAdapter.commands?.issue?.toBody
-    const residualWebId = masterRecords[0].id
-    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: pointWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { sharedCollectionPointId: kongens.id, wasteFractionId: residual.id, validFrom: "2026-10-01" })
-    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point" })
-    assert.deepEqual(issue?.({ servedBy: SERVED_PUBLICLY, sharedPointId: residualWebId, wasteFractionId: residualWebId, validFrom: "2026-10-01" }, record, context), { path: "sharedPointId", message: "Pick a shared collection point" }, "a fraction is no point")
-  })
-})
-
 describe("what a place is served with (#753)", () => {
   const PARKVEJ_ID = `property-${parkvej.id}`
   const subscriptions = state.get("customers.agreements")?.records ?? []
@@ -272,18 +241,18 @@ describe("what a place is served with (#753)", () => {
   test("a container names the place its placement serves at today, which the place's details list it under", () => {
     const today = placed("BIN-91101", 101, atParkvej, "2026-01-01")
     const unlocated = placed("BIN-91102", 102, atDock, "2026-01-01")
-    const atPoint = placed("BIN-91103", 103, atKongens, "2026-06-01")
+    const atKongensToday = placed("BIN-91103", 103, atKongens, "2026-06-01")
     const ended = placed("BIN-91104", 104, atParkvej, "2026-01-01", "2026-09-01")
     const ahead = placed("BIN-91105", 105, atParkvej, "2026-10-01")
     assert.equal(today.submittedValues?.[SERVES_AT_KEY], PARKVEJ_ID)
     assert.equal(unlocated.submittedValues?.[SERVES_AT_KEY], `property-${dock4.id}`, "a place not yet located is still where it serves")
-    assert.equal(atPoint.submittedValues?.[SERVES_AT_KEY], `shared-point-${kongens.id}`)
+    assert.equal(atKongensToday.submittedValues?.[SERVES_AT_KEY], `property-${kongens.id}`)
     assert.deepEqual([ended.submittedValues?.[SERVES_AT_KEY], ahead.submittedValues?.[SERVES_AT_KEY]], [undefined, undefined], "serving nowhere today")
-    assert.deepEqual(containersAt([today, unlocated, atPoint, ended, ahead], PARKVEJ_ID).map((record) => record.name), ["BIN-91101"])
+    assert.deepEqual(containersAt([today, unlocated, atKongensToday, ended, ahead], PARKVEJ_ID).map((record) => record.name), ["BIN-91101"])
   })
 
   test("a container the ledger serves at a booked placement still stands where today's serves, until its last day (#776)", () => {
-    // Returned with its last day tomorrow, and issued under the point from the day after: the ledger names the booked placement.
+    // Returned with its last day tomorrow, and issued at Kongens Nytorv from the day after: the ledger names the booked placement.
     const container = containerOf("01a0d2a4-a280-7014-8000-000000000111", "BIN-91111")
     const today = placementOf("01a0d2a4-a280-7015-8000-000000000111", container, atParkvej, "2026-01-01", "2026-10-02")
     const booked = placementOf("01a0d2a4-a280-7015-8000-000000000112", container, atKongens, "2026-10-02", null)
@@ -291,14 +260,14 @@ describe("what a place is served with (#753)", () => {
     const record = recordFrom(containerAdapter, { ...container, assetState, placements: [today, booked] }, context)
     assert.equal(record.submittedValues?.[SERVES_AT_KEY], PARKVEJ_ID, "listed at the property today")
     assert.deepEqual(containersAt([record], PARKVEJ_ID).map((row) => row.name), ["BIN-91111"])
-    assert.deepEqual(containersAt([record], `shared-point-${kongens.id}`), [], "not yet at the point")
+    assert.deepEqual(containersAt([record], `property-${kongens.id}`), [], "not yet at Kongens Nytorv")
     assert.equal(record.facts.Placement, "From 2026-01-01 to 2026-10-01", "the record shows the placement in force today")
     assert.equal(record.facts.Property, "Parkvej 18")
     assert.deepEqual(containerLocation(record, FIXTURE_GAZETTEER), { lng: 12.5709, lat: 55.7012 }, "on today's map where it stands")
     assert.deepEqual(readingOf(record), serving({ from: "2026-01-01", until: "2026-10-02", areaIds: [areaId, blockId], place: PARKVEJ, subscriptionId: underParkvej, shown: true }, { from: "2026-10-02", until: null, areaIds: [], place: KONGENS, subscriptionId: underKongens }))
-    // On the day after, it stands at the point.
+    // On the day after, it stands at Kongens Nytorv.
     const tomorrow = recordFrom(containerAdapter, { ...container, assetState, placements: [today, booked] }, { ...context, now: new Date("2026-10-02T12:00:00Z") })
-    assert.equal(tomorrow.submittedValues?.[SERVES_AT_KEY], `shared-point-${kongens.id}`)
+    assert.equal(tomorrow.submittedValues?.[SERVES_AT_KEY], `property-${kongens.id}`)
     assert.equal(tomorrow.facts.Placement, "From 2026-10-02, open")
   })
 

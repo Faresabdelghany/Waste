@@ -13,7 +13,7 @@ import { subscriptionFormSchema, subscriptionProjectOf } from "../agreements"
 import { CONTAINER_COMMAND_FORMS } from "../containers"
 import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, STATION_PROJECTS_KEY, stationServes, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
 import { NO_ONE } from "../properties"
-import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "../referable"
+import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, STOCKING_WAREHOUSES } from "../referable"
 import { ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM } from "../routes"
 import { SERVING_KEY } from "../../prototype/route-schemes/matching"
 
@@ -41,14 +41,14 @@ const row = (id: string, name: string, status: string, over: Partial<BusinessRec
 
 describe("the subscription picker", () => {
   const atParkvej = row("subscription-1", "AGR-2408 · Residual 240 L", "Active", { recordKind: "Subscription", projectIds: ["project-copenhagen"], facts: { Property: "Parkvej 18" } })
-  const atPoint = row("subscription-2", "AGR-2408 · Cardboard 660 L", "Pending", { recordKind: "Subscription", projectIds: ["project-copenhagen"], facts: { "Shared collection point": "Kongens Nytorv Shared Point" } })
+  const atKongens = row("subscription-2", "AGR-2408 · Cardboard 660 L", "Pending", { recordKind: "Subscription", projectIds: ["project-copenhagen"], facts: { Property: "Kongens Nytorv 4" } })
   const elsewhere = row("subscription-3", "AGR-2512 · Residual 240 L", "Active", { recordKind: "Subscription", projectIds: ["project-harbor"], facts: { Property: "Dock 4" } })
   const agreement = row("agreement-2408", "AGR-2408 · Østerbro Housing", "Active", { recordKind: "Agreement", projectIds: ["project-copenhagen"] })
 
   test("offers the project's subscriptions alone, each with its place, and its status where it is not in force", () => {
-    assert.deepEqual(subscriptionOptions([agreement, atParkvej, atPoint, elsewhere], "project-copenhagen"), [
+    assert.deepEqual(subscriptionOptions([agreement, atParkvej, atKongens, elsewhere], "project-copenhagen"), [
       { value: "subscription-1", label: "AGR-2408 · Residual 240 L · Parkvej 18" },
-      { value: "subscription-2", label: "AGR-2408 · Cardboard 660 L · Kongens Nytorv Shared Point · Pending" },
+      { value: "subscription-2", label: "AGR-2408 · Cardboard 660 L · Kongens Nytorv 4 · Pending" },
     ])
   })
 
@@ -224,7 +224,7 @@ describe("a new reference's picker (#746, #748): the form's project's rows, in a
     assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "warehouseId"), warehouses, "project-copenhagen").map((record) => record.id), ["warehouse-west"], "a stop's warehouse it goes back to")
   })
 
-  test("Add subscription offers the agreement's project's active properties and open or restricted points, the project read off the agreement", () => {
+  test("Add subscription offers the agreement's project's active properties, the project read off the agreement", () => {
     const agreement = row("agreement-cai", "CAI-AGR-001", "Active", { recordKind: "Agreement", projectIds: ["project-cairo"] })
     const values = { agreementId: "agreement-cai" }
     const project = subscriptionProjectOf(values, [agreement])
@@ -234,25 +234,15 @@ describe("a new reference's picker (#746, #748): the form's project's rows, in a
       row("property-tower-a", "CAIRO Nasr Tower A", "Active", { projectIds: ["project-cairo"] }),
       row("property-tower-b", "CAIRO Nasr Tower B", "Inactive", { projectIds: ["project-cairo"] }),
     ]
-    const points = [
-      row("point-open", "Nasr Point", "Open", { projectIds: ["project-cairo"] }),
-      row("point-draft", "Nasr Draft Point", "Draft", { projectIds: ["project-cairo"] }),
-      row("point-cph", "Kongens Nytorv", "Open", { projectIds: ["project-copenhagen"] }),
-    ]
     const property = fieldOf(subscriptionFormSchema, "propertyId")
-    const point = fieldOf(subscriptionFormSchema, "sharedPointId")
     assert.equal(property.relation?.allowedStatuses, SERVED_PROPERTIES.allowedStatuses)
-    assert.equal(point.relation?.allowedStatuses, SERVING_POINTS.allowedStatuses)
     assert.deepEqual(referableRows(property, properties, project).map((record) => record.id), ["property-tower-a"])
-    assert.deepEqual(referableRows(point, points, project).map((record) => record.id), ["point-open"])
     assert.equal(subscriptionProjectOf({ agreementId: "agreement-gone" }, [agreement]), undefined, "no project where the agreement is not held: every project's then")
   })
 
-  test("Add stop's property and point are the route's project's served ones", () => {
+  test("Add stop's property is one of the route's project's served ones", () => {
     const properties = [row("property-a", "A", "Active", { projectIds: ["project-cairo"] }), row("property-b", "B", "Inactive", { projectIds: ["project-cairo"] })]
     assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "propertyId"), properties, "project-cairo").map((record) => record.id), ["property-a"])
-    const points = [row("point-a", "A", "Restricted", { projectIds: ["project-cairo"] }), row("point-b", "B", "Closed", { projectIds: ["project-cairo"] })]
-    assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "sharedCollectionPointId"), points, "project-cairo").map((record) => record.id), ["point-a"])
   })
 
   test("a value the form opens with that no longer qualifies stays offered, by its name", () => {

@@ -91,7 +91,7 @@ import { BALANCE_DAY_FORM, contaminantCodeOptions, createRouteRecord, DISPATCH_D
 import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, licensedDriverOptions, assignTrailerOptions, assignVehicleOptions, balanceMoveLine, callsignOf, CANCEL_ROUTE, dayLoadLine, DISPATCH_ROUTE, dispatchRoutes, previewBalance, isHeldRoute, MERGE_ROUTE, MOVE_STOPS, OPTIMISE_ROUTE, optimiseFallbackSays, planLine, RELEASE_HOLD, REORDER_ROUTE, RESCHEDULE_ROUTE, routeCommandLog, routeDetail, routePlans, SPLIT_ROUTE } from "@/lib/api/records/routes"
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
-import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { PROPERTIES_MODULE } from "@/lib/data/properties"
 import { BULKY_BOOKINGS_MODULE, bookingsForRoute } from "@/lib/data/bulky"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import { pickupReasonLabel } from "@/lib/data/route-labels"
@@ -574,7 +574,6 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   }, [calculating, record.id, refreshRecord])
   const containerRow = useRecordsByServerId(CONTAINERS_MODULE)
   const propertyRow = useRecordsByServerId(PROPERTIES_MODULE)
-  const pointRow = useRecordsByServerId(SHARED_POINTS_MODULE)
   const sessionLine = useSessionLine()
   // A stop opened here names this page under `from` (lib/data/route-return.ts), with the tab, the stop search and filter and the stop itself, so its close comes back here as it was, a reload in between or not.
   const router = useRouter()
@@ -652,7 +651,7 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
   // The thread with the driver is the office's: a provider's account is shown none, since the API answers its read 404.
   const messagesShown = routeMessagesShown({ provider: useIsProviderAccount() })
   // An address-only stop the office added (#111) names no container: it is named by the place it is collected at; a row the store does not hold, by the route's read (#700).
-  const stopName = (pickup: WireStop) => stopCalled(pickup, (serverId) => (containerRow(serverId) ?? propertyRow(serverId) ?? pointRow(serverId))?.name)
+  const stopName = (pickup: WireStop) => stopCalled(pickup, (serverId) => (containerRow(serverId) ?? propertyRow(serverId))?.name)
   const stopNote = (pickup: Pickup): string[] =>
     [pickup.reason === null ? null : pickupReasonLabel(pickup.reason), pickup.movedFromPickupId != null ? "Moved here" : pickup.origin === "office" ? "Added by the office" : null].filter((part): part is string => Boolean(part))
   const stopLine = (pickup: Pickup & { sequence?: number }) => (

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { DAY_WINDOW_ORDERED } from "@waste/domain/days"
-import { A_CONTAINER_OR_AN_ADDRESS, A_DELIVERY_AT_ITS_SUBSCRIPTION, A_SWAP_FOR_ANOTHER, A_WORK_ORDER_OF_A_CONTAINER, AN_ADDRESS_WITH_ITS_FRACTION, BOOKED_BY_NO_OTHER, BOOKS, ONE_ADDRESS, REASON_WITH_A_MISS, reasonWithOutcome, THE_CONTAINER_ALONE } from "@waste/domain/execution/office-stops"
+import { A_CONTAINER_OR_AN_ADDRESS, A_DELIVERY_AT_ITS_SUBSCRIPTION, A_SWAP_FOR_ANOTHER, A_WORK_ORDER_OF_A_CONTAINER, AN_ADDRESS_WITH_ITS_FRACTION, BOOKED_BY_NO_OTHER, BOOKS, REASON_WITH_A_MISS, reasonWithOutcome, THE_CONTAINER_ALONE } from "@waste/domain/execution/office-stops"
 import { NamedPickup, Pickup, PickupAdd, PickupCorrection, PickupDetail, PickupListItem, PickupListQuery, PickupRemove } from "../pickups"
 import { refusal } from "./expect"
 
@@ -26,7 +26,6 @@ const pickup = {
   contaminantCodeId: null,
   note: null,
   propertyId: OTHER,
-  sharedCollectionPointId: null,
   wasteFractionId: THIRD,
   arrivedAt: "2026-10-05T06:20:00.000Z",
   outcomeAt: WHEN,
@@ -69,8 +68,8 @@ const proof = {
 describe("Pickup", () => {
   test("is one stop-level action on a route with the place and the fraction on the service date, its outcome and when", () => {
     assert.deepEqual(Pickup.parse(pickup), pickup)
-    const atAPoint = { ...pickup, status: "skipped", reason: "not-presented", propertyId: null, sharedCollectionPointId: THIRD }
-    assert.deepEqual(Pickup.parse(atAPoint), atAPoint)
+    const skipped = { ...pickup, status: "skipped", reason: "not-presented" }
+    assert.deepEqual(Pickup.parse(skipped), skipped)
     const planned = { ...pickup, status: "planned", arrivedAt: null, outcomeAt: null }
     assert.deepEqual(Pickup.parse(planned), planned)
     assert.equal(Pickup.safeParse({ ...pickup, position: 0 }).success, false)
@@ -126,7 +125,7 @@ describe("the dispatcher's commands", () => {
     assert.deepEqual(PickupAdd.parse({ containerId: ID }), { service: "empty", containerId: ID })
     assert.deepEqual(PickupAdd.parse({ propertyId: OTHER, wasteFractionId: THIRD, note: "Re-collection of T-8831" }), { service: "empty", propertyId: OTHER, wasteFractionId: THIRD, note: "Re-collection of T-8831" })
     // A form sends null for the fields it leaves empty; a null is a field not given.
-    const fromAForm = { service: "empty", containerId: null, propertyId: null, sharedCollectionPointId: OTHER, wasteFractionId: THIRD, note: null }
+    const fromAForm = { service: "empty", containerId: null, propertyId: OTHER, wasteFractionId: THIRD, note: null }
     assert.deepEqual(PickupAdd.parse(fromAForm), fromAForm)
     assert.deepEqual(refusal(PickupAdd.safeParse({})), [{ path: "containerId", message: A_CONTAINER_OR_AN_ADDRESS }])
     assert.deepEqual(refusal(PickupAdd.safeParse({ wasteFractionId: THIRD })), [{ path: "containerId", message: A_CONTAINER_OR_AN_ADDRESS }])
@@ -134,7 +133,6 @@ describe("the dispatcher's commands", () => {
       { path: "propertyId", message: THE_CONTAINER_ALONE },
       { path: "wasteFractionId", message: THE_CONTAINER_ALONE },
     ])
-    assert.deepEqual(refusal(PickupAdd.safeParse({ propertyId: OTHER, sharedCollectionPointId: THIRD, wasteFractionId: THIRD })), [{ path: "sharedCollectionPointId", message: ONE_ADDRESS }])
     assert.deepEqual(refusal(PickupAdd.safeParse({ propertyId: OTHER })), [{ path: "wasteFractionId", message: AN_ADDRESS_WITH_ITS_FRACTION }])
     assert.match(refusal(PickupAdd.safeParse({ containerId: ID, position: 3 }))[0].message, /position/, "the position is the server's: the stop goes after the last")
     assert.match(refusal(PickupAdd.safeParse({ containerId: ID, origin: "office" }))[0].message, /origin/)

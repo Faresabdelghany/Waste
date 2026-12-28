@@ -129,7 +129,7 @@ describe("a ticket's team", () => {
     teamId: deskId,
     createdBy: oliviaId,
     sourceEventId: null,
-    links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+    links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
     resolution: null,
     recollectionRouteId: null,
     recollectionPickupId: null,

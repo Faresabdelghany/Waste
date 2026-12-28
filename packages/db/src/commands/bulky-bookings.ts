@@ -26,25 +26,22 @@ import type { Tx } from "../client"
 import { validOn } from "../query/valid-on"
 import { agreement, subscription } from "../schema/agreements"
 import { bulkyBooking, bulkyBookingItem } from "../schema/bulky"
-import { property, sharedCollectionPoint } from "../schema/customers"
+import { property } from "../schema/customers"
 import { route } from "../schema/execution"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
 import type { Scope } from "../query/project-clock"
 
-/** A booking's place: a property or a shared collection point, one of the two. */
-export type BulkyPlace = { propertyId: string | null; sharedCollectionPointId: string | null }
+/** A booking's place: a property. */
+export type BulkyPlace = { propertyId: string }
 
 export const agreementNotSigned = (number: string, status: string): string => `Agreement ${number} is ${status}; a bulky collection is booked under a signed one`
 export const agreementNotInForce = (number: string, day: string): string => `Agreement ${number} is not in force on ${day}`
 export const NOT_THE_CUSTOMERS = "The agreement is not this customer's"
 export const notServedUnder = (number: string, day: string): string => `Agreement ${number} serves nothing at this place on ${day}`
 
-/** The planning area the place lies in on the day, the lowest code where areas overlap; null where it has no location or lies in none. */
+/** The planning area the property lies in on the day, the lowest code where areas overlap; null where it has no location or lies in none. */
 export async function bulkyAreaOf(tx: Tx, scope: Scope, place: BulkyPlace, day: string): Promise<string | null> {
-  const location =
-    place.propertyId !== null
-      ? sql`(select ${property.location} from ${property} where ${property.companyId} = ${scope.companyId} and ${property.projectId} = ${scope.projectId} and ${property.id} = ${place.propertyId})`
-      : sql`(select ${sharedCollectionPoint.location} from ${sharedCollectionPoint} where ${sharedCollectionPoint.companyId} = ${scope.companyId} and ${sharedCollectionPoint.projectId} = ${scope.projectId} and ${sharedCollectionPoint.id} = ${place.sharedCollectionPointId})`
+  const location = sql`(select ${property.location} from ${property} where ${property.companyId} = ${scope.companyId} and ${property.projectId} = ${scope.projectId} and ${property.id} = ${place.propertyId})`
   const [area] = await tx
     .select({ id: planningArea.id })
     .from(planningArea)
@@ -131,7 +128,7 @@ export async function requireBookableAgreement(tx: Tx, scope: Scope, input: Pick
       and(
         eq(subscription.companyId, scope.companyId),
         eq(subscription.agreementId, input.agreementId),
-        input.place.propertyId !== null ? eq(subscription.propertyId, input.place.propertyId) : eq(subscription.sharedCollectionPointId, input.place.sharedCollectionPointId ?? ""),
+        eq(subscription.propertyId, input.place.propertyId),
         validOn(subscription, input.day),
       ),
     )
@@ -154,7 +151,6 @@ export async function bookBulky(tx: Tx, scope: Scope, id: string, input: BulkyBo
     customerId: input.customerId,
     agreementId: input.agreementId,
     propertyId: input.place.propertyId,
-    sharedCollectionPointId: input.place.sharedCollectionPointId,
     wasteFractionId: input.wasteFractionId,
     day: input.day,
     planningAreaId: await bulkyAreaOf(tx, scope, input.place, input.day),

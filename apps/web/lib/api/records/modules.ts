@@ -21,11 +21,6 @@ import { agreementsModule } from "./agreements"
 import { applicationsModule } from "./applications"
 import { bulkyBookingsModule } from "./bulky-bookings"
 import { inspectionsModule } from "./inspections"
-import { rightSizingModule } from "./right-sizing"
-import { balesModule } from "./bales"
-import { salesModule } from "./sales"
-import { salesContractsModule } from "./sales-contracts"
-import { sensorsModule } from "./sensors"
 import { alertsModule } from "./alerts"
 import { vehiclePlanningModule } from "./allocations"
 import { billingModule, eventsModule, invoicesModule } from "./billing"
@@ -38,7 +33,7 @@ import { pickupsModule } from "./pickups"
 import { placesModule, warehousesModule } from "./places"
 import { holidayListsModule, planningAreasModule } from "./planning"
 import { priceRowsModule, productsModule } from "./pricing"
-import { propertiesModule, propertyGroupsModule, sharedPointsModule } from "./properties"
+import { propertiesModule, propertyGroupsModule } from "./properties"
 import { customersModule } from "./registry"
 import { dropOffPointsModule } from "./drop-off-points"
 import { providerActivitiesModule } from "./provider-activities"
@@ -79,23 +74,16 @@ const ADAPTERS = {
   "fleet.drivers": fleetDriversModule,
   "customers.properties": propertiesModule,
   "customers.groups": propertyGroupsModule,
-  "customers.shared": sharedPointsModule,
   "commercial.products": productsModule,
   "commercial.price-rows": priceRowsModule,
   "customers.agreements": agreementsModule,
-  "customers.right-sizing": rightSizingModule,
   "customers.applications": applicationsModule,
-  // The leads and their quotations (M9 of #293), after the customers, the products, the price lists and the places their lines name.
-  "customers.sales": salesModule,
   "resources.containers": containersModule,
-  "resources.sensors": sensorsModule,
-  "resources.bales": balesModule,
   "operate.inspections": inspectionsModule,
   "resources.inventory": inventoryModule,
   "fleet.vehicle-planning": vehiclePlanningModule,
   "service-providers.service-areas": serviceAreasModule,
   "commercial.service-provider-prices": providerPricesModule,
-  "commercial.sales-contracts": salesContractsModule,
   "route-studio.schemes": routeSchemesModule,
   "route-studio.routes": routesModule,
   "service-providers.activities": providerActivitiesModule,

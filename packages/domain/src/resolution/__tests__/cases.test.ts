@@ -18,7 +18,6 @@ const pickupEvent = (kind: PickupEventKind, values: Partial<PickupEventFacts> = 
   pickupId: "pickup",
   containerId: "container",
   propertyId: "property",
-  sharedCollectionPointId: null,
   reason: null,
   note: null,
   containerLabel: "BIN-82014",

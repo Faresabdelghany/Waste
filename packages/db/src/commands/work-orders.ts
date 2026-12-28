@@ -34,7 +34,7 @@ import { newId } from "../ids"
 import type { Send } from "../jobs"
 import { validOn } from "../query/valid-on"
 import { container, containerServicePlacement } from "../schema/containers"
-import { property, sharedCollectionPoint } from "../schema/customers"
+import { property } from "../schema/customers"
 import { pickup } from "../schema/execution"
 import { project } from "../schema/organisation"
 import { NO_TICKET_LINKS } from "../shapes/tickets"
@@ -58,7 +58,6 @@ type CompletedStop = {
   replacementContainerId: string | null
   wasteFractionId: string
   propertyId: string | null
-  sharedCollectionPointId: string | null
 }
 
 async function containerRef(tx: Tx, companyId: string, id: string): Promise<ContainerRef> {
@@ -80,13 +79,12 @@ async function moveFor(tx: Tx, actor: Actor, stop: CompletedStop & { service: Le
     await issueContainer(tx, actor, taken, { subscriptionId: stop.subscriptionId as string, wasteFractionId: stop.wasteFractionId, validFrom: day }, says)
     return
   }
-  // The placement in force as the swap reads it, before the return ends it: its subscription — or a public placement's point (M12 of #293) — fraction and cadence go to the replacement.
+  // The placement in force as the swap reads it, before the return ends it: its subscription, fraction and cadence go to the replacement.
   const [inForce] =
     stop.service === "swap"
       ? await tx
           .select({
             subscriptionId: containerServicePlacement.subscriptionId,
-            sharedCollectionPointId: containerServicePlacement.sharedCollectionPointId,
             wasteFractionId: containerServicePlacement.wasteFractionId,
             serviceFrequencyId: containerServicePlacement.serviceFrequencyId,
           })
@@ -102,7 +100,7 @@ async function moveFor(tx: Tx, actor: Actor, stop: CompletedStop & { service: Le
     }
     if (inForce === undefined) throw Refused.conflict(`Container ${taken.label} has no placement in force on ${day} for its replacement to take over`)
     const replacement = await containerRef(tx, companyId, stop.replacementContainerId as string)
-    await issueContainer(tx, actor, replacement, { subscriptionId: inForce.subscriptionId, sharedCollectionPointId: inForce.sharedCollectionPointId, wasteFractionId: inForce.wasteFractionId, serviceFrequencyId: inForce.serviceFrequencyId, validFrom: day }, says)
+    await issueContainer(tx, actor, replacement, { subscriptionId: inForce.subscriptionId, wasteFractionId: inForce.wasteFractionId, serviceFrequencyId: inForce.serviceFrequencyId, validFrom: day }, says)
   }
 }
 
@@ -120,7 +118,6 @@ async function ledgerStop(tx: Tx, companyId: string, pickupId: string): Promise<
       replacementContainerId: pickup.replacementContainerId,
       wasteFractionId: pickup.wasteFractionId,
       propertyId: pickup.propertyId,
-      sharedCollectionPointId: pickup.sharedCollectionPointId,
       timezone: project.timezone,
     })
     .from(pickup)
@@ -179,13 +176,12 @@ async function workFacts(tx: Tx, companyId: string, stop: CompletedStop & { serv
   const containerLabel = (await containerRef(tx, companyId, stop.containerId as string)).label
   const replacementLabel = stop.replacementContainerId === null ? null : (await containerRef(tx, companyId, stop.replacementContainerId)).label
   const [place] = await tx
-    .select({ propertyAddress: property.address, pointAddress: sharedCollectionPoint.address })
+    .select({ propertyAddress: property.address })
     .from(pickup)
     .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
-    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
     .where(and(eq(pickup.companyId, companyId), eq(pickup.id, stop.id)))
     .limit(1)
-  return { service: stop.service, containerLabel, replacementLabel, address: place?.propertyAddress ?? place?.pointAddress ?? null }
+  return { service: stop.service, containerLabel, replacementLabel, address: place?.propertyAddress ?? null }
 }
 
 /** The office's task about a ledger work order: about the stop, its route, its container and its place. */
@@ -202,7 +198,7 @@ async function openLedgerTask(tx: Tx, actor: Actor, send: Send, stop: CompletedS
       occurredAt: at,
       dueAt: null,
       assigneeUserAccountId: null,
-      links: { ...NO_TICKET_LINKS, routeId: stop.routeId, pickupId: stop.id, containerId: stop.containerId, propertyId: stop.propertyId, sharedCollectionPointId: stop.sharedCollectionPointId },
+      links: { ...NO_TICKET_LINKS, routeId: stop.routeId, pickupId: stop.id, containerId: stop.containerId, propertyId: stop.propertyId },
       alertId: null,
     },
     createdBy: actor.userAccountId,

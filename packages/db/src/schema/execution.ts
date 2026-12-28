@@ -148,7 +148,7 @@ import { wasteFraction } from "./catalogue"
 import { exactlyOne, literal, oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps } from "./columns"
 import { container } from "./containers"
-import { property, sharedCollectionPoint } from "./customers"
+import { property } from "./customers"
 import { driver, vehicle } from "./fleet"
 import { generationRun } from "./generation"
 import { geometry, validGeometry } from "./geometry"
@@ -313,9 +313,8 @@ export const pickup = wms.table(
     /** What the stop is for (O3 of #290): `empty`, every stop before the column and every one generation writes, or one of the office's work orders. */
     service: text({ enum: PICKUP_SERVICES }).notNull().default("empty"),
     note: text(),
-    /** The place on the service date, from the subscription the placement valid that day named: exactly one of the two, or neither on a clearance, which stands at its `location`. */
+    /** The place on the service date, from the subscription the placement valid that day named, or none on a clearance, which stands at its `location`. */
     propertyId: uuid(),
-    sharedCollectionPointId: uuid(),
     /** The point a clearance stands at (M12 of #293): its fly-tipping ticket's, copied when the office booked it, and null for every other service. */
     location: geometry.point(),
     /** The placement's fraction on the service date. */
@@ -375,7 +374,6 @@ export const pickup = wms.table(
     projectReference(t, [t.warehouseId], warehouse),
     projectReference(t, [t.replacementContainerId], container),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
     tenantReference(t, [t.wasteFractionId], wasteFraction),
     // One of generation's stops per container on a route; the office's may repeat a container already there (O3 of #290).
     uniqueIndex(tableObjectName(t.id.table, "route_id_container_id_key", "pickup"))
@@ -403,7 +401,7 @@ export const pickup = wms.table(
     oneOf(t.reason),
     positive(t.position),
     // Every pickup names its place, an address-only one included: the address the stop is at, or a clearance's point (M12 of #293).
-    exactlyOne(t, "place", [t.propertyId, t.sharedCollectionPointId, t.location]),
+    exactlyOne(t, "place", [t.propertyId, t.location]),
     // A point is a clearance's alone, and a clearance always stands at one.
     check(tableObjectName(t.id.table, "location_shape", "pickup"), sql`(${t.service} in (${sql.raw(POINT_SERVICES.map(literal).join(", "))})) = (${t.location} is not null)`),
     validGeometry(t.location),
@@ -416,7 +414,6 @@ export const pickup = wms.table(
     tenantIndex(t, t.projectId),
     tenantIndex(t, t.containerId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.sharedCollectionPointId),
     tenantIndex(t, t.wasteFractionId),
     tenantIndex(t, t.subscriptionId),
     tenantIndex(t, t.warehouseId),

@@ -74,7 +74,8 @@ import type { AdjustmentTarget, StockMovement, StockPlace } from "@waste/contrac
 import { aheadOfClock, NOT_A_FRACTION, RECORDED_AFTER_IT_HAPPENED } from "@waste/domain/execution/commands"
 import { ENDS_AFTER_IT_STARTS, type Period } from "@waste/domain/periods"
 import { Refused } from "@waste/domain/refusal"
-import { refuseUnservedPlace, type Place as ServedPlace } from "@waste/domain/registry/served-places"
+import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
+import type { PropertyStatus } from "@waste/domain/registry/vocabulary"
 import { peakInForce, productCollects, productTakes, subscriptionFull, wrongContainerType, wrongFraction } from "@waste/domain/registry/subscription-fit"
 import { assetStateOf as stateAfter, movementShape } from "@waste/domain/resources/asset-state"
 import { ACTIVE_DECOMMISSION_REASON_STATUSES, STOCKING_WAREHOUSE_STATUSES, type AssetStatus, type StockMovementKind, type StockPlaceKind, type WarehouseStatus } from "@waste/domain/resources/vocabulary"
@@ -87,7 +88,7 @@ import { ASSET_STATE_COLUMNS } from "../query/asset-state"
 import { subscription } from "../schema/agreements"
 import { containerType, product, serviceFrequency, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import { property, sharedCollectionPoint } from "../schema/customers"
+import { property } from "../schema/customers"
 import { warehouse } from "../schema/places"
 import { decommissionReason, stockMovement } from "../schema/stock"
 import { stockMovementColumns, stockMovementOf } from "../shapes/stock-movements"
@@ -146,8 +147,6 @@ export const NOT_A_DECOMMISSION_REASON = "Not a decommission reason of this comp
 export const retiredReason = (name: string): string => `The decommission reason ${JSON.stringify(name)} is retired; a decommission names an active one`
 /** What an issue naming a subscription of another project is told; the composite key holds it to the same thing. */
 const NOT_A_SUBSCRIPTION = "Not a subscription of this container's project"
-/** The same for the point a public placement names (M12 of #293). */
-const NOT_A_POINT = "Not a shared collection point of this container's project"
 /** What an issue naming another project's cadence is told; the API's lookup of a service frequency a body names says the same. */
 export const NOT_A_SERVICE_FREQUENCY = "Not a service frequency of this project"
 
@@ -322,13 +321,12 @@ async function endPlacement(tx: Tx, companyId: string, subject: ContainerRef, va
       .select({
         id: containerServicePlacement.id,
         subscriptionId: containerServicePlacement.subscriptionId,
-        sharedCollectionPointId: containerServicePlacement.sharedCollectionPointId,
         validFrom: containerServicePlacement.validFrom,
         validTo: containerServicePlacement.validTo,
         subscriptionValidTo: subscription.validTo,
       })
       .from(containerServicePlacement)
-      .leftJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
+      .innerJoin(subscription, and(eq(subscription.companyId, companyId), eq(subscription.id, containerServicePlacement.subscriptionId)))
       .where(and(ofContainer, lt(containerServicePlacement.validFrom, validTo)))
       .orderBy(desc(containerServicePlacement.validFrom))
       .limit(1)
@@ -337,11 +335,10 @@ async function endPlacement(tx: Tx, companyId: string, subject: ContainerRef, va
 
   let current = await inForce()
   const locked = new Set<string>()
-  // A public placement (M12 of #293) is held under its point's lock, as a subscribed one is under its subscription's.
   while (current !== undefined) {
-    const id = current.subscriptionId ?? current.sharedCollectionPointId
-    if (id === null || locked.has(id)) break
-    await lockRow(tx, current.subscriptionId !== null ? subscription : sharedCollectionPoint, { companyId, id })
+    const id = current.subscriptionId
+    if (locked.has(id)) break
+    await lockRow(tx, subscription, { companyId, id })
     locked.add(id)
     current = await inForce()
   }
@@ -352,7 +349,7 @@ async function endPlacement(tx: Tx, companyId: string, subject: ContainerRef, va
   }
 
   const ends = current.validTo === null || current.validTo > validTo
-  // The invalid end first — inside the subscription's period; a public placement has none to stay inside — then the conflict, the order every door keeps.
+  // The invalid end first — inside the subscription's period — then the conflict, the order every door keeps.
   if (ends && current.subscriptionValidTo !== null && validTo > current.subscriptionValidTo) throw Refused.invalid("validTo", OUTSIDE_SUBSCRIPTION)
   const [later] = await tx
     .select({ validFrom: containerServicePlacement.validFrom })
@@ -527,43 +524,23 @@ export async function move(tx: Tx, actor: Actor, subject: ContainerRef, intent: 
  * answered with its period and the state of its place: the containment check
  * needs the period and the status gate needs the place, so the lookup that
  * proves the subscription is there is the one that fetches both. The place is
- * reached through the subscription, as ADR-0003 has it; each join carries
- * `company_id`. The two statuses are text the columns' checks hold to the
- * vocabulary, read as the statuses they are.
+ * reached through the subscription, as ADR-0003 has it; the join carries
+ * `company_id`. The status is text the column's check holds to the
+ * vocabulary, read as the status it is.
  */
-async function findServedSubscription(tx: Tx, within: { companyId: string; projectId: string }, id: string): Promise<Period & ServedPlace> {
+async function findServedSubscription(tx: Tx, within: { companyId: string; projectId: string }, id: string): Promise<Period & { propertyStatus: PropertyStatus }> {
   const [row] = await tx
     .select({
       validFrom: subscription.validFrom,
       validTo: subscription.validTo,
       propertyStatus: property.status,
-      sharedCollectionPointStatus: sharedCollectionPoint.status,
     })
     .from(subscription)
-    .leftJoin(property, and(eq(property.companyId, within.companyId), eq(property.id, subscription.propertyId)))
-    .leftJoin(
-      sharedCollectionPoint,
-      and(eq(sharedCollectionPoint.companyId, within.companyId), eq(sharedCollectionPoint.id, subscription.sharedCollectionPointId)),
-    )
+    .innerJoin(property, and(eq(property.companyId, within.companyId), eq(property.id, subscription.propertyId)))
     .where(and(eq(subscription.companyId, within.companyId), eq(subscription.projectId, within.projectId), eq(subscription.id, id)))
     .limit(1)
   if (row === undefined) throw Refused.invalid("subscriptionId", NOT_A_SUBSCRIPTION)
   return row
-}
-
-/**
- * The Shared Collection Point a public placement names (M12 of #293), held to
- * the container's project and answered with its state, for the status gate
- * as a subscription's place is.
- */
-async function findPublicPoint(tx: Tx, within: { companyId: string; projectId: string }, id: string): Promise<ServedPlace> {
-  const [row] = await tx
-    .select({ status: sharedCollectionPoint.status })
-    .from(sharedCollectionPoint)
-    .where(and(eq(sharedCollectionPoint.companyId, within.companyId), eq(sharedCollectionPoint.projectId, within.projectId), eq(sharedCollectionPoint.id, id)))
-    .limit(1)
-  if (row === undefined) throw Refused.invalid("sharedCollectionPointId", NOT_A_POINT)
-  return { propertyStatus: null, sharedCollectionPointStatus: row.status as ServedPlace["sharedCollectionPointStatus"] }
 }
 
 /**
@@ -656,8 +633,8 @@ export async function requireRoom(tx: Tx, companyId: string, subscriptionId: str
   if (inService >= held.quantity) throw Refused.conflict(subscriptionFull(held.quantity, inService))
 }
 
-/** What an issue opens a placement with: serving a subscription or standing for the project at a point, the fraction, a cadence overriding the product's, and the first day. */
-export type IssueValues = { subscriptionId?: string | null; sharedCollectionPointId?: string | null; wasteFractionId: string; serviceFrequencyId?: string | null; validFrom: string }
+/** What an issue opens a placement with: the subscription it serves, the fraction, a cadence overriding the product's, and the first day. */
+export type IssueValues = { subscriptionId: string; wasteFractionId: string; serviceFrequencyId?: string | null; validFrom: string }
 
 /**
  * The `issue` command (Issue #101): the placement under its subscription and
@@ -683,10 +660,8 @@ export async function issueContainer(
 ): Promise<StockMovement & { placementId: string }> {
   const { companyId } = actor
   const within = { companyId, projectId: into.projectId }
-  const point = values.sharedCollectionPointId ?? null
-  const subscriptionId = values.subscriptionId ?? null
-  const served = subscriptionId === null ? null : await findServedSubscription(tx, within, subscriptionId)
-  if (point !== null) await findPublicPoint(tx, within, point)
+  const { subscriptionId } = values
+  const served = await findServedSubscription(tx, within, subscriptionId)
   if (!(await present(tx, wasteFraction, and(eq(wasteFraction.companyId, companyId), eq(wasteFraction.id, values.wasteFractionId))))) {
     throw Refused.invalid("wasteFractionId", NOT_A_FRACTION)
   }
@@ -694,8 +669,8 @@ export async function issueContainer(
   if (frequencyId != null && !(await present(tx, serviceFrequency, and(eq(serviceFrequency.companyId, companyId), eq(serviceFrequency.id, frequencyId), eq(serviceFrequency.projectId, into.projectId))))) {
     throw Refused.invalid("serviceFrequencyId", NOT_A_SERVICE_FREQUENCY)
   }
-  if (served !== null) requireStartsWithin(served, values.validFrom)
-  if (heldToSubscription && subscriptionId !== null) {
+  requireStartsWithin(served, values.validFrom)
+  if (heldToSubscription) {
     await requireFitsProduct(tx, within, into, subscriptionId)
     await requireCollectsFraction(tx, within, into, subscriptionId, values.wasteFractionId)
   }
@@ -706,20 +681,14 @@ export async function issueContainer(
     // allows: the subscription locked (after the container's, top down), its
     // period and its place's state read again underneath, the start held
     // inside the period and the place held to still serve, then the
-    // placement written, open. A public placement's point is locked and read
-    // again the same way; no period bounds it.
+    // placement written, open.
     open: async () => {
-      if (subscriptionId !== null) {
-        await lockRow(tx, subscription, { companyId, id: subscriptionId })
-        const served = await findServedSubscription(tx, within, subscriptionId)
-        requireStartsWithin(served, values.validFrom)
-        // Every invalid input above, every conflict below (#79).
-        refuseUnservedPlace(served, "placement")
-        if (heldToSubscription) await requireRoom(tx, companyId, subscriptionId, values.validFrom)
-      } else if (point !== null) {
-        await lockRow(tx, sharedCollectionPoint, { companyId, id: point })
-        refuseUnservedPlace(await findPublicPoint(tx, within, point), "public placement")
-      }
+      await lockRow(tx, subscription, { companyId, id: subscriptionId })
+      const served = await findServedSubscription(tx, within, subscriptionId)
+      requireStartsWithin(served, values.validFrom)
+      // Every invalid input above, every conflict below (#79).
+      refuseUnservedPlace(served.propertyStatus, "placement")
+      if (heldToSubscription) await requireRoom(tx, companyId, subscriptionId, values.validFrom)
       const [written] = await refuseOverlap({ [ALREADY_PLACED]: alreadyPlaced(into.label) }, () =>
         tx
           .insert(containerServicePlacement)
@@ -728,7 +697,6 @@ export async function issueContainer(
             serviceFrequencyId: values.serviceFrequencyId,
             validFrom: values.validFrom,
             subscriptionId,
-            sharedCollectionPointId: point,
             id: newId(),
             companyId,
             projectId: into.projectId,

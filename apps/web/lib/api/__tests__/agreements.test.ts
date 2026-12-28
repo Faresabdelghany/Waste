@@ -13,7 +13,6 @@ import { describe, test } from "node:test"
 import { AgreementCreate, AgreementPatch, SubscriptionCreate, SubscriptionPatch, type Agreement, type Subscription } from "@waste/contracts/agreements"
 import type { Customer } from "@waste/contracts/customers"
 import type { Project } from "@waste/contracts/organisation"
-import { ONE_PLACE } from "@waste/domain/registry/agreements"
 
 import { PROJECT_DEFAULT_LIST, SUBSCRIPTION_RECORD_KIND } from "../../data/agreements"
 import type { BusinessRecord } from "../../data/business-modules"
@@ -39,14 +38,14 @@ const osterbro: Customer = { ...mikkel, id: "01a0d2a4-a280-700b-8000-00000000000
 const kab: Customer = { ...osterbro, id: "01a0d2a4-a280-700b-8000-000000000004", name: "KAB Bolig", registrationNumber: null, status: "inactive" }
 const PRODUCT = "01a0d2a4-a280-700a-8000-000000000001"
 const PROPERTY = "01a0d2a4-a280-700c-8000-000000000001"
-const POINT = "01a0d2a4-a280-7010-8000-000000000001"
+const ANOTHER = "01a0d2a4-a280-700c-8000-000000000002"
 const agr2408: Agreement = { id: "01a0d2a4-a280-7012-8000-000000000001", ...STAMPS, projectId: copenhagen.id, number: "AGR-2408", customerId: osterbro.id, payerCustomerId: osterbro.id, status: "active", billingCadence: "monthly", currency: "DKK", notes: null, priceListId: null, serviceWindow: null, validFrom: "2026-01-01", validTo: "2027-01-01" }
 const agr2512: Agreement = { ...agr2408, id: "01a0d2a4-a280-7012-8000-000000000002", projectId: HARBOR, number: "AGR-2512", status: "draft", validFrom: "2026-09-01", validTo: null }
 const agr2188: Agreement = { ...agr2408, id: "01a0d2a4-a280-7012-8000-000000000003", number: "AGR-2188", customerId: mikkel.id, payerCustomerId: kab.id, validTo: null }
 const agrDraft: Agreement = { ...agr2408, id: "01a0d2a4-a280-7012-8000-000000000004", number: "AGR-2700", status: "draft", notes: "Payer to be confirmed", priceListId: "01a0d2a4-a280-7028-8000-000000000001", validFrom: "2026-10-01", validTo: null }
 const agrCancelled: Agreement = { ...agr2408, id: "01a0d2a4-a280-7012-8000-000000000005", number: "AGR-2701", status: "cancelled" }
-const sub1: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: agr2408.id, productId: PRODUCT, propertyId: PROPERTY, sharedCollectionPointId: null, quantity: 1, validFrom: "2026-01-01", validTo: "2027-01-01" }
-const sub2: Subscription = { ...sub1, id: "01a0d2a4-a280-7013-8000-000000000002", propertyId: null, sharedCollectionPointId: POINT, quantity: 2, validFrom: "2026-11-01", validTo: null }
+const sub1: Subscription = { id: "01a0d2a4-a280-7013-8000-000000000001", ...STAMPS, projectId: copenhagen.id, agreementId: agr2408.id, productId: PRODUCT, propertyId: PROPERTY, quantity: 1, validFrom: "2026-01-01", validTo: "2027-01-01" }
+const sub2: Subscription = { ...sub1, id: "01a0d2a4-a280-7013-8000-000000000002", quantity: 2, validFrom: "2026-11-01", validTo: null }
 const subEnded: Subscription = { ...sub1, id: "01a0d2a4-a280-7013-8000-000000000003", validFrom: "2025-01-01", validTo: "2026-01-01" }
 const COPENHAGEN = webIdOf("project", copenhagen.id)
 const OSTERBRO = webIdOf("company", osterbro.id)
@@ -120,7 +119,6 @@ const SUBSCRIPTION_FORM = {
   agreementId: `agreement-${agr2408.id}`,
   productId: `product-${PRODUCT}`,
   propertyId: `property-${PROPERTY}`,
-  sharedPointId: "",
   quantity: "2",
   validFrom: "2026-10-01",
   validTo: "2026-12-31",
@@ -400,7 +398,6 @@ describe("a subscription", () => {
       productId: `product-${PRODUCT}`,
       // What the edit form shows the product and the place by (lib/data/agreements.ts): their names, never a picker.
       productName: `product-${PRODUCT}`,
-      placeKind: "property",
       propertyId: `property-${PROPERTY}`,
       propertyName: `property-${PROPERTY}`,
       quantity: "1",
@@ -413,18 +410,11 @@ describe("a subscription", () => {
     assert.ok(!agreementAdapter.owns(record))
   })
 
-  test("at a shared collection point it names the point; one not yet in force is Pending and one that ended is Expired", () => {
+  test("one not yet in force is Pending and one that ended is Expired", () => {
     const pending = recordFrom(subscriptionAdapter, sub2, context(resolveLoaded))
     assert.equal(pending.status, "Pending")
     assert.equal(pending.value, "2026-11-01 – open")
-    assert.equal(pending.facts.Property, undefined)
-    assert.equal(pending.facts["Shared collection point"], `shared-point-${POINT}`)
     assert.equal(pending.facts.Quantity, "2")
-    assert.equal(pending.submittedValues?.propertyId, undefined)
-    assert.equal(pending.submittedValues?.sharedPointId, `shared-point-${POINT}`)
-    assert.equal(pending.submittedValues?.sharedPointName, `shared-point-${POINT}`)
-    assert.equal(pending.submittedValues?.propertyName, undefined)
-    assert.equal(pending.submittedValues?.placeKind, "shared-point", "the edit form shows the point's field")
     assert.equal(pending.submittedValues?.validTo, undefined)
     assert.equal(recordFrom(subscriptionAdapter, subEnded, context(resolveLoaded)).status, "Expired")
   })
@@ -448,8 +438,8 @@ describe("a subscription", () => {
     assert.equal(write.agreementId, agr2408.id)
     assert.deepEqual(write.body, { productId: PRODUCT, propertyId: PROPERTY, quantity: 2, validFrom: "2026-10-01", validTo: "2027-01-01" })
     assert.ok(SubscriptionCreate.safeParse(write.body).success)
-    const bare = subscriptionAdapter.toCreateBody?.(madeSubscription({ ...SUBSCRIPTION_FORM, productId: PRODUCT.toUpperCase(), propertyId: "", sharedPointId: POINT, quantity: "", validTo: "" }), context(resolveLoaded)) as { body: unknown }
-    assert.deepEqual(bare.body, { productId: PRODUCT, sharedCollectionPointId: POINT, validFrom: "2026-10-01" }, "a bare id is taken as the row's, a blank quantity leaves the API's default")
+    const bare = subscriptionAdapter.toCreateBody?.(madeSubscription({ ...SUBSCRIPTION_FORM, productId: PRODUCT.toUpperCase(), propertyId: PROPERTY, quantity: "", validTo: "" }), context(resolveLoaded)) as { body: unknown }
+    assert.deepEqual(bare.body, { productId: PRODUCT, propertyId: PROPERTY, validFrom: "2026-10-01" }, "a bare id is taken as the row's, a blank quantity leaves the API's default")
     assert.ok(SubscriptionCreate.safeParse(bare.body).success)
   })
 
@@ -460,7 +450,7 @@ describe("a subscription", () => {
     assert.equal(write.body.productId, PRODUCT)
   })
 
-  test("is refused here, naming the field, for an agreement or a product the API does not hold, a place that is not one, a quantity that is no count, or no start", () => {
+  test("is refused here, naming the field, for an agreement or a product the API does not hold, no property or one it does not hold, a quantity that is no count, or no start", () => {
     const made = (values: Partial<typeof SUBSCRIPTION_FORM>) => subscriptionAdapter.toCreateBody?.(madeSubscription({ ...SUBSCRIPTION_FORM, ...values }), context(resolveLoaded))
     assert.deepEqual(made({ agreementId: "agreement-nowhere" }), { path: "agreementId", message: "Pick an agreement" })
     assert.deepEqual(
@@ -470,10 +460,8 @@ describe("a subscription", () => {
     )
     assert.deepEqual(made({ productId: "product-res-240" }), { path: "productId", message: "Pick a product" })
     assert.deepEqual(made({ productId: "" }), { path: "productId", message: "Pick a product" })
-    assert.deepEqual(made({ propertyId: "", sharedPointId: "" }), { path: "propertyId", message: ONE_PLACE })
-    assert.deepEqual(made({ sharedPointId: `shared-point-${POINT}` }), { path: "propertyId", message: ONE_PLACE }, "both places named is not one place")
+    assert.deepEqual(made({ propertyId: "" }), { path: "propertyId", message: "Pick a property" })
     assert.deepEqual(made({ propertyId: "property-parkvej-18" }), { path: "propertyId", message: "Pick a property" })
-    assert.deepEqual(made({ propertyId: "", sharedPointId: "shared-point-kongens-nytorv" }), { path: "sharedPointId", message: "Pick a shared collection point" })
     assert.deepEqual(made({ quantity: "0" }), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
     assert.deepEqual(made({ quantity: "1.5" }), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
     assert.deepEqual(made({ validFrom: "" }), { path: "validFrom", message: "A subscription needs the first day it is in force" })
@@ -492,10 +480,10 @@ describe("a subscription", () => {
     assert.equal(subscriptionAdapter.toPatchBody?.(record, record, context(resolveLoaded)), null)
     const miscounted: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, quantity: "0" } }
     assert.deepEqual(subscriptionAdapter.toPatchBody?.(record, miscounted, context(resolveLoaded)), { path: "quantity", message: "A quantity is a whole number, 1 or more" })
-    const resold: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, productId: `product-${POINT}` } }
+    const resold: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, productId: `product-${ANOTHER}` } }
     assert.deepEqual(subscriptionAdapter.toPatchBody?.(record, resold, context(resolveLoaded)), { path: "productId", message: "A subscription keeps its product: end this one and add another" })
-    const relocated: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, propertyId: "", sharedPointId: `shared-point-${POINT}` } }
-    assert.deepEqual(subscriptionAdapter.toPatchBody?.(record, relocated, context(resolveLoaded)), { path: "propertyId", message: "A subscription keeps its place: end this one and add another" })
+    const relocated: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, propertyId: `property-${ANOTHER}` } }
+    assert.deepEqual(subscriptionAdapter.toPatchBody?.(record, relocated, context(resolveLoaded)), { path: "propertyId", message: "A subscription keeps its property: end this one and add another" })
     const reassigned: BusinessRecord = { ...record, submittedValues: { ...record.submittedValues, agreementId: `agreement-${agr2188.id}` } }
     assert.deepEqual(subscriptionAdapter.toPatchBody?.(record, reassigned, context(resolveLoaded)), { path: "agreementId", message: "A subscription stays under its agreement" })
   })
@@ -509,8 +497,8 @@ describe("a subscription", () => {
     const minted: BusinessRecord = { ...stored, id: "agreements-subscription-1700000000000", submittedValues: { ...typedBare, quantity: "3" } }
     const body = subscriptionAdapter.toPatchBody?.(stored, minted, context(resolveLoaded))
     assert.deepEqual(body, { quantity: 3 })
-    const relocated: BusinessRecord = { ...minted, submittedValues: { ...typedBare, propertyId: "", sharedPointId: POINT } }
-    assert.deepEqual(subscriptionAdapter.toPatchBody?.(stored, relocated, context(resolveLoaded)), { path: "propertyId", message: "A subscription keeps its place: end this one and add another" })
+    const relocated: BusinessRecord = { ...minted, submittedValues: { ...typedBare, propertyId: ANOTHER } }
+    assert.deepEqual(subscriptionAdapter.toPatchBody?.(stored, relocated, context(resolveLoaded)), { path: "propertyId", message: "A subscription keeps its property: end this one and add another" })
   })
 
   test("through the store's write, a create posts under the agreement and a change patches the subscription's own route", async () => {

@@ -1,6 +1,5 @@
 "use client"
-// What a property or a shared collection point is served with, in its
-// details (#753): the subscriptions delivered there, from the agreements
+// What a property is served with, in its details (#753): the subscriptions delivered there, from the agreements
 // module, and the containers whose placement serves there today, from the
 // containers module, each opening its own record. Both are read through the
 // store (`useModuleRecords`), never fixtures; the matching is
@@ -17,7 +16,7 @@ import { containersAt, subscriptionsAt } from "@/lib/data/place-services"
 import { workspaceHref } from "@/lib/data/workspace-href"
 import { moduleReadSentence } from "@/lib/api/read-state"
 
-export function PlaceServicesSection({ record, noun }: { record: BusinessRecord; noun: string }) {
+export function PlaceServicesSection({ record }: { record: BusinessRecord }) {
   const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
   const subscriptions = subscriptionsAt(agreements.records, record.id)
@@ -27,7 +26,7 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
 
   return (
     <>
-      <PanelList title="Subscriptions" testId="place-subscriptions" empty={subscriptionsUnread === null && subscriptions.length === 0 ? `No subscription is delivered at this ${noun}.` : null}>
+      <PanelList title="Subscriptions" testId="place-subscriptions" empty={subscriptionsUnread === null && subscriptions.length === 0 ? "No subscription is delivered at this property." : null}>
         {subscriptionsUnread !== null ? (
           <p className="text-sm text-muted-foreground">{subscriptionsUnread}</p>
         ) : (
@@ -46,7 +45,7 @@ export function PlaceServicesSection({ record, noun }: { record: BusinessRecord;
           </ul>
         )}
       </PanelList>
-      <PanelList title="Containers" testId="place-containers" empty={containersUnread === null && placed.length === 0 ? `No container is placed at this ${noun} today.` : null}>
+      <PanelList title="Containers" testId="place-containers" empty={containersUnread === null && placed.length === 0 ? "No container is placed at this property today." : null}>
         {containersUnread !== null ? (
           <p className="text-sm text-muted-foreground">{containersUnread}</p>
         ) : (

@@ -44,7 +44,7 @@
 // A status gates a new reference and never an existing one (@waste/domain/status-gates,
 // Issue #79): the customer an agreement names, as holder or as payer, is
 // active, the product a subscription names is active and its place is served
-// — a property active, a point open or restricted — each refused otherwise
+// — a property active — each refused otherwise
 // with a 409 naming the state, after every 400 the route has. The agreements
 // and subscriptions already made stand whatever their rows do afterwards, and
 // a patch re-stating the customer the agreement already carries names nothing
@@ -56,9 +56,7 @@
 // names a project the caller works in and a record never moves between
 // projects. A subscription names neither its agreement nor its project — the
 // path says the first and the agreement says the second — and its place is a
-// Property or a Shared Collection Point, which the contracts hold to exactly
-// one of and the database keys on through a generated column that stays off
-// the wire.
+// Property.
 //
 // The grant is `customers.agreements` throughout, subscriptions included: a
 // subscription is a line of an agreement and not a surface of its own. The
@@ -85,10 +83,10 @@ import { validOn } from "@waste/db/query/valid-on"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { priceList } from "@waste/db/schema/finance"
 import { project } from "@waste/db/schema/organisation"
-import { placeOf, refuseUnservedPlace } from "@waste/domain/registry/served-places"
+import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
 import { refuseInactiveCustomer, type Party } from "@waste/domain/registry/agreements"
 import { refuseUnofferedProduct } from "@waste/domain/registry/catalogue"
-import { and, eq, isNull, or } from "drizzle-orm"
+import { and, eq, or } from "drizzle-orm"
 import { newId } from "@waste/db/ids"
 import { AGREEMENT_CHILDREN, carryPlacements, endAgreementHoldingsOn, endSubscriptionsOn, servingOn, SUBSCRIPTION_CHILDREN } from "@waste/db/commands/agreement-periods"
 import { refuseStrandedChildren, runsPast } from "@waste/db/commands/periods"
@@ -104,7 +102,7 @@ import { mapPage, pageAt } from "../pagination"
 import { describeProblem, invalidRequest } from "../problem"
 import { scoped } from "../scoped"
 import { periodAfter, periodOf, requireOrdered, requireWithin, type Period } from "./periods"
-import { requireCustomer, requirePriceList, requireProduct, requireProperty, requireSharedCollectionPoint, type Scope } from "./references"
+import { requireCustomer, requirePriceList, requireProduct, requireProperty, type Scope } from "./references"
 import { askRuns, stopsLeft } from "./service-ends"
 import { serviceWindowOf, serviceWindowValues } from "./time-windows"
 
@@ -160,7 +158,6 @@ const subscriptionColumns = {
   agreementId: subscription.agreementId,
   productId: subscription.productId,
   propertyId: subscription.propertyId,
-  sharedCollectionPointId: subscription.sharedCollectionPointId,
   quantity: subscription.quantity,
   validFrom: subscription.validFrom,
   validTo: subscription.validTo,
@@ -178,7 +175,6 @@ function subscriptionOf(row: SubscriptionRow): Subscription {
     agreementId: row.agreementId,
     productId: row.productId,
     propertyId: row.propertyId,
-    sharedCollectionPointId: row.sharedCollectionPointId,
     quantity: row.quantity,
     validFrom: row.validFrom,
     validTo: row.validTo,
@@ -379,12 +375,11 @@ export async function createSubscription(tx: Tx, principal: Principal, id: strin
   const within = { companyId: principal.companyId, projectId: parent.projectId }
   const productStatus = await requireProduct(tx, within, values.productId)
   const propertyStatus = await requireProperty(tx, within, values.propertyId)
-  const pointStatus = await requireSharedCollectionPoint(tx, within, values.sharedCollectionPointId)
   requireWithin(parent, periodOf(values), OUTSIDE_AGREEMENT)
 
   // Every 400 above, every 409 below (@waste/domain/status-gates).
   refuseUnofferedProduct(productStatus)
-  refuseUnservedPlace(placeOf(propertyStatus, pointStatus), "subscription")
+  refuseUnservedPlace(propertyStatus, "subscription")
 
   const [row] = await refuseOverlap({ [PLACE_SUBSCRIBED]: PLACE_SUBSCRIBED_SENTENCE }, () =>
     tx
@@ -395,8 +390,6 @@ export async function createSubscription(tx: Tx, principal: Principal, id: strin
         companyId: principal.companyId,
         projectId: parent.projectId,
         agreementId: parent.id,
-        propertyId: values.propertyId ?? null,
-        sharedCollectionPointId: values.sharedCollectionPointId ?? null,
       })
       .returning(subscriptionColumns),
   )
@@ -449,7 +442,7 @@ export async function subscriptionStarting(
   tx: Tx,
   principal: Principal,
   agreementId: string,
-  key: { productId: string; propertyId: string | null; sharedCollectionPointId: string | null; validFrom: string },
+  key: { productId: string; propertyId: string; validFrom: string },
 ): Promise<Subscription | undefined> {
   const [row] = await tx
     .select(subscriptionColumns)
@@ -459,8 +452,7 @@ export async function subscriptionStarting(
         subscriptionScope(principal),
         eq(subscription.agreementId, agreementId),
         eq(subscription.productId, key.productId),
-        key.propertyId === null ? isNull(subscription.propertyId) : eq(subscription.propertyId, key.propertyId),
-        key.sharedCollectionPointId === null ? isNull(subscription.sharedCollectionPointId) : eq(subscription.sharedCollectionPointId, key.sharedCollectionPointId),
+        eq(subscription.propertyId, key.propertyId),
         eq(subscription.validFrom, key.validFrom),
       ),
     )
@@ -484,11 +476,9 @@ function requireStrictlyInside(period: Period, on: string, message: string): voi
 /**
  * A change of service from a day (#291): the subscription ends on `on` and
  * the one replacing it begins there with the product or the quantity named,
- * its containers and its pause carried over. The route's handler, and a
- * right-sizing proposal's approve (M23b of #293), which runs it in its own
- * transaction; answers the replacement.
+ * its containers and its pause carried over. Answers the replacement.
  */
-export async function changeSubscription(tx: Tx, principal: Principal, id: string, { on, productId, quantity }: SubscriptionChange): Promise<Subscription> {
+async function changeSubscription(tx: Tx, principal: Principal, id: string, { on, productId, quantity }: SubscriptionChange): Promise<Subscription> {
   const { companyId } = principal
 
   // The agreement first and then the subscription, top down, as its patch takes them, and the row read again underneath.
@@ -523,7 +513,6 @@ export async function changeSubscription(tx: Tx, principal: Principal, id: strin
   const replacement = await createSubscription(tx, principal, current.agreementId, {
     productId: takes.productId,
     propertyId: current.propertyId,
-    sharedCollectionPointId: current.sharedCollectionPointId,
     quantity: takes.quantity,
     validFrom: on,
     validTo: current.validTo,
@@ -654,7 +643,7 @@ export function agreementRoutes(deps: RouteDeps) {
         operationId: "createSubscription",
         summary: "Subscribe an agreement to a product at a place",
         description:
-          "Adds one product delivered at one place under the agreement the path names. The agreement says the project, so the body names neither: the product and the place must both be that project's. The place is exactly one of `propertyId` and `sharedCollectionPointId`; either may be sent as null, which is a place not given. The product must be active and the place served — a property active, a point open or restricted — each refused otherwise (409) in a sentence naming the status it has; the subscriptions already made stand when a product is withdrawn or a place closes, since a status gates a new reference and never an existing one. The quantity defaults to one. The period lies inside the agreement's — a `validFrom` before it, or an end beyond it or absent where the agreement has one, is refused naming the bound — and the agreement may not already subscribe to that product at that place over part of it. The server mints the id.",
+          "Adds one product delivered at one place under the agreement the path names. The agreement says the project, so the body names neither: the product and the place must both be that project's. The place is the property `propertyId` names. The product must be active and the property active, each refused otherwise (409) in a sentence naming the status it has; the subscriptions already made stand when a product is withdrawn or a place closes, since a status gates a new reference and never an existing one. The quantity defaults to one. The period lies inside the agreement's — a `validFrom` before it, or an end beyond it or absent where the agreement has one, is refused naming the bound — and the agreement may not already subscribe to that product at that place over part of it. The server mints the id.",
         module: MODULE,
         action: "create",
         params: IdParam,
@@ -663,7 +652,7 @@ export function agreementRoutes(deps: RouteDeps) {
         responses: {
           201: describeCreated("The subscription as it was written.", Subscription),
           404: describeProblem("No agreement with that id in the projects this account works in."),
-          409: describeProblem("The agreement already subscribes to that product at that place over part of that period, or the product is draft or inactive, or the place is not served: an inactive property, or a draft or closed point."),
+          409: describeProblem("The agreement already subscribes to that product at that place over part of that period, or the product is draft or inactive, or the place is not served: an inactive property."),
         },
       },
       async (c) => created(c, "/subscriptions", await createSubscription(c.get("tx"), c.get("principal"), c.req.valid("param").id, c.req.valid("json"))),

@@ -13,8 +13,8 @@
 // there is no `projectId`, and the code and the name are unique per company.
 // What it has instead is `projectIds` (#759), the projects it serves: none is
 // every project of the company, as ARC Amager serves them, and a station
-// naming projects serves those alone, so a route, a scheme, an unload, a bale
-// or an outbound load of another project may not name it
+// naming projects serves those alone, so a route, a scheme, an unload or an
+// outbound load of another project may not name it
 // (`refuseStationNotServing`, routes/references.ts). Each id is a project of
 // the company, whichever the caller works in, since the station is the
 // company's (400 at `projectIds.N`); the list reads every station still.

@@ -20,7 +20,7 @@
 // force on the route's service date, the placement, its subscription and its
 // agreement each valid that day, gives the place and the fraction, the way
 // generation resolves a stop — or an address of the
-// route's project, a property or a shared collection point served as a
+// route's project, a property served as a
 // subscription's is (@waste/domain/status-gates), with the fraction collected there:
 // an address-only stop, with no container. Its service (O3 of #290) is an
 // emptying, or a repair or a wash of a container where it stands; the office
@@ -68,11 +68,11 @@ import type { FlatPoint } from "@waste/contracts/geojson"
 import type { Tx } from "@waste/db/client"
 import type { TicketRow } from "@waste/db/shapes/tickets"
 import { addOfficeStop as addStop, officeStopPlanned } from "@waste/db/commands/office-stops"
-import { placementInForce, type PlacementStop } from "@waste/db/query/placement-in-force"
+import { placementInForce } from "@waste/db/query/placement-in-force"
 import { subscription } from "@waste/db/schema/agreements"
 import { product } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { uniqueConstraintOf } from "@waste/db/sqlstate"
 import { bulkyBooking } from "@waste/db/schema/bulky"
 import { liveStop } from "@waste/db/shapes/bulky-bookings"
@@ -90,7 +90,7 @@ import { emit } from "@waste/db/commands/outbox"
 import { lockRow, refuseDuplicate } from "@waste/db/commands/shared"
 import { requireDeparture, requireWarehouseTakesStock, type ContainerRef } from "@waste/db/commands/stock-ledger"
 import { stopOutcomeChanged } from "@waste/db/commands/stop-outcomes"
-import { placeOf, refuseUnservedPlace } from "@waste/domain/registry/served-places"
+import { refuseUnservedPlace } from "@waste/domain/registry/served-places"
 
 import { actorOf, type Principal } from "../auth/principal"
 import { requireProject } from "../auth/projects"
@@ -104,7 +104,7 @@ import { pickupColumns, pickupOf, type PickupRow } from "@waste/db/shapes/pickup
 import { proofOf, proofsOfPickup } from "@waste/db/shapes/proofs"
 import { findPickup, findRoute, getReachedPickup, lockedRoute, named, noSuchPickup, pickupReach, pickupScope, requireReachedRoute, stopNamesOf } from "./execution-shapes"
 import { sequenceIn, sequencesOfRoutes } from "./plan-shapes"
-import { requireProperty, requireSharedCollectionPoint, requireWarehouse, requireWasteFraction, type Scope } from "./references"
+import { requireProperty, requireWarehouse, requireWasteFraction, type Scope } from "./references"
 import { ORDER_IS_FROZEN, requireNotStarted, requireRan } from "./routes"
 import { bookTicket, pointToClear, requireBookableTicket, requireTicketForStop } from "./ticket-stops"
 import { requireTag } from "./pickup-exceptions"
@@ -123,8 +123,8 @@ export const NOT_A_CONTAINER = "Not a container of this project"
 export const notPlacedOn = (container: string): string => `Container ${container} has no placement in force on the route's service date, so no place to collect it at`
 
 
-/** Where and what a stop the office adds collects: the place, one of the two, and the fraction. */
-type StopPlace = PlacementStop
+/** Where and what a stop the office adds collects: the property, null for a clearance, which stands at its own point, and the fraction. */
+type StopPlace = { propertyId: string | null; wasteFractionId: string }
 
 /**
  * The place and the fraction of a container's stop on the route's service
@@ -163,10 +163,9 @@ async function stopOf(tx: Tx, scope: Scope, body: PickupAdd, serviceDate: string
   // The contract holds an address-only stop to one place and its fraction; a body here without the fraction is a bug in it.
   if (body.wasteFractionId == null) throw new Error("an address-only stop reached the route without its fraction")
   const propertyStatus = await requireProperty(tx, scope, body.propertyId)
-  const pointStatus = await requireSharedCollectionPoint(tx, scope, body.sharedCollectionPointId)
   await requireWasteFraction(tx, scope.companyId, body.wasteFractionId)
-  refuseUnservedPlace(placeOf(propertyStatus, pointStatus), "stop")
-  return { label: null, at: { containerId: null, propertyId: body.propertyId ?? null, sharedCollectionPointId: body.sharedCollectionPointId ?? null, wasteFractionId: body.wasteFractionId } }
+  refuseUnservedPlace(propertyStatus, "stop")
+  return { label: null, at: { containerId: null, propertyId: body.propertyId ?? null, wasteFractionId: body.wasteFractionId } }
 }
 
 /**
@@ -179,7 +178,7 @@ async function stopOf(tx: Tx, scope: Scope, body: PickupAdd, serviceDate: string
 async function clearanceOf(tx: Tx, scope: Scope, body: PickupAdd, asked: TicketRow | undefined): Promise<StopPlace & { containerId: null; location: FlatPoint }> {
   if (asked === undefined || body.wasteFractionId == null) throw new Error("a clearance reached the route without its ticket or its fraction")
   await requireWasteFraction(tx, scope.companyId, body.wasteFractionId)
-  return { containerId: null, propertyId: null, sharedCollectionPointId: null, location: pointToClear(asked), wasteFractionId: body.wasteFractionId }
+  return { containerId: null, propertyId: null, location: pointToClear(asked), wasteFractionId: body.wasteFractionId }
 }
 
 /** What a body naming a bulky booking of another project is told, at `bulkyBookingId`. */
@@ -222,7 +221,6 @@ async function bulkyStopOf(tx: Tx, scope: Scope, bookingId: string, parent: Rout
       day: bulkyBooking.day,
       note: bulkyBooking.note,
       propertyId: bulkyBooking.propertyId,
-      sharedCollectionPointId: bulkyBooking.sharedCollectionPointId,
       wasteFractionId: bulkyBooking.wasteFractionId,
       cancelledAt: bulkyBooking.cancelledAt,
       stopStatus: pickup.status,
@@ -238,7 +236,7 @@ async function bulkyStopOf(tx: Tx, scope: Scope, bookingId: string, parent: Rout
   if (status === "routed" && row.stopRoute !== null) throw problem(409, { detail: `${onlyABookedBooking(status, "route")} (route ${routeLabel(row.stopRoute)}, stop ${row.stopPosition})` })
   if (status !== "booked") throw problem(409, { detail: onlyABookedBooking(status, "route") })
   if (row.day !== parent.operatingDate) throw problem(409, { detail: notTheBookingsDay(row.day, parent.operatingDate) })
-  return { containerId: null, propertyId: row.propertyId, sharedCollectionPointId: row.sharedCollectionPointId, wasteFractionId: row.wasteFractionId, bulkyBookingId: bookingId, note: row.note }
+  return { containerId: null, propertyId: row.propertyId, wasteFractionId: row.wasteFractionId, bulkyBookingId: bookingId, note: row.note }
 }
 
 /** A ledger work order's bookings (O3b of #290), null where its service books none. */
@@ -267,17 +265,14 @@ async function deliveredUnder(tx: Tx, scope: Scope, id: string) {
   const [row] = await tx
     .select({
       propertyId: subscription.propertyId,
-      sharedCollectionPointId: subscription.sharedCollectionPointId,
       validFrom: subscription.validFrom,
       validTo: subscription.validTo,
       propertyStatus: property.status,
-      sharedCollectionPointStatus: sharedCollectionPoint.status,
       productFractionId: product.wasteFractionId,
     })
     .from(subscription)
     .innerJoin(product, and(eq(product.companyId, subscription.companyId), eq(product.id, subscription.productId)))
-    .leftJoin(property, and(eq(property.companyId, subscription.companyId), eq(property.id, subscription.propertyId)))
-    .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, subscription.companyId), eq(sharedCollectionPoint.id, subscription.sharedCollectionPointId)))
+    .innerJoin(property, and(eq(property.companyId, subscription.companyId), eq(property.id, subscription.propertyId)))
     .where(and(eq(subscription.companyId, scope.companyId), eq(subscription.projectId, scope.projectId), eq(subscription.id, id)))
     .limit(1)
   if (row === undefined) throw invalidRequest("body", [{ path: "subscriptionId", message: NOT_A_SUBSCRIPTION }])
@@ -309,12 +304,12 @@ async function ledgerStopOf(tx: Tx, principal: Principal, scope: Scope, body: Pi
     if (wasteFractionId === null) throw invalidRequest("body", [{ path: "wasteFractionId", message: NAME_THE_FRACTION }])
     if (body.wasteFractionId != null) await requireWasteFraction(tx, scope.companyId, body.wasteFractionId)
     if (!inForceOn(under, serviceDate)) throw problem(409, { detail: notInForceOn(serviceDate) })
-    refuseUnservedPlace({ propertyStatus: under.propertyStatus, sharedCollectionPointStatus: under.sharedCollectionPointStatus }, "stop")
+    refuseUnservedPlace(under.propertyStatus, "stop")
     await requireDeparture(tx, principal.companyId, taken, "issue")
     return {
       label: taken.label,
       replacementLabel: null,
-      at: { containerId: taken.id, propertyId: under.propertyId, sharedCollectionPointId: under.sharedCollectionPointId, wasteFractionId },
+      at: { containerId: taken.id, propertyId: under.propertyId, wasteFractionId },
       booking: { ...NO_BOOKING, subscriptionId: body.subscriptionId as string },
     }
   }
@@ -341,7 +336,7 @@ async function ledgerStopOf(tx: Tx, principal: Principal, scope: Scope, body: Pi
  */
 async function standsAt(tx: Tx, scope: Scope, containerId: string, serviceDate: string): Promise<StopPlace | undefined> {
   const [place] = await tx
-    .select({ propertyId: subscription.propertyId, sharedCollectionPointId: subscription.sharedCollectionPointId, wasteFractionId: containerServicePlacement.wasteFractionId })
+    .select({ propertyId: subscription.propertyId, wasteFractionId: containerServicePlacement.wasteFractionId })
     .from(containerServicePlacement)
     .innerJoin(subscription, and(eq(subscription.companyId, containerServicePlacement.companyId), eq(subscription.projectId, containerServicePlacement.projectId), eq(subscription.id, containerServicePlacement.subscriptionId)))
     .where(and(eq(containerServicePlacement.companyId, scope.companyId), eq(containerServicePlacement.projectId, scope.projectId), eq(containerServicePlacement.containerId, containerId), lte(containerServicePlacement.validFrom, serviceDate)))
@@ -435,7 +430,7 @@ export async function addOfficeStop(tx: Tx, principal: Principal, parent: RouteR
   const clearance = body.service === "clear" ? await clearanceOf(tx, scope, body, asked) : undefined
   const stop =
     bulky !== undefined
-      ? { label: null, at: { containerId: null, propertyId: bulky.propertyId, sharedCollectionPointId: bulky.sharedCollectionPointId, wasteFractionId: bulky.wasteFractionId }, replacementLabel: null, booking: NO_BOOKING }
+      ? { label: null, at: { containerId: null, propertyId: bulky.propertyId, wasteFractionId: bulky.wasteFractionId }, replacementLabel: null, booking: NO_BOOKING }
       : clearance !== undefined
         ? { label: null, at: clearance, replacementLabel: null, booking: NO_BOOKING }
         : isLedgerService(body.service)
@@ -588,16 +583,16 @@ export function pickupRoutes(deps: RouteDeps) {
         operationId: "addRoutePickup",
         summary: "Add a stop to a route that has not started",
         description:
-          "The office's stop (#111): a `planned` pickup with `origin` office, appended after the route's last position as the route stands, on a `planned` or `ready` route — on a `ready` one the driver's device sees it through the existing reads, and an active Plan that does not name it reads stale and keeps it at the end of the order until the route is measured again. Generation never moves it, so a later refresh that grows the plan may number its own stops past it; the dispatcher's order is how it goes elsewhere. The body names a container of the route's project (400 at `containerId`), whose placement in force on the route's service date — the placement, its subscription and its agreement each valid that day, as generation judges a stop — gives the stop its place and its fraction: a container with no such placement is refused (409, `Container BIN-82014 has no placement in force on the route's service date, so no place to collect it at`), while one the route stops at already is the office's to name again — an extra emptying, or a work order beside its collection — unless the office has the same work planned for it on the route already (409, `Container BIN-82014 has a planned wash the office added to route RC-1042 already`, which a double-sent request meets) — or an address-only stop: a property or a shared collection point of the project (400 at its field) that is served as a subscription's place is, an active property or an open or restricted point (409 naming the status otherwise), with the waste fraction collected there (400 at `wasteFractionId` for one that is not this company's), and no container. The `service` (O3 of #290) is `empty` unless the body says a work order, each of a container (400 at `containerId` otherwise). A delivery, a removal or a swap (O3b) books what its stock movements need, which the driver's completion records: a delivery names the `subscriptionId` its container from stock will serve under — the stop is at the subscription's place, in force on the route's service date (409 otherwise), with the body's fraction or the subscription product's (400 at `wasteFractionId` where neither names one); a removal and a swap name the `warehouseId` the container taken goes back to, of the project and taking stock; a swap names the `replacementContainerId` from stock that serves under the same placement. A removal's place is where the container stands, its latest placement to begin by the service date even if a termination has ended it; a swap's is its placement in force that day. Each container is held to the move its completion will make, under its lock and in the ledger's sentence (409): a delivered container or a replacement must be in stock, a container taken in service. A planned delivery or swap holds its stock container, and a planned removal or swap the container it takes away, from any other such booking (409 naming the stop that holds it, `Container BIN-7 is held for a swap on route RC-1042, stop 4; take that stop off first`); a stop done, skipped, failed or taken off holds nothing. A stop may be booked to answer a ticket (O3c of #290): `ticketId` names a ticket of the route's project (400 at `ticketId`), of a kind the service answers — a container request a delivery, an overflow an emptying, a container defect a repair or a swap (400 at `service`) — about the stop's container and place where it names them (400 at the field), open (409), and answered by no other stop still planned (409, naming it); the ticket then names the stop as its booking, with a comment saying so, and the stop's completion services it. The note is what the driver reads at the stop. Where the route names a planned vehicle, a stop that loads waste is one it can serve (O7 of #290): its fraction one of the vehicle's compartments carries (a vehicle whose compartments name none carries any), its container one the vehicle's type lifts (a type the compatibility set names nothing for lifts any), and its expected weight within what one trip takes of the fraction — refused (409, `WH-24 has no compartment for Glass, which the stop collects`) otherwise. Generation's refresh never skips or moves the stop; an office emptying of a container generation has no stop of stands for the plan's emptying of it, while a repair or a wash leaves generation to plan the container's emptying beside it. A route that has started is refused (409): its order is frozen; a completed or cancelled one does not change. Under the route's row lock; the route's `updatedAt` moves, since its stops are part of it on the wire. A clearance (`service: clear`, M12 of #293) names the open `fly-tipping` ticket it clears and the waste fraction it collects, nothing else: it stands at the ticket's `location`, copied onto the stop's own (409, `Ticket … has no location; set the point to clear before booking a clearance`, for a ticket with none), with no container and no address; its completion services the ticket as any booked stop's does, and Finance records nothing for it. No event is written: Resolution and Finance hear of the stop at its outcome, as of any other.",
+          "The office's stop (#111): a `planned` pickup with `origin` office, appended after the route's last position as the route stands, on a `planned` or `ready` route — on a `ready` one the driver's device sees it through the existing reads, and an active Plan that does not name it reads stale and keeps it at the end of the order until the route is measured again. Generation never moves it, so a later refresh that grows the plan may number its own stops past it; the dispatcher's order is how it goes elsewhere. The body names a container of the route's project (400 at `containerId`), whose placement in force on the route's service date — the placement, its subscription and its agreement each valid that day, as generation judges a stop — gives the stop its place and its fraction: a container with no such placement is refused (409, `Container BIN-82014 has no placement in force on the route's service date, so no place to collect it at`), while one the route stops at already is the office's to name again — an extra emptying, or a work order beside its collection — unless the office has the same work planned for it on the route already (409, `Container BIN-82014 has a planned wash the office added to route RC-1042 already`, which a double-sent request meets) — or an address-only stop: a property of the project (400 at its field) that is served as a subscription's place is, an active property (409 naming the status otherwise), with the waste fraction collected there (400 at `wasteFractionId` for one that is not this company's), and no container. The `service` (O3 of #290) is `empty` unless the body says a work order, each of a container (400 at `containerId` otherwise). A delivery, a removal or a swap (O3b) books what its stock movements need, which the driver's completion records: a delivery names the `subscriptionId` its container from stock will serve under — the stop is at the subscription's place, in force on the route's service date (409 otherwise), with the body's fraction or the subscription product's (400 at `wasteFractionId` where neither names one); a removal and a swap name the `warehouseId` the container taken goes back to, of the project and taking stock; a swap names the `replacementContainerId` from stock that serves under the same placement. A removal's place is where the container stands, its latest placement to begin by the service date even if a termination has ended it; a swap's is its placement in force that day. Each container is held to the move its completion will make, under its lock and in the ledger's sentence (409): a delivered container or a replacement must be in stock, a container taken in service. A planned delivery or swap holds its stock container, and a planned removal or swap the container it takes away, from any other such booking (409 naming the stop that holds it, `Container BIN-7 is held for a swap on route RC-1042, stop 4; take that stop off first`); a stop done, skipped, failed or taken off holds nothing. A stop may be booked to answer a ticket (O3c of #290): `ticketId` names a ticket of the route's project (400 at `ticketId`), of a kind the service answers — a container request a delivery, an overflow an emptying, a container defect a repair or a swap (400 at `service`) — about the stop's container and place where it names them (400 at the field), open (409), and answered by no other stop still planned (409, naming it); the ticket then names the stop as its booking, with a comment saying so, and the stop's completion services it. The note is what the driver reads at the stop. Where the route names a planned vehicle, a stop that loads waste is one it can serve (O7 of #290): its fraction one of the vehicle's compartments carries (a vehicle whose compartments name none carries any), its container one the vehicle's type lifts (a type the compatibility set names nothing for lifts any), and its expected weight within what one trip takes of the fraction — refused (409, `WH-24 has no compartment for Glass, which the stop collects`) otherwise. Generation's refresh never skips or moves the stop; an office emptying of a container generation has no stop of stands for the plan's emptying of it, while a repair or a wash leaves generation to plan the container's emptying beside it. A route that has started is refused (409): its order is frozen; a completed or cancelled one does not change. Under the route's row lock; the route's `updatedAt` moves, since its stops are part of it on the wire. A clearance (`service: clear`, M12 of #293) names the open `fly-tipping` ticket it clears and the waste fraction it collects, nothing else: it stands at the ticket's `location`, copied onto the stop's own (409, `Ticket … has no location; set the point to clear before booking a clearance`, for a ticket with none), with no container and no address; its completion services the ticket as any booked stop's does, and Finance records nothing for it. No event is written: Resolution and Finance hear of the stop at its outcome, as of any other.",
         module: MODULE,
         action: "edit",
         params: IdParam,
         body: PickupAdd,
-        invalid: ["the body names neither a container nor an address, a container beside a place or a fraction, two places, an address without its fraction, a member the command does not take, or a container, property, shared collection point or fraction that is not the project's or the company's — each at the field that is wrong. A repair or a wash names no container (400 at `containerId`), or the service is not one the office books (400 at `service`)"],
+        invalid: ["the body names neither a container nor an address, a container beside a place or a fraction, an address without its fraction, a member the command does not take, or a container, property or fraction that is not the project's or the company's — each at the field that is wrong. A repair or a wash names no container (400 at `containerId`), or the service is not one the office books (400 at `service`)"],
         responses: {
           201: describeCreated("The stop, planned, with its `sequence` in the route's order and no proofs yet.", PickupDetail),
           404: describeProblem("No route with that id in the projects this account works in."),
-          409: describeProblem("The route is active, completed or cancelled; the container has no placement on the route's service date; the property or the point is not served; a delivery's subscription is not in force that day; a container is not where the move its completion will make takes it from, or another planned stop holds it; the route's planned vehicle cannot serve the stop; the detail says which."),
+          409: describeProblem("The route is active, completed or cancelled; the container has no placement on the route's service date; the property is not served; a delivery's subscription is not in force that day; a container is not where the move its completion will make takes it from, or another planned stop holds it; the route's planned vehicle cannot serve the stop; the detail says which."),
         },
       },
       async (c) => {

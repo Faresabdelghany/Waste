@@ -59,7 +59,7 @@ export const OPERATE = workspaceSpec("operate", {
       title: "Tickets",
       description: "Customer requests, complaints, deviations, internal work, communication, and resolution history.",
       entityLabel: "Ticket",
-      contextColumns: [{ label: "Customer" }, { label: "Property", facts: ["Property", "Shared point"] }],
+      contextColumns: [{ label: "Customer" }, { label: "Property" }],
       valueLabel: "Response target",
       primaryAction: "New ticket",
       lifecycle: ["Created", "Open", "Pending", "On hold", "In progress", "Completed", "Rejected"],

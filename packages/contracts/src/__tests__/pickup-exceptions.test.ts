@@ -80,7 +80,6 @@ describe("the exception history", () => {
       origin: "generation",
       service: "empty",
       propertyId: OTHER,
-      sharedCollectionPointId: null,
       evidenceProofId: ID,
       judgement: { ruleId: ID, index: 1, free: false, productId: OTHER },
     }

@@ -1,7 +1,7 @@
 // A container moved to another subscription where it stands (#771): the
 // placement under its subscription ends on a day and the same container's
-// placement under the new one begins there, at the same property or shared
-// point, with no stock movement, since nothing moved. It is how a bin goes on
+// placement under the new one begins there, at the same property, with no
+// stock movement, since nothing moved. It is how a bin goes on
 // serving when its agreement is replaced or renewed. The new subscription is
 // the container's project's, another than the one it serves, at the place it
 // serves, and in force on the day; the issue's own checks (#754,
@@ -10,20 +10,17 @@
 // web's pickers alike.
 import { inForceOn, type Period } from "../periods"
 
-/** Where a subscription or a placement serves: a property or a shared collection point, the other null. */
-export type ServedAt = { propertyId: string | null; sharedCollectionPointId: string | null }
+/** Where a subscription or a placement serves: its property, null where a row names none. */
+export type ServedAt = { propertyId: string | null }
 
-/** Whether two rows serve at the same place: the same property, or the same point, and a place at all. */
-export function samePlace(a: ServedAt, b: ServedAt): boolean {
-  if (a.propertyId !== null) return a.propertyId === b.propertyId
-  return a.sharedCollectionPointId !== null && a.sharedCollectionPointId === b.sharedCollectionPointId
-}
+/** Whether two rows serve at the same place: the same property, and a place at all. */
+export const samePlace = (a: ServedAt, b: ServedAt): boolean => a.propertyId !== null && a.propertyId === b.propertyId
 
 /** A subscription a container might move to: its project, its place and its period. */
 export type MoveTarget = ServedAt & Period & { id: string; projectId: string }
 
-/** Where the container serves now: its project, the place, and the subscription it serves, null for a public placement. */
-export type MoveSource = { projectId: string; place: ServedAt; subscriptionId: string | null }
+/** Where the container serves now: its project, the place, and the subscription it serves. */
+export type MoveSource = { projectId: string; place: ServedAt; subscriptionId: string }
 
 /**
  * Whether a container serving at `from` may move to the subscription from

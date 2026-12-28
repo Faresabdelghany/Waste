@@ -5,7 +5,7 @@
 // record, the generated location column and the checks hold, the three
 // exclusion constraints refuse two of one thing at a time and accept the
 // second once the first has ended, and the fence shows the API role exactly
-// its company's rows in each of the fifteen. Every test runs as the owner in a
+// its company's rows in each of the thirteen. Every test runs as the owner in a
 // transaction that is rolled back, so nothing needs cleaning up.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
@@ -20,7 +20,7 @@ import { API_ROLE } from "../roles"
 import { agreement, subscription } from "../schema/agreements"
 import { containerType, product, serviceFrequency, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import { customer, property, propertyGroup, propertyGroupMember, propertyParty, sharedCollectionPoint, sharedCollectionPointMember } from "../schema/customers"
+import { customer, property, propertyGroup, propertyGroupMember, propertyParty } from "../schema/customers"
 import { company, project } from "../schema/organisation"
 import { triggersOf } from "../sql/audit-trail"
 import { withCompany } from "../tenant"
@@ -42,8 +42,6 @@ const ids = (n: "a" | "b") => ({
   propertyParty: `018f7c2e-${n}000-7000-8000-000000000009`,
   propertyGroup: `018f7c2e-${n}000-7000-8000-00000000000a`,
   propertyGroupMember: `018f7c2e-${n}000-7000-8000-00000000000b`,
-  point: `018f7c2e-${n}000-7000-8000-00000000000c`,
-  pointMember: `018f7c2e-${n}000-7000-8000-00000000000d`,
   agreement: `018f7c2e-${n}000-7000-8000-00000000000e`,
   subscription: `018f7c2e-${n}000-7000-8000-00000000000f`,
   container: `018f7c2e-${n}000-7000-8000-000000000010`,
@@ -78,15 +76,13 @@ const tables: Record<string, PgTable> = {
   propertyParty,
   propertyGroup,
   propertyGroupMember,
-  sharedCollectionPoint,
-  sharedCollectionPointMember,
   agreement,
   subscription,
   container,
   containerServicePlacement,
 }
 
-/** A company with its project and one row in each of the fifteen Registry tables, inserted as the owner in dependency order. */
+/** A company with its project and one row in each of the thirteen Registry tables, inserted as the owner in dependency order. */
 async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   const own = ids(n)
   await tx.insert(company).values({ id: own.company, companyId: own.company, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
@@ -121,21 +117,6 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   await tx.insert(propertyParty).values({ id: own.propertyParty, companyId: own.company, projectId: own.project, propertyId: own.property, customerId: own.customer, role: "owner", validFrom: OPENED })
   await tx.insert(propertyGroup).values({ id: own.propertyGroup, companyId: own.company, projectId: own.project, name: "Parkvej housing", purpose: "administration", responsibleCustomerId: own.customer, status: "active" })
   await tx.insert(propertyGroupMember).values({ id: own.propertyGroupMember, companyId: own.company, projectId: own.project, propertyGroupId: own.propertyGroup, propertyId: own.property, role: "member" })
-  await tx.insert(sharedCollectionPoint).values({
-    id: own.point,
-    companyId: own.company,
-    projectId: own.project,
-    name: "Torvet station",
-    kind: "underground",
-    address: "Torvet 1, 8000 Aarhus C",
-    location: TOWN_HALL,
-    eligibilityDistanceM: 150,
-    operatingModel: "municipal",
-    accessMode: "open",
-    billingMode: "municipal",
-    status: "open",
-  })
-  await tx.insert(sharedCollectionPointMember).values({ id: own.pointMember, companyId: own.company, projectId: own.project, sharedCollectionPointId: own.point, propertyId: own.property, role: "service-member" })
   await tx.insert(agreement).values({
     id: own.agreement,
     companyId: own.company,
@@ -183,7 +164,7 @@ describe("the Registry tables against a fresh database", { skip: database.skip }
       return fn(tx)
     })
 
-  test("0004 created the fifteen tables in wms, each fenced (row-level security enabled and forced, one policy for the API role) and with its updated_at trigger", async () => {
+  test("0004 created the thirteen tables in wms, each fenced (row-level security enabled and forced, one policy for the API role) and with its updated_at trigger", async () => {
     // The API role's policies alone: the public door's own (0017) are public-door.test.ts's question.
     const names = Object.values(tables).map(getTableName).sort()
     const rows = await owner.sql<{ table: string; enabled: boolean; forced: boolean; policies: string[]; triggers: string[] }[]>`
@@ -224,7 +205,7 @@ describe("the Registry tables against a fresh database", { skip: database.skip }
       },
     )
 
-  test("under withCompany as the API role, each of the fifteen tables shows the company's rows and nothing of another company's", async () => {
+  test("under withCompany as the API role, each of the thirteen tables shows the company's rows and nothing of another company's", async () => {
     const seenByA = await asCompany(a.company, async (tx) => ({
       counts: await counts(tx),
       properties: (await tx.select({ id: property.id }).from(property)).map((row) => row.id),
@@ -359,37 +340,13 @@ describe("the Registry tables against a fresh database", { skip: database.skip }
       await tx.insert(containerServicePlacement).values({ ...placed({}), id: a.spare })
     }))
 
-  test("location_id follows whichever place the subscription names; both places are refused by the check (23514), neither by the generated column itself (23502)", () =>
+  test("a subscription names its property: one without is refused (23502 property_id)", () =>
     seeded(async (tx) => {
-      const locationOf = async (id: string): Promise<string | null> => {
-        const [row] = await tx.execute<{ locationId: string | null }>(sql`select ${subscription.locationId} as "locationId" from ${subscription} where ${eq(subscription.id, id)}`)
-        return row.locationId
-      }
-      assert.equal(await locationOf(a.subscription), a.property)
-      await tx.insert(subscription).values({ id: a.spare, companyId: a.company, projectId: a.project, validFrom: OPENED, agreementId: a.agreement, productId: a.product, sharedCollectionPointId: a.point })
-      assert.equal(await locationOf(a.spare), a.point)
-      // Naming neither place makes the coalesce null, and Postgres checks NOT
-      // NULL before any CHECK constraint, so the generated column answers
-      // first: the row is refused either way, and the API's own body check
-      // (the contracts' one-of refine) is what a caller sees.
-      await assert.rejects(
-        tx.transaction((savepoint) => savepoint.insert(subscription).values({ id: a.other, companyId: a.company, projectId: a.project, validFrom: OPENED, agreementId: a.agreement, productId: a.product })),
-        refusedWith("23502", /location_id/),
-      )
       await assert.rejects(
         tx.transaction((savepoint) =>
-          savepoint.insert(subscription).values({
-            id: a.other,
-            companyId: a.company,
-            projectId: a.project,
-            validFrom: OPENED,
-            agreementId: a.agreement,
-            productId: a.product,
-            propertyId: a.property,
-            sharedCollectionPointId: a.point,
-          }),
+          savepoint.insert(subscription).values({ id: a.other, companyId: a.company, projectId: a.project, validFrom: OPENED, agreementId: a.agreement, productId: a.product } as unknown as typeof subscription.$inferInsert),
         ),
-        refusedWith("23514", /subscription_location_exactly_one/),
+        refusedWith("23502", /property_id/),
       )
     }))
 
@@ -506,11 +463,11 @@ describe("the Registry tables against a fresh database", { skip: database.skip }
     seeded(async (tx) => {
       await assert.rejects(
         tx.transaction((savepoint) =>
-          savepoint.insert(subscription).values({ id: a.spare, companyId: a.company, projectId: a.project, validFrom: OPENED, agreementId: a.agreement, productId: a.product, sharedCollectionPointId: a.point, quantity: 0 }),
+          savepoint.insert(subscription).values({ id: a.spare, companyId: a.company, projectId: a.project, validFrom: "2025-01-01", validTo: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.property, quantity: 0 }),
         ),
         refusedWith("23514", /subscription_quantity_positive/),
       )
-      await tx.insert(subscription).values({ id: a.spare, companyId: a.company, projectId: a.project, validFrom: OPENED, agreementId: a.agreement, productId: a.product, sharedCollectionPointId: a.point, quantity: 3 })
+      await tx.insert(subscription).values({ id: a.spare, companyId: a.company, projectId: a.project, validFrom: "2025-01-01", validTo: OPENED, agreementId: a.agreement, productId: a.product, propertyId: a.property, quantity: 3 })
     }))
 
   test("a customer's e-mail is lowercase (23514) and a registration number is one company's once (23505 customer_registration_number_idx); people without one are many", () =>

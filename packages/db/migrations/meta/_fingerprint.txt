@@ -309,7 +309,7 @@ constraint wms.alert alert_raised_by_fk FOREIGN KEY (company_id, raised_by) REFE
 constraint wms.alert alert_resolved_by_fk FOREIGN KEY (company_id, resolved_by) REFERENCES wms.user_account(company_id, id)
 constraint wms.alert alert_resolved_shape CHECK ((((resolved_by IS NULL) OR (resolved_at IS NOT NULL)) AND ((resolved_at IS NULL) OR (resolved_by IS NOT NULL) OR (rule IS NOT NULL)) AND ((resolution_note IS NULL) OR (resolved_at IS NOT NULL))))
 constraint wms.alert alert_route_id_fk FOREIGN KEY (company_id, project_id, route_id) REFERENCES wms.route(company_id, project_id, id)
-constraint wms.alert alert_rule_one_of CHECK ((rule = ANY (ARRAY['route-not-started'::text, 'session-silent'::text, 'licence-expiring'::text, 'ticket-overdue'::text, 'position-stale'::text, 'fill-threshold'::text, 'maintenance-due'::text, 'load-not-received'::text, 'load-weight-mismatch'::text, 'load-overweight'::text, 'route-not-tipped'::text])))
+constraint wms.alert alert_rule_one_of CHECK ((rule = ANY (ARRAY['route-not-started'::text, 'session-silent'::text, 'licence-expiring'::text, 'ticket-overdue'::text, 'position-stale'::text, 'maintenance-due'::text, 'load-not-received'::text, 'load-weight-mismatch'::text, 'load-overweight'::text, 'route-not-tipped'::text])))
 constraint wms.alert alert_rule_shape CHECK (((rule IS NULL) = (rule_key IS NULL)))
 constraint wms.alert alert_severity_one_of CHECK ((severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text])))
 constraint wms.alert alert_source_one_of CHECK ((source = ANY (ARRAY['manual'::text, 'execution'::text, 'telemetry'::text, 'rule'::text])))
@@ -371,20 +371,17 @@ column wms.application 9 channel text not-null
 column wms.application 10 received_on date not-null
 column wms.application 11 customer_id uuid not-null
 column wms.application 12 property_id uuid
-column wms.application 13 shared_collection_point_id uuid
-column wms.application 14 subscription_id uuid
-column wms.application 15 statement text not-null
+column wms.application 13 subscription_id uuid
+column wms.application 14 statement text not-null
 constraint wms.application application_channel_one_of CHECK ((channel = ANY (ARRAY['phone'::text, 'email'::text, 'letter'::text, 'counter'::text, 'portal'::text])))
 constraint wms.application application_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.application application_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
 constraint wms.application application_kind_one_of CHECK ((kind = ANY (ARRAY['exemption'::text, 'pause'::text, 'longer-interval'::text, 'home-composting'::text, 'shared-bin'::text, 'assisted-collection'::text, 'fee-correction'::text])))
 constraint wms.application application_number_key UNIQUE (company_id, number)
-constraint wms.application application_one_place CHECK (((property_id IS NULL) OR (shared_collection_point_id IS NULL)))
 constraint wms.application application_pkey PRIMARY KEY (id)
 constraint wms.application application_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.application application_project_key UNIQUE (company_id, project_id, id)
 constraint wms.application application_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
-constraint wms.application application_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.application application_statement_given CHECK ((length(btrim(statement)) > 0))
 constraint wms.application application_status_one_of CHECK ((status = ANY (ARRAY['received'::text, 'in-review'::text, 'decided'::text, 'withdrawn'::text])))
 constraint wms.application application_subscription_id_fk FOREIGN KEY (company_id, project_id, subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
@@ -394,7 +391,6 @@ index wms.application application_pkey CREATE UNIQUE INDEX application_pkey ON w
 index wms.application application_project_id_idx CREATE INDEX application_project_id_idx ON wms.application USING btree (company_id, project_id)
 index wms.application application_project_key CREATE UNIQUE INDEX application_project_key ON wms.application USING btree (company_id, project_id, id)
 index wms.application application_property_id_idx CREATE INDEX application_property_id_idx ON wms.application USING btree (company_id, property_id)
-index wms.application application_shared_collection_point_id_idx CREATE INDEX application_shared_collection_point_id_idx ON wms.application USING btree (company_id, shared_collection_point_id)
 index wms.application application_subscription_id_idx CREATE INDEX application_subscription_id_idx ON wms.application USING btree (company_id, subscription_id)
 trigger wms.application application_audit_trail enabled=O CREATE TRIGGER application_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.application FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
 trigger wms.application application_touch_updated_at enabled=O CREATE TRIGGER application_touch_updated_at BEFORE UPDATE ON wms.application FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
@@ -449,41 +445,6 @@ index wms.audit_event audit_event_parent_idx CREATE INDEX audit_event_parent_idx
 index wms.audit_event audit_event_pkey CREATE UNIQUE INDEX audit_event_pkey ON wms.audit_event USING btree (id)
 index wms.audit_event audit_event_row_idx CREATE INDEX audit_event_row_idx ON wms.audit_event USING btree (company_id, table_name, row_id, id)
 policy wms.audit_event audit_event_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.bale kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.bale 1 id uuid not-null default=wms.uuidv7()
-column wms.bale 2 company_id uuid not-null
-column wms.bale 3 project_id uuid not-null
-column wms.bale 4 created_at timestamp with time zone not-null default=now()
-column wms.bale 5 updated_at timestamp with time zone not-null default=now()
-column wms.bale 6 number integer not-null
-column wms.bale 7 unloading_station_id uuid not-null
-column wms.bale 8 grade_id uuid not-null
-column wms.bale 9 net_kg integer not-null
-column wms.bale 10 baled_at timestamp with time zone not-null
-column wms.bale 11 location text
-column wms.bale 12 note text
-column wms.bale 13 status text not-null
-column wms.bale 14 voided_at timestamp with time zone
-column wms.bale 15 void_reason text
-constraint wms.bale bale_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.bale bale_grade_id_fk FOREIGN KEY (company_id, grade_id) REFERENCES wms.commodity_grade(company_id, id)
-constraint wms.bale bale_net_kg_positive CHECK ((net_kg > 0))
-constraint wms.bale bale_number_key UNIQUE (company_id, number)
-constraint wms.bale bale_number_positive CHECK ((number > 0))
-constraint wms.bale bale_pkey PRIMARY KEY (id)
-constraint wms.bale bale_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.bale bale_project_key UNIQUE (company_id, project_id, id)
-constraint wms.bale bale_status_one_of CHECK ((status = ANY (ARRAY['in-stock'::text, 'voided'::text])))
-constraint wms.bale bale_unloading_station_id_fk FOREIGN KEY (company_id, unloading_station_id) REFERENCES wms.unloading_station(company_id, id)
-constraint wms.bale bale_void_shape CHECK ((((status = 'voided'::text) = (voided_at IS NOT NULL)) AND ((voided_at IS NULL) = (void_reason IS NULL))))
-index wms.bale bale_grade_id_idx CREATE INDEX bale_grade_id_idx ON wms.bale USING btree (company_id, grade_id)
-index wms.bale bale_number_key CREATE UNIQUE INDEX bale_number_key ON wms.bale USING btree (company_id, number)
-index wms.bale bale_pkey CREATE UNIQUE INDEX bale_pkey ON wms.bale USING btree (id)
-index wms.bale bale_project_key CREATE UNIQUE INDEX bale_project_key ON wms.bale USING btree (company_id, project_id, id)
-index wms.bale bale_station_idx CREATE INDEX bale_station_idx ON wms.bale USING btree (company_id, unloading_station_id, grade_id)
-trigger wms.bale bale_audit_trail enabled=O CREATE TRIGGER bale_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.bale FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.bale bale_touch_updated_at enabled=O CREATE TRIGGER bale_touch_updated_at BEFORE UPDATE ON wms.bale FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.bale bale_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.billable_event kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.billable_event 1 id uuid not-null default=wms.uuidv7()
 column wms.billable_event 2 company_id uuid not-null
@@ -676,18 +637,17 @@ column wms.bulky_booking 4 created_at timestamp with time zone not-null default=
 column wms.bulky_booking 5 updated_at timestamp with time zone not-null default=now()
 column wms.bulky_booking 6 customer_id uuid not-null
 column wms.bulky_booking 7 agreement_id uuid not-null
-column wms.bulky_booking 8 property_id uuid
-column wms.bulky_booking 9 shared_collection_point_id uuid
-column wms.bulky_booking 10 waste_fraction_id uuid not-null
-column wms.bulky_booking 11 day date not-null
-column wms.bulky_booking 12 planning_area_id uuid
-column wms.bulky_booking 13 schedule_id uuid
-column wms.bulky_booking 14 product_id uuid
-column wms.bulky_booking 15 note text
-column wms.bulky_booking 16 booked_by uuid
-column wms.bulky_booking 17 cancelled_at timestamp with time zone
-column wms.bulky_booking 18 cancelled_by uuid
-column wms.bulky_booking 19 cancel_reason text
+column wms.bulky_booking 8 property_id uuid not-null
+column wms.bulky_booking 9 waste_fraction_id uuid not-null
+column wms.bulky_booking 10 day date not-null
+column wms.bulky_booking 11 planning_area_id uuid
+column wms.bulky_booking 12 schedule_id uuid
+column wms.bulky_booking 13 product_id uuid
+column wms.bulky_booking 14 note text
+column wms.bulky_booking 15 booked_by uuid
+column wms.bulky_booking 16 cancelled_at timestamp with time zone
+column wms.bulky_booking 17 cancelled_by uuid
+column wms.bulky_booking 18 cancel_reason text
 constraint wms.bulky_booking bulky_booking_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_booked_by_fk FOREIGN KEY (company_id, booked_by) REFERENCES wms.user_account(company_id, id)
 constraint wms.bulky_booking bulky_booking_cancel_shape CHECK ((((cancelled_at IS NULL) = (cancel_reason IS NULL)) AND ((cancelled_by IS NULL) OR (cancelled_at IS NOT NULL))))
@@ -695,7 +655,6 @@ constraint wms.bulky_booking bulky_booking_cancelled_by_fk FOREIGN KEY (company_
 constraint wms.bulky_booking bulky_booking_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.bulky_booking bulky_booking_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
 constraint wms.bulky_booking bulky_booking_pkey PRIMARY KEY (id)
-constraint wms.bulky_booking bulky_booking_place_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
 constraint wms.bulky_booking bulky_booking_planning_area_id_fk FOREIGN KEY (company_id, project_id, planning_area_id) REFERENCES wms.planning_area(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
@@ -703,7 +662,6 @@ constraint wms.bulky_booking bulky_booking_project_key UNIQUE (company_id, proje
 constraint wms.bulky_booking bulky_booking_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_schedule_id_fk FOREIGN KEY (company_id, project_id, schedule_id) REFERENCES wms.bulky_schedule(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_schedule_shape CHECK (((schedule_id IS NULL) = (product_id IS NULL)))
-constraint wms.bulky_booking bulky_booking_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.bulky_booking bulky_booking_waste_fraction_id_fk FOREIGN KEY (company_id, waste_fraction_id) REFERENCES wms.waste_fraction(company_id, id)
 index wms.bulky_booking bulky_booking_agreement_id_idx CREATE INDEX bulky_booking_agreement_id_idx ON wms.bulky_booking USING btree (company_id, agreement_id)
 index wms.bulky_booking bulky_booking_booked_by_idx CREATE INDEX bulky_booking_booked_by_idx ON wms.bulky_booking USING btree (company_id, booked_by)
@@ -716,7 +674,6 @@ index wms.bulky_booking bulky_booking_project_id_idx CREATE INDEX bulky_booking_
 index wms.bulky_booking bulky_booking_project_key CREATE UNIQUE INDEX bulky_booking_project_key ON wms.bulky_booking USING btree (company_id, project_id, id)
 index wms.bulky_booking bulky_booking_property_id_idx CREATE INDEX bulky_booking_property_id_idx ON wms.bulky_booking USING btree (company_id, property_id)
 index wms.bulky_booking bulky_booking_schedule_id_day_idx CREATE INDEX bulky_booking_schedule_id_day_idx ON wms.bulky_booking USING btree (company_id, schedule_id, day)
-index wms.bulky_booking bulky_booking_shared_collection_point_id_idx CREATE INDEX bulky_booking_shared_collection_point_id_idx ON wms.bulky_booking USING btree (company_id, shared_collection_point_id)
 index wms.bulky_booking bulky_booking_waste_fraction_id_idx CREATE INDEX bulky_booking_waste_fraction_id_idx ON wms.bulky_booking USING btree (company_id, waste_fraction_id)
 trigger wms.bulky_booking bulky_booking_audit_trail enabled=O CREATE TRIGGER bulky_booking_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.bulky_booking FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
 trigger wms.bulky_booking bulky_booking_touch_updated_at enabled=O CREATE TRIGGER bulky_booking_touch_updated_at BEFORE UPDATE ON wms.bulky_booking FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
@@ -923,31 +880,6 @@ index wms.collection_group_fraction collection_group_fraction_waste_fraction_id_
 trigger wms.collection_group_fraction collection_group_fraction_audit_trail enabled=O CREATE TRIGGER collection_group_fraction_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.collection_group_fraction FOR EACH ROW EXECUTE FUNCTION wms.audit_row('collection_group', 'collection_group_id')
 trigger wms.collection_group_fraction collection_group_fraction_touch_updated_at enabled=O CREATE TRIGGER collection_group_fraction_touch_updated_at BEFORE UPDATE ON wms.collection_group_fraction FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.collection_group_fraction collection_group_fraction_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.commodity_grade kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.commodity_grade 1 id uuid not-null default=wms.uuidv7()
-column wms.commodity_grade 2 company_id uuid not-null
-column wms.commodity_grade 3 created_at timestamp with time zone not-null default=now()
-column wms.commodity_grade 4 updated_at timestamp with time zone not-null default=now()
-column wms.commodity_grade 5 code text not-null
-column wms.commodity_grade 6 name text not-null
-column wms.commodity_grade 7 waste_fraction_id uuid not-null
-column wms.commodity_grade 8 status text not-null default='active'::text
-constraint wms.commodity_grade commodity_grade_code_key UNIQUE (company_id, code)
-constraint wms.commodity_grade commodity_grade_code_lowercase CHECK ((code = lower(code)))
-constraint wms.commodity_grade commodity_grade_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.commodity_grade commodity_grade_name_key UNIQUE (company_id, name)
-constraint wms.commodity_grade commodity_grade_pkey PRIMARY KEY (id)
-constraint wms.commodity_grade commodity_grade_status_one_of CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])))
-constraint wms.commodity_grade commodity_grade_tenant_key UNIQUE (company_id, id)
-constraint wms.commodity_grade commodity_grade_waste_fraction_id_fk FOREIGN KEY (company_id, waste_fraction_id) REFERENCES wms.waste_fraction(company_id, id)
-index wms.commodity_grade commodity_grade_code_key CREATE UNIQUE INDEX commodity_grade_code_key ON wms.commodity_grade USING btree (company_id, code)
-index wms.commodity_grade commodity_grade_name_key CREATE UNIQUE INDEX commodity_grade_name_key ON wms.commodity_grade USING btree (company_id, name)
-index wms.commodity_grade commodity_grade_pkey CREATE UNIQUE INDEX commodity_grade_pkey ON wms.commodity_grade USING btree (id)
-index wms.commodity_grade commodity_grade_tenant_key CREATE UNIQUE INDEX commodity_grade_tenant_key ON wms.commodity_grade USING btree (company_id, id)
-index wms.commodity_grade commodity_grade_waste_fraction_id_idx CREATE INDEX commodity_grade_waste_fraction_id_idx ON wms.commodity_grade USING btree (company_id, waste_fraction_id)
-trigger wms.commodity_grade commodity_grade_audit_trail enabled=O CREATE TRIGGER commodity_grade_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.commodity_grade FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.commodity_grade commodity_grade_touch_updated_at enabled=O CREATE TRIGGER commodity_grade_touch_updated_at BEFORE UPDATE ON wms.commodity_grade FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.commodity_grade commodity_grade_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.company kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.company 1 id uuid not-null default=wms.uuidv7()
 column wms.company 2 company_id uuid not-null
@@ -1018,19 +950,16 @@ column wms.container_service_placement 5 updated_at timestamp with time zone not
 column wms.container_service_placement 6 valid_from date not-null acl=[wms_public=SELECT/<owner>]
 column wms.container_service_placement 7 valid_to date acl=[wms_public=SELECT/<owner>]
 column wms.container_service_placement 8 container_id uuid not-null acl=[wms_public=SELECT/<owner>]
-column wms.container_service_placement 9 subscription_id uuid acl=[wms_public=SELECT/<owner>]
+column wms.container_service_placement 9 subscription_id uuid not-null acl=[wms_public=SELECT/<owner>]
 column wms.container_service_placement 10 waste_fraction_id uuid not-null acl=[wms_public=SELECT/<owner>]
 column wms.container_service_placement 11 service_frequency_id uuid
-column wms.container_service_placement 12 shared_collection_point_id uuid
 constraint wms.container_service_placement container_service_placement_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
 constraint wms.container_service_placement container_service_placement_container_id_fk FOREIGN KEY (company_id, project_id, container_id) REFERENCES wms.container(company_id, project_id, id)
 constraint wms.container_service_placement container_service_placement_container_id_project_key UNIQUE (company_id, project_id, container_id, id)
 constraint wms.container_service_placement container_service_placement_no_overlap EXCLUDE USING gist (company_id WITH =, container_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 constraint wms.container_service_placement container_service_placement_pkey PRIMARY KEY (id)
 constraint wms.container_service_placement container_service_placement_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.container_service_placement container_service_placement_served_exactly_one CHECK (((((subscription_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
 constraint wms.container_service_placement container_service_placement_service_frequency_id_fk FOREIGN KEY (company_id, project_id, service_frequency_id) REFERENCES wms.service_frequency(company_id, project_id, id)
-constraint wms.container_service_placement container_service_placement_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.container_service_placement container_service_placement_subscription_id_fk FOREIGN KEY (company_id, project_id, subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
 constraint wms.container_service_placement container_service_placement_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
 constraint wms.container_service_placement container_service_placement_waste_fraction_id_fk FOREIGN KEY (company_id, waste_fraction_id) REFERENCES wms.waste_fraction(company_id, id)
@@ -1038,7 +967,6 @@ index wms.container_service_placement container_service_placement_container_id_p
 index wms.container_service_placement container_service_placement_no_overlap CREATE INDEX container_service_placement_no_overlap ON wms.container_service_placement USING gist (company_id, container_id, daterange(valid_from, valid_to, '[)'::text))
 index wms.container_service_placement container_service_placement_pkey CREATE UNIQUE INDEX container_service_placement_pkey ON wms.container_service_placement USING btree (id)
 index wms.container_service_placement container_service_placement_service_frequency_id_idx CREATE INDEX container_service_placement_service_frequency_id_idx ON wms.container_service_placement USING btree (company_id, service_frequency_id)
-index wms.container_service_placement container_service_placement_shared_collection_point_id_idx CREATE INDEX container_service_placement_shared_collection_point_id_idx ON wms.container_service_placement USING btree (company_id, shared_collection_point_id)
 index wms.container_service_placement container_service_placement_subscription_id_idx CREATE INDEX container_service_placement_subscription_id_idx ON wms.container_service_placement USING btree (company_id, subscription_id)
 index wms.container_service_placement container_service_placement_waste_fraction_id_idx CREATE INDEX container_service_placement_waste_fraction_id_idx ON wms.container_service_placement USING btree (company_id, waste_fraction_id)
 trigger wms.container_service_placement container_service_placement_audit_trail enabled=O CREATE TRIGGER container_service_placement_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.container_service_placement FOR EACH ROW EXECUTE FUNCTION wms.audit_row('container', 'container_id')
@@ -1591,31 +1519,6 @@ index wms.field_inspection_photo field_inspection_photo_pkey CREATE UNIQUE INDEX
 index wms.field_inspection_photo field_inspection_photo_project_id_idx CREATE INDEX field_inspection_photo_project_id_idx ON wms.field_inspection_photo USING btree (company_id, project_id)
 index wms.field_inspection_photo field_inspection_photo_recorded_by_idx CREATE INDEX field_inspection_photo_recorded_by_idx ON wms.field_inspection_photo USING btree (company_id, recorded_by)
 policy wms.field_inspection_photo field_inspection_photo_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.fill_reading kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
-column wms.fill_reading 1 id uuid not-null default=wms.uuidv7()
-column wms.fill_reading 2 company_id uuid not-null
-column wms.fill_reading 3 project_id uuid not-null
-column wms.fill_reading 4 recorded_at timestamp with time zone not-null default=now()
-column wms.fill_reading 5 sensor_id uuid not-null
-column wms.fill_reading 6 pairing_id uuid
-column wms.fill_reading 7 measured_at timestamp with time zone not-null
-column wms.fill_reading 8 fill_percent integer not-null
-column wms.fill_reading 9 battery_percent integer
-column wms.fill_reading 10 rssi_dbm integer
-constraint wms.fill_reading fill_reading_battery_range CHECK (((battery_percent IS NULL) OR ((battery_percent >= 0) AND (battery_percent <= 100))))
-constraint wms.fill_reading fill_reading_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.fill_reading fill_reading_fill_range CHECK (((fill_percent >= 0) AND (fill_percent <= 100)))
-constraint wms.fill_reading fill_reading_pairing_id_fk FOREIGN KEY (company_id, project_id, pairing_id) REFERENCES wms.sensor_pairing(company_id, project_id, id)
-constraint wms.fill_reading fill_reading_pkey PRIMARY KEY (id)
-constraint wms.fill_reading fill_reading_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.fill_reading fill_reading_rssi_range CHECK (((rssi_dbm IS NULL) OR ((rssi_dbm >= '-200'::integer) AND (rssi_dbm <= 0))))
-constraint wms.fill_reading fill_reading_sensor_id_fk FOREIGN KEY (company_id, project_id, sensor_id) REFERENCES wms.sensor(company_id, project_id, id)
-constraint wms.fill_reading fill_reading_sensor_id_measured_at_key UNIQUE (company_id, sensor_id, measured_at)
-index wms.fill_reading fill_reading_pairing_id_idx CREATE INDEX fill_reading_pairing_id_idx ON wms.fill_reading USING btree (company_id, pairing_id, measured_at)
-index wms.fill_reading fill_reading_pkey CREATE UNIQUE INDEX fill_reading_pkey ON wms.fill_reading USING btree (id)
-index wms.fill_reading fill_reading_project_id_idx CREATE INDEX fill_reading_project_id_idx ON wms.fill_reading USING btree (company_id, project_id)
-index wms.fill_reading fill_reading_sensor_id_measured_at_key CREATE UNIQUE INDEX fill_reading_sensor_id_measured_at_key ON wms.fill_reading USING btree (company_id, sensor_id, measured_at)
-policy wms.fill_reading fill_reading_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.generation_match kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.generation_match 1 id uuid not-null default=wms.uuidv7() acl=[wms_public=SELECT/<owner>]
 column wms.generation_match 2 company_id uuid not-null acl=[wms_public=SELECT/<owner>]
@@ -1911,67 +1814,6 @@ index wms.invoice_reminder invoice_reminder_message_id_idx CREATE INDEX invoice_
 index wms.invoice_reminder invoice_reminder_pkey CREATE UNIQUE INDEX invoice_reminder_pkey ON wms.invoice_reminder USING btree (id)
 index wms.invoice_reminder invoice_reminder_project_key CREATE UNIQUE INDEX invoice_reminder_project_key ON wms.invoice_reminder USING btree (company_id, project_id, id)
 policy wms.invoice_reminder invoice_reminder_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.lead kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.lead 1 id uuid not-null default=wms.uuidv7()
-column wms.lead 2 company_id uuid not-null
-column wms.lead 3 project_id uuid not-null
-column wms.lead 4 created_at timestamp with time zone not-null default=now()
-column wms.lead 5 updated_at timestamp with time zone not-null default=now()
-column wms.lead 6 number integer not-null
-column wms.lead 7 kind text not-null
-column wms.lead 8 name text not-null
-column wms.lead 9 registration_number text
-column wms.lead 10 email text
-column wms.lead 11 phone text
-column wms.lead 12 billing_address text
-column wms.lead 13 source text not-null
-column wms.lead 14 status text not-null default='open'::text
-column wms.lead 15 customer_id uuid
-column wms.lead 16 notes text
-column wms.lead 17 lost_reason text
-constraint wms.lead lead_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.lead lead_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
-constraint wms.lead lead_email_lowercase CHECK ((email = lower(email)))
-constraint wms.lead lead_kind_one_of CHECK ((kind = ANY (ARRAY['person'::text, 'organisation'::text])))
-constraint wms.lead lead_lost_shape CHECK (((status = 'lost'::text) = (lost_reason IS NOT NULL)))
-constraint wms.lead lead_name_given CHECK ((length(btrim(name)) > 0))
-constraint wms.lead lead_number_key UNIQUE (company_id, number)
-constraint wms.lead lead_pkey PRIMARY KEY (id)
-constraint wms.lead lead_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.lead lead_project_key UNIQUE (company_id, project_id, id)
-constraint wms.lead lead_source_one_of CHECK ((source = ANY (ARRAY['phone'::text, 'email'::text, 'web-form'::text, 'referral'::text, 'tender'::text, 'walk-in'::text, 'other'::text])))
-constraint wms.lead lead_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'qualified'::text, 'won'::text, 'lost'::text])))
-constraint wms.lead lead_won_shape CHECK (((status <> 'won'::text) OR (customer_id IS NOT NULL)))
-index wms.lead lead_customer_id_idx CREATE INDEX lead_customer_id_idx ON wms.lead USING btree (company_id, customer_id)
-index wms.lead lead_number_key CREATE UNIQUE INDEX lead_number_key ON wms.lead USING btree (company_id, number)
-index wms.lead lead_pkey CREATE UNIQUE INDEX lead_pkey ON wms.lead USING btree (id)
-index wms.lead lead_project_id_idx CREATE INDEX lead_project_id_idx ON wms.lead USING btree (company_id, project_id)
-index wms.lead lead_project_key CREATE UNIQUE INDEX lead_project_key ON wms.lead USING btree (company_id, project_id, id)
-trigger wms.lead lead_audit_trail enabled=O CREATE TRIGGER lead_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.lead FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.lead lead_touch_updated_at enabled=O CREATE TRIGGER lead_touch_updated_at BEFORE UPDATE ON wms.lead FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.lead lead_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.lead_activity kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
-column wms.lead_activity 1 id uuid not-null default=wms.uuidv7()
-column wms.lead_activity 2 company_id uuid not-null
-column wms.lead_activity 3 project_id uuid not-null
-column wms.lead_activity 4 recorded_at timestamp with time zone not-null default=now()
-column wms.lead_activity 5 lead_id uuid not-null
-column wms.lead_activity 6 kind text not-null
-column wms.lead_activity 7 occurred_at timestamp with time zone not-null
-column wms.lead_activity 8 summary text not-null
-column wms.lead_activity 9 recorded_by uuid not-null
-constraint wms.lead_activity lead_activity_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.lead_activity lead_activity_kind_one_of CHECK ((kind = ANY (ARRAY['call'::text, 'email'::text, 'meeting'::text, 'site-visit'::text, 'note'::text])))
-constraint wms.lead_activity lead_activity_lead_id_fk FOREIGN KEY (company_id, project_id, lead_id) REFERENCES wms.lead(company_id, project_id, id)
-constraint wms.lead_activity lead_activity_pkey PRIMARY KEY (id)
-constraint wms.lead_activity lead_activity_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.lead_activity lead_activity_recorded_by_fk FOREIGN KEY (company_id, recorded_by) REFERENCES wms.user_account(company_id, id)
-constraint wms.lead_activity lead_activity_summary_given CHECK ((length(btrim(summary)) > 0))
-index wms.lead_activity lead_activity_lead_id_idx CREATE INDEX lead_activity_lead_id_idx ON wms.lead_activity USING btree (company_id, lead_id, id)
-index wms.lead_activity lead_activity_pkey CREATE UNIQUE INDEX lead_activity_pkey ON wms.lead_activity USING btree (id)
-index wms.lead_activity lead_activity_project_id_idx CREATE INDEX lead_activity_project_id_idx ON wms.lead_activity USING btree (company_id, project_id)
-index wms.lead_activity lead_activity_recorded_by_idx CREATE INDEX lead_activity_recorded_by_idx ON wms.lead_activity USING btree (company_id, recorded_by)
-policy wms.lead_activity lead_activity_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.maintenance_order kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.maintenance_order 1 id uuid not-null default=wms.uuidv7()
 column wms.maintenance_order 2 company_id uuid not-null
@@ -2311,17 +2153,16 @@ column wms.pickup 8 position integer not-null
 column wms.pickup 9 status text not-null default='planned'::text
 column wms.pickup 10 note text
 column wms.pickup 11 property_id uuid
-column wms.pickup 12 shared_collection_point_id uuid
-column wms.pickup 13 waste_fraction_id uuid not-null
-column wms.pickup 14 arrived_at timestamp with time zone
-column wms.pickup 15 outcome_at timestamp with time zone
-column wms.pickup 16 reason text
-column wms.pickup 17 origin text not-null default='generation'::text
-column wms.pickup 18 service text not-null default='empty'::text
-column wms.pickup 19 subscription_id uuid
-column wms.pickup 20 warehouse_id uuid
-column wms.pickup 21 replacement_container_id uuid
-column wms.pickup 22 reserved_container_id uuid generated=(
+column wms.pickup 12 waste_fraction_id uuid not-null
+column wms.pickup 13 arrived_at timestamp with time zone
+column wms.pickup 14 outcome_at timestamp with time zone
+column wms.pickup 15 reason text
+column wms.pickup 16 origin text not-null default='generation'::text
+column wms.pickup 17 service text not-null default='empty'::text
+column wms.pickup 18 subscription_id uuid
+column wms.pickup 19 warehouse_id uuid
+column wms.pickup 20 replacement_container_id uuid
+column wms.pickup 21 reserved_container_id uuid generated=(
 CASE
     WHEN (status = 'planned'::text) THEN
     CASE service
@@ -2331,17 +2172,17 @@ CASE
     END
     ELSE NULL::uuid
 END)
-column wms.pickup 23 taken_container_id uuid generated=(
+column wms.pickup 22 taken_container_id uuid generated=(
 CASE
     WHEN ((status = 'planned'::text) AND (service = ANY (ARRAY['remove'::text, 'swap'::text]))) THEN container_id
     ELSE NULL::uuid
 END)
-column wms.pickup 24 contaminant_code_id uuid
-column wms.pickup 25 bulky_booking_id uuid
-column wms.pickup 26 moved_from_route_id uuid
-column wms.pickup 27 moved_from_pickup_id uuid
-column wms.pickup 28 fill_level text
-column wms.pickup 29 location extensions.geometry(Point,4326)
+column wms.pickup 23 contaminant_code_id uuid
+column wms.pickup 24 bulky_booking_id uuid
+column wms.pickup 25 moved_from_route_id uuid
+column wms.pickup 26 moved_from_pickup_id uuid
+column wms.pickup 27 fill_level text
+column wms.pickup 28 location extensions.geometry(Point,4326)
 constraint wms.pickup pickup_bulky_booking_id_fk FOREIGN KEY (company_id, project_id, bulky_booking_id) REFERENCES wms.bulky_booking(company_id, project_id, id)
 constraint wms.pickup pickup_bulky_shape CHECK ((((service = 'bulky'::text) = (bulky_booking_id IS NOT NULL)) AND ((service <> 'bulky'::text) OR (container_id IS NULL))))
 constraint wms.pickup pickup_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
@@ -2357,7 +2198,7 @@ constraint wms.pickup pickup_moved_from_shape CHECK ((((moved_from_route_id IS N
 constraint wms.pickup pickup_origin_one_of CHECK ((origin = ANY (ARRAY['generation'::text, 'office'::text])))
 constraint wms.pickup pickup_outcome_shape CHECK (((status <> 'planned'::text) = (outcome_at IS NOT NULL)))
 constraint wms.pickup pickup_pkey PRIMARY KEY (id)
-constraint wms.pickup pickup_place_exactly_one CHECK ((((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) + ((location IS NOT NULL))::integer) = 1))
+constraint wms.pickup pickup_place_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((location IS NOT NULL))::integer) = 1))
 constraint wms.pickup pickup_position_positive CHECK (("position" > 0))
 constraint wms.pickup pickup_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.pickup pickup_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
@@ -2370,7 +2211,6 @@ constraint wms.pickup pickup_route_id_project_key UNIQUE (company_id, project_id
 constraint wms.pickup pickup_service_container_shape CHECK (((service = ANY (ARRAY['empty'::text, 'bulky'::text, 'clear'::text])) OR (container_id IS NOT NULL)))
 constraint wms.pickup pickup_service_one_of CHECK ((service = ANY (ARRAY['empty'::text, 'deliver'::text, 'remove'::text, 'swap'::text, 'repair'::text, 'wash'::text, 'bulky'::text, 'clear'::text])))
 constraint wms.pickup pickup_service_origin_shape CHECK (((service = 'empty'::text) OR (origin = 'office'::text)))
-constraint wms.pickup pickup_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.pickup pickup_status_one_of CHECK ((status = ANY (ARRAY['planned'::text, 'completed'::text, 'skipped'::text, 'failed'::text])))
 constraint wms.pickup pickup_subscription_id_fk FOREIGN KEY (company_id, project_id, subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
 constraint wms.pickup pickup_subscription_shape CHECK (((service = 'deliver'::text) = (subscription_id IS NOT NULL)))
@@ -2391,7 +2231,6 @@ index wms.pickup pickup_reserved_container_id_key CREATE UNIQUE INDEX pickup_res
 index wms.pickup pickup_route_id_container_id_key CREATE UNIQUE INDEX pickup_route_id_container_id_key ON wms.pickup USING btree (company_id, route_id, container_id) WHERE (origin = 'generation'::text)
 index wms.pickup pickup_route_id_position_idx CREATE INDEX pickup_route_id_position_idx ON wms.pickup USING btree (company_id, route_id, "position")
 index wms.pickup pickup_route_id_project_key CREATE UNIQUE INDEX pickup_route_id_project_key ON wms.pickup USING btree (company_id, project_id, route_id, id)
-index wms.pickup pickup_shared_collection_point_id_idx CREATE INDEX pickup_shared_collection_point_id_idx ON wms.pickup USING btree (company_id, shared_collection_point_id)
 index wms.pickup pickup_subscription_id_idx CREATE INDEX pickup_subscription_id_idx ON wms.pickup USING btree (company_id, subscription_id)
 index wms.pickup pickup_taken_container_id_key CREATE UNIQUE INDEX pickup_taken_container_id_key ON wms.pickup USING btree (company_id, taken_container_id) WHERE (taken_container_id IS NOT NULL)
 index wms.pickup pickup_warehouse_id_idx CREATE INDEX pickup_warehouse_id_idx ON wms.pickup USING btree (company_id, warehouse_id)
@@ -3013,121 +2852,6 @@ index wms.property_party property_party_property_id_idx CREATE INDEX property_pa
 trigger wms.property_party property_party_audit_trail enabled=O CREATE TRIGGER property_party_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.audit_row('property', 'property_id')
 trigger wms.property_party property_party_touch_updated_at enabled=O CREATE TRIGGER property_party_touch_updated_at BEFORE UPDATE ON wms.property_party FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.property_party property_party_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.quotation kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.quotation 1 id uuid not-null default=wms.uuidv7()
-column wms.quotation 2 company_id uuid not-null
-column wms.quotation 3 project_id uuid not-null
-column wms.quotation 4 created_at timestamp with time zone not-null default=now()
-column wms.quotation 5 updated_at timestamp with time zone not-null default=now()
-column wms.quotation 6 number integer not-null
-column wms.quotation 7 lead_id uuid not-null
-column wms.quotation 8 status text not-null default='draft'::text
-column wms.quotation 9 currency text not-null
-column wms.quotation 10 price_list_id uuid
-column wms.quotation 11 billing_cadence text not-null
-column wms.quotation 12 service_starts_on date
-column wms.quotation 13 offered_from date
-column wms.quotation 14 offered_to date
-column wms.quotation 15 notes text
-column wms.quotation 16 sent_at timestamp with time zone
-column wms.quotation 17 sent_by uuid
-column wms.quotation 18 sent_to text
-column wms.quotation 19 message_id uuid
-column wms.quotation 20 accepted_by text
-column wms.quotation 21 accepted_on date
-column wms.quotation 22 acceptance_channel text
-column wms.quotation 23 acceptance_recorded_by uuid
-column wms.quotation 24 customer_id uuid
-column wms.quotation 25 agreement_id uuid
-column wms.quotation 26 closed_reason text
-constraint wms.quotation quotation_acceptance_channel_one_of CHECK ((acceptance_channel = ANY (ARRAY['signed-copy'::text, 'email'::text, 'phone'::text, 'counter'::text])))
-constraint wms.quotation quotation_acceptance_recorded_by_fk FOREIGN KEY (company_id, acceptance_recorded_by) REFERENCES wms.user_account(company_id, id)
-constraint wms.quotation quotation_acceptance_shape CHECK (((status = 'accepted'::text) = ((accepted_by IS NOT NULL) AND (accepted_on IS NOT NULL) AND (acceptance_channel IS NOT NULL) AND (acceptance_recorded_by IS NOT NULL) AND (customer_id IS NOT NULL) AND (agreement_id IS NOT NULL))))
-constraint wms.quotation quotation_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
-constraint wms.quotation quotation_billing_cadence_one_of CHECK ((billing_cadence = ANY (ARRAY['monthly'::text, 'quarterly'::text, 'annual'::text, 'manual'::text])))
-constraint wms.quotation quotation_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.quotation quotation_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
-constraint wms.quotation quotation_lead_id_fk FOREIGN KEY (company_id, project_id, lead_id) REFERENCES wms.lead(company_id, project_id, id)
-constraint wms.quotation quotation_number_key UNIQUE (company_id, number)
-constraint wms.quotation quotation_offer_shape CHECK (((offered_from IS NULL) OR (offered_to IS NULL) OR (offered_to > offered_from)))
-constraint wms.quotation quotation_pkey PRIMARY KEY (id)
-constraint wms.quotation quotation_price_list_id_fk FOREIGN KEY (company_id, project_id, price_list_id) REFERENCES wms.price_list(company_id, project_id, id)
-constraint wms.quotation quotation_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.quotation quotation_project_key UNIQUE (company_id, project_id, id)
-constraint wms.quotation quotation_sent_by_fk FOREIGN KEY (company_id, sent_by) REFERENCES wms.user_account(company_id, id)
-constraint wms.quotation quotation_sent_shape CHECK (
-CASE status
-    WHEN 'draft'::text THEN ((sent_at IS NULL) AND (sent_by IS NULL) AND (offered_from IS NULL))
-    WHEN 'withdrawn'::text THEN ((sent_at IS NULL) = (offered_from IS NULL))
-    ELSE ((sent_at IS NOT NULL) AND (sent_by IS NOT NULL) AND (offered_from IS NOT NULL) AND (offered_to IS NOT NULL) AND (service_starts_on IS NOT NULL))
-END)
-constraint wms.quotation quotation_status_one_of CHECK ((status = ANY (ARRAY['draft'::text, 'sent'::text, 'accepted'::text, 'declined'::text, 'withdrawn'::text])))
-index wms.quotation quotation_agreement_id_idx CREATE INDEX quotation_agreement_id_idx ON wms.quotation USING btree (company_id, agreement_id)
-index wms.quotation quotation_customer_id_idx CREATE INDEX quotation_customer_id_idx ON wms.quotation USING btree (company_id, customer_id)
-index wms.quotation quotation_lead_id_idx CREATE INDEX quotation_lead_id_idx ON wms.quotation USING btree (company_id, lead_id)
-index wms.quotation quotation_message_id_idx CREATE INDEX quotation_message_id_idx ON wms.quotation USING btree (company_id, message_id)
-index wms.quotation quotation_number_key CREATE UNIQUE INDEX quotation_number_key ON wms.quotation USING btree (company_id, number)
-index wms.quotation quotation_pkey CREATE UNIQUE INDEX quotation_pkey ON wms.quotation USING btree (id)
-index wms.quotation quotation_price_list_id_idx CREATE INDEX quotation_price_list_id_idx ON wms.quotation USING btree (company_id, price_list_id)
-index wms.quotation quotation_project_id_idx CREATE INDEX quotation_project_id_idx ON wms.quotation USING btree (company_id, project_id)
-index wms.quotation quotation_project_key CREATE UNIQUE INDEX quotation_project_key ON wms.quotation USING btree (company_id, project_id, id)
-trigger wms.quotation quotation_audit_trail enabled=O CREATE TRIGGER quotation_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.quotation FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.quotation quotation_touch_updated_at enabled=O CREATE TRIGGER quotation_touch_updated_at BEFORE UPDATE ON wms.quotation FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.quotation quotation_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.quotation_line kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.quotation_line 1 id uuid not-null default=wms.uuidv7()
-column wms.quotation_line 2 company_id uuid not-null
-column wms.quotation_line 3 project_id uuid not-null
-column wms.quotation_line 4 created_at timestamp with time zone not-null default=now()
-column wms.quotation_line 5 updated_at timestamp with time zone not-null default=now()
-column wms.quotation_line 6 quotation_id uuid not-null
-column wms.quotation_line 7 position integer not-null
-column wms.quotation_line 8 product_id uuid not-null
-column wms.quotation_line 9 quantity integer not-null
-column wms.quotation_line 10 property_id uuid
-column wms.quotation_line 11 shared_collection_point_id uuid
-column wms.quotation_line 12 note text
-column wms.quotation_line 13 unit_price_minor integer
-column wms.quotation_line 14 net_minor integer
-column wms.quotation_line 15 vat_percent integer
-column wms.quotation_line 16 vat_minor integer
-column wms.quotation_line 17 block_reason text
-column wms.quotation_line 18 price_list_id uuid
-column wms.quotation_line 19 priced_on date not-null
-column wms.quotation_line 20 planning_area_id uuid
-column wms.quotation_line 21 price_list_row_id uuid
-column wms.quotation_line 22 matched text[] not-null default='{}'::text[]
-constraint wms.quotation_line quotation_line_block_reason_one_of CHECK ((block_reason = ANY (ARRAY['no-subscription'::text, 'agreement-draft'::text, 'no-price-list'::text, 'no-price-row'::text, 'no-product'::text, 'no-vat-rate'::text, 'amount-too-large'::text])))
-constraint wms.quotation_line quotation_line_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.quotation_line quotation_line_pkey PRIMARY KEY (id)
-constraint wms.quotation_line quotation_line_place_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
-constraint wms.quotation_line quotation_line_planning_area_id_fk FOREIGN KEY (company_id, project_id, planning_area_id) REFERENCES wms.planning_area(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_position_positive CHECK (("position" > 0))
-constraint wms.quotation_line quotation_line_price_list_id_fk FOREIGN KEY (company_id, project_id, price_list_id) REFERENCES wms.price_list(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_price_list_row_id_fk FOREIGN KEY (company_id, project_id, price_list_row_id) REFERENCES wms.price_list_row(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_priced_shape CHECK (
-CASE
-    WHEN (block_reason IS NULL) THEN ((unit_price_minor IS NOT NULL) AND (net_minor IS NOT NULL) AND (vat_percent IS NOT NULL) AND (vat_minor IS NOT NULL) AND (price_list_row_id IS NOT NULL))
-    ELSE ((unit_price_minor IS NULL) AND (net_minor IS NULL) AND (vat_percent IS NULL) AND (vat_minor IS NULL) AND (price_list_row_id IS NULL))
-END)
-constraint wms.quotation_line quotation_line_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.quotation_line quotation_line_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_quantity_positive CHECK ((quantity > 0))
-constraint wms.quotation_line quotation_line_quotation_id_fk FOREIGN KEY (company_id, project_id, quotation_id) REFERENCES wms.quotation(company_id, project_id, id)
-constraint wms.quotation_line quotation_line_quotation_id_position_key UNIQUE (company_id, quotation_id, "position")
-constraint wms.quotation_line quotation_line_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
-index wms.quotation_line quotation_line_pkey CREATE UNIQUE INDEX quotation_line_pkey ON wms.quotation_line USING btree (id)
-index wms.quotation_line quotation_line_planning_area_id_idx CREATE INDEX quotation_line_planning_area_id_idx ON wms.quotation_line USING btree (company_id, planning_area_id)
-index wms.quotation_line quotation_line_price_list_id_idx CREATE INDEX quotation_line_price_list_id_idx ON wms.quotation_line USING btree (company_id, price_list_id)
-index wms.quotation_line quotation_line_price_list_row_id_idx CREATE INDEX quotation_line_price_list_row_id_idx ON wms.quotation_line USING btree (company_id, price_list_row_id)
-index wms.quotation_line quotation_line_product_id_idx CREATE INDEX quotation_line_product_id_idx ON wms.quotation_line USING btree (company_id, product_id)
-index wms.quotation_line quotation_line_property_id_idx CREATE INDEX quotation_line_property_id_idx ON wms.quotation_line USING btree (company_id, property_id)
-index wms.quotation_line quotation_line_quotation_id_position_key CREATE UNIQUE INDEX quotation_line_quotation_id_position_key ON wms.quotation_line USING btree (company_id, quotation_id, "position")
-index wms.quotation_line quotation_line_shared_collection_point_id_idx CREATE INDEX quotation_line_shared_collection_point_id_idx ON wms.quotation_line USING btree (company_id, shared_collection_point_id)
-trigger wms.quotation_line quotation_line_audit_trail enabled=O CREATE TRIGGER quotation_line_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.quotation_line FOR EACH ROW EXECUTE FUNCTION wms.audit_row('quotation', 'quotation_id')
-trigger wms.quotation_line quotation_line_touch_updated_at enabled=O CREATE TRIGGER quotation_line_touch_updated_at BEFORE UPDATE ON wms.quotation_line FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.quotation_line quotation_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.refund kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=INSERT,SELECT/<owner> wms_worker=SELECT/<owner>]
 column wms.refund 1 id uuid not-null default=wms.uuidv7()
 column wms.refund 2 company_id uuid not-null
@@ -3195,52 +2919,6 @@ index wms.refund_bank_line refund_bank_line_pkey CREATE UNIQUE INDEX refund_bank
 index wms.refund_bank_line refund_bank_line_recorded_by_idx CREATE INDEX refund_bank_line_recorded_by_idx ON wms.refund_bank_line USING btree (company_id, recorded_by)
 index wms.refund_bank_line refund_bank_line_refund_id_idx CREATE UNIQUE INDEX refund_bank_line_refund_id_idx ON wms.refund_bank_line USING btree (company_id, refund_id)
 policy wms.refund_bank_line refund_bank_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.right_sizing_proposal kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.right_sizing_proposal 1 id uuid not-null default=wms.uuidv7()
-column wms.right_sizing_proposal 2 company_id uuid not-null
-column wms.right_sizing_proposal 3 project_id uuid not-null
-column wms.right_sizing_proposal 4 created_at timestamp with time zone not-null default=now()
-column wms.right_sizing_proposal 5 updated_at timestamp with time zone not-null default=now()
-column wms.right_sizing_proposal 6 subscription_id uuid not-null
-column wms.right_sizing_proposal 7 product_id uuid not-null
-column wms.right_sizing_proposal 8 direction text not-null
-column wms.right_sizing_proposal 9 suggested_product_id uuid
-column wms.right_sizing_proposal 10 evidence text[] not-null
-column wms.right_sizing_proposal 11 evidence_through timestamp with time zone not-null
-column wms.right_sizing_proposal 12 subscription_updated_at timestamp with time zone not-null
-column wms.right_sizing_proposal 13 status text not-null default='open'::text
-column wms.right_sizing_proposal 14 decided_at timestamp with time zone
-column wms.right_sizing_proposal 15 decided_by uuid
-column wms.right_sizing_proposal 16 dismiss_note text
-column wms.right_sizing_proposal 17 changed_on date
-column wms.right_sizing_proposal 18 replacement_subscription_id uuid
-constraint wms.right_sizing_proposal right_sizing_proposal_change_shape CHECK ((((changed_on IS NULL) = (replacement_subscription_id IS NULL)) AND ((changed_on IS NULL) OR (status = 'approved'::text))))
-constraint wms.right_sizing_proposal right_sizing_proposal_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.right_sizing_proposal right_sizing_proposal_decided_by_fk FOREIGN KEY (company_id, decided_by) REFERENCES wms.user_account(company_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_decided_shape CHECK (((status <> 'open'::text) = ((decided_at IS NOT NULL) AND (decided_by IS NOT NULL))))
-constraint wms.right_sizing_proposal right_sizing_proposal_direction_one_of CHECK ((direction = ANY (ARRAY['smaller'::text, 'bigger'::text, 'less-frequent'::text, 'more-frequent'::text])))
-constraint wms.right_sizing_proposal right_sizing_proposal_dismiss_shape CHECK (((status = 'dismissed'::text) = (dismiss_note IS NOT NULL)))
-constraint wms.right_sizing_proposal right_sizing_proposal_evidence_non_empty CHECK ((cardinality(evidence) > 0))
-constraint wms.right_sizing_proposal right_sizing_proposal_evidence_subset_of CHECK ((evidence <@ ARRAY['empty'::text, 'quarter'::text, 'half'::text, 'three-quarters'::text, 'full'::text, 'overflowing'::text]))
-constraint wms.right_sizing_proposal right_sizing_proposal_pkey PRIMARY KEY (id)
-constraint wms.right_sizing_proposal right_sizing_proposal_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_replacement_subscription_id_fk FOREIGN KEY (company_id, project_id, replacement_subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'approved'::text, 'dismissed'::text])))
-constraint wms.right_sizing_proposal right_sizing_proposal_subscription_id_fk FOREIGN KEY (company_id, project_id, subscription_id) REFERENCES wms.subscription(company_id, project_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_suggested_product_id_fk FOREIGN KEY (company_id, project_id, suggested_product_id) REFERENCES wms.product(company_id, project_id, id)
-constraint wms.right_sizing_proposal right_sizing_proposal_suggestion_shape CHECK (((direction = ANY (ARRAY['smaller'::text, 'bigger'::text])) = (suggested_product_id IS NOT NULL)))
-index wms.right_sizing_proposal right_sizing_proposal_decided_by_idx CREATE INDEX right_sizing_proposal_decided_by_idx ON wms.right_sizing_proposal USING btree (company_id, decided_by)
-index wms.right_sizing_proposal right_sizing_proposal_pkey CREATE UNIQUE INDEX right_sizing_proposal_pkey ON wms.right_sizing_proposal USING btree (id)
-index wms.right_sizing_proposal right_sizing_proposal_product_id_idx CREATE INDEX right_sizing_proposal_product_id_idx ON wms.right_sizing_proposal USING btree (company_id, product_id)
-index wms.right_sizing_proposal right_sizing_proposal_project_id_idx CREATE INDEX right_sizing_proposal_project_id_idx ON wms.right_sizing_proposal USING btree (company_id, project_id)
-index wms.right_sizing_proposal right_sizing_proposal_replacement_subscription_id_idx CREATE INDEX right_sizing_proposal_replacement_subscription_id_idx ON wms.right_sizing_proposal USING btree (company_id, replacement_subscription_id)
-index wms.right_sizing_proposal right_sizing_proposal_subscription_id_idx CREATE INDEX right_sizing_proposal_subscription_id_idx ON wms.right_sizing_proposal USING btree (company_id, subscription_id)
-index wms.right_sizing_proposal right_sizing_proposal_subscription_id_open_key CREATE UNIQUE INDEX right_sizing_proposal_subscription_id_open_key ON wms.right_sizing_proposal USING btree (company_id, subscription_id) WHERE (status = 'open'::text)
-index wms.right_sizing_proposal right_sizing_proposal_suggested_product_id_idx CREATE INDEX right_sizing_proposal_suggested_product_id_idx ON wms.right_sizing_proposal USING btree (company_id, suggested_product_id)
-trigger wms.right_sizing_proposal right_sizing_proposal_audit_trail enabled=O CREATE TRIGGER right_sizing_proposal_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.right_sizing_proposal FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.right_sizing_proposal right_sizing_proposal_touch_updated_at enabled=O CREATE TRIGGER right_sizing_proposal_touch_updated_at BEFORE UPDATE ON wms.right_sizing_proposal FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.right_sizing_proposal right_sizing_proposal_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.role kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.role 1 id uuid not-null default=wms.uuidv7()
 column wms.role 2 company_id uuid not-null
@@ -3499,66 +3177,6 @@ index wms.routing_quota routing_quota_pkey CREATE UNIQUE INDEX routing_quota_pke
 index wms.routing_quota routing_quota_provider_family_key CREATE UNIQUE INDEX routing_quota_provider_family_key ON wms.routing_quota USING btree (company_id, provider, family)
 trigger wms.routing_quota routing_quota_touch_updated_at enabled=O CREATE TRIGGER routing_quota_touch_updated_at BEFORE UPDATE ON wms.routing_quota FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.routing_quota routing_quota_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.sales_contract kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.sales_contract 1 id uuid not-null default=wms.uuidv7()
-column wms.sales_contract 2 company_id uuid not-null
-column wms.sales_contract 3 project_id uuid not-null
-column wms.sales_contract 4 created_at timestamp with time zone not-null default=now()
-column wms.sales_contract 5 updated_at timestamp with time zone not-null default=now()
-column wms.sales_contract 6 valid_from date not-null
-column wms.sales_contract 7 valid_to date
-column wms.sales_contract 8 number integer not-null
-column wms.sales_contract 9 customer_id uuid not-null
-column wms.sales_contract 10 grade_id uuid not-null
-column wms.sales_contract 11 quantity_kg integer not-null
-column wms.sales_contract 12 reference text
-column wms.sales_contract 13 terms text
-column wms.sales_contract 14 status text not-null
-column wms.sales_contract 15 cancel_reason text
-constraint wms.sales_contract sales_contract_cancel_shape CHECK (((status = 'cancelled'::text) = (cancel_reason IS NOT NULL)))
-constraint wms.sales_contract sales_contract_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.sales_contract sales_contract_customer_id_fk FOREIGN KEY (company_id, customer_id) REFERENCES wms.customer(company_id, id)
-constraint wms.sales_contract sales_contract_grade_id_fk FOREIGN KEY (company_id, grade_id) REFERENCES wms.commodity_grade(company_id, id)
-constraint wms.sales_contract sales_contract_no_overlap EXCLUDE USING gist (company_id WITH =, number WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
-constraint wms.sales_contract sales_contract_number_positive CHECK ((number > 0))
-constraint wms.sales_contract sales_contract_pkey PRIMARY KEY (id)
-constraint wms.sales_contract sales_contract_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.sales_contract sales_contract_project_key UNIQUE (company_id, project_id, id)
-constraint wms.sales_contract sales_contract_quantity_kg_positive CHECK ((quantity_kg > 0))
-constraint wms.sales_contract sales_contract_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'cancelled'::text])))
-constraint wms.sales_contract sales_contract_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
-index wms.sales_contract sales_contract_customer_id_idx CREATE INDEX sales_contract_customer_id_idx ON wms.sales_contract USING btree (company_id, customer_id)
-index wms.sales_contract sales_contract_grade_id_idx CREATE INDEX sales_contract_grade_id_idx ON wms.sales_contract USING btree (company_id, grade_id)
-index wms.sales_contract sales_contract_no_overlap CREATE INDEX sales_contract_no_overlap ON wms.sales_contract USING gist (company_id, number, daterange(valid_from, valid_to, '[)'::text))
-index wms.sales_contract sales_contract_number_idx CREATE INDEX sales_contract_number_idx ON wms.sales_contract USING btree (company_id, number)
-index wms.sales_contract sales_contract_pkey CREATE UNIQUE INDEX sales_contract_pkey ON wms.sales_contract USING btree (id)
-index wms.sales_contract sales_contract_project_key CREATE UNIQUE INDEX sales_contract_project_key ON wms.sales_contract USING btree (company_id, project_id, id)
-trigger wms.sales_contract sales_contract_audit_trail enabled=O CREATE TRIGGER sales_contract_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sales_contract FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.sales_contract sales_contract_touch_updated_at enabled=O CREATE TRIGGER sales_contract_touch_updated_at BEFORE UPDATE ON wms.sales_contract FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.sales_contract sales_contract_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.sales_contract_price kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.sales_contract_price 1 id uuid not-null default=wms.uuidv7()
-column wms.sales_contract_price 2 company_id uuid not-null
-column wms.sales_contract_price 3 project_id uuid not-null
-column wms.sales_contract_price 4 created_at timestamp with time zone not-null default=now()
-column wms.sales_contract_price 5 updated_at timestamp with time zone not-null default=now()
-column wms.sales_contract_price 6 valid_from date not-null
-column wms.sales_contract_price 7 valid_to date
-column wms.sales_contract_price 8 sales_contract_id uuid not-null
-column wms.sales_contract_price 9 price_per_tonne_minor integer not-null
-constraint wms.sales_contract_price sales_contract_price_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.sales_contract_price sales_contract_price_no_overlap EXCLUDE USING gist (company_id WITH =, sales_contract_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
-constraint wms.sales_contract_price sales_contract_price_pkey PRIMARY KEY (id)
-constraint wms.sales_contract_price sales_contract_price_price_not_negative CHECK ((price_per_tonne_minor >= 0))
-constraint wms.sales_contract_price sales_contract_price_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.sales_contract_price sales_contract_price_sales_contract_id_fk FOREIGN KEY (company_id, project_id, sales_contract_id) REFERENCES wms.sales_contract(company_id, project_id, id)
-constraint wms.sales_contract_price sales_contract_price_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
-index wms.sales_contract_price sales_contract_price_no_overlap CREATE INDEX sales_contract_price_no_overlap ON wms.sales_contract_price USING gist (company_id, sales_contract_id, daterange(valid_from, valid_to, '[)'::text))
-index wms.sales_contract_price sales_contract_price_pkey CREATE UNIQUE INDEX sales_contract_price_pkey ON wms.sales_contract_price USING btree (id)
-index wms.sales_contract_price sales_contract_price_sales_contract_id_idx CREATE INDEX sales_contract_price_sales_contract_id_idx ON wms.sales_contract_price USING btree (company_id, sales_contract_id)
-trigger wms.sales_contract_price sales_contract_price_audit_trail enabled=O CREATE TRIGGER sales_contract_price_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sales_contract_price FOR EACH ROW EXECUTE FUNCTION wms.audit_row('sales_contract', 'sales_contract_id')
-trigger wms.sales_contract_price sales_contract_price_touch_updated_at enabled=O CREATE TRIGGER sales_contract_price_touch_updated_at BEFORE UPDATE ON wms.sales_contract_price FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.sales_contract_price sales_contract_price_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.scale_ticket kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.scale_ticket 1 id uuid not-null default=wms.uuidv7()
 column wms.scale_ticket 2 company_id uuid not-null
@@ -3668,58 +3286,6 @@ index wms.scale_ticket_line scale_ticket_line_project_key CREATE UNIQUE INDEX sc
 index wms.scale_ticket_line scale_ticket_line_ticket_id_position_key CREATE UNIQUE INDEX scale_ticket_line_ticket_id_position_key ON wms.scale_ticket_line USING btree (company_id, ticket_id, "position")
 index wms.scale_ticket_line scale_ticket_line_waste_fraction_id_idx CREATE INDEX scale_ticket_line_waste_fraction_id_idx ON wms.scale_ticket_line USING btree (company_id, waste_fraction_id)
 policy wms.scale_ticket_line scale_ticket_line_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.sensor kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.sensor 1 id uuid not-null default=wms.uuidv7()
-column wms.sensor 2 company_id uuid not-null
-column wms.sensor 3 project_id uuid not-null
-column wms.sensor 4 created_at timestamp with time zone not-null default=now()
-column wms.sensor 5 updated_at timestamp with time zone not-null default=now()
-column wms.sensor 6 identifier text not-null
-column wms.sensor 7 network text not-null
-column wms.sensor 8 status text not-null
-column wms.sensor 9 notes text
-constraint wms.sensor sensor_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.sensor sensor_identifier_key UNIQUE (company_id, identifier)
-constraint wms.sensor sensor_network_one_of CHECK ((network = ANY (ARRAY['lorawan'::text, 'sigfox'::text, 'nb-iot'::text])))
-constraint wms.sensor sensor_pkey PRIMARY KEY (id)
-constraint wms.sensor sensor_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.sensor sensor_project_key UNIQUE (company_id, project_id, id)
-constraint wms.sensor sensor_status_one_of CHECK ((status = ANY (ARRAY['active'::text, 'retired'::text])))
-index wms.sensor sensor_identifier_key CREATE UNIQUE INDEX sensor_identifier_key ON wms.sensor USING btree (company_id, identifier)
-index wms.sensor sensor_pkey CREATE UNIQUE INDEX sensor_pkey ON wms.sensor USING btree (id)
-index wms.sensor sensor_project_key CREATE UNIQUE INDEX sensor_project_key ON wms.sensor USING btree (company_id, project_id, id)
-trigger wms.sensor sensor_audit_trail enabled=O CREATE TRIGGER sensor_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sensor FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.sensor sensor_touch_updated_at enabled=O CREATE TRIGGER sensor_touch_updated_at BEFORE UPDATE ON wms.sensor FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.sensor sensor_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.sensor_pairing kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.sensor_pairing 1 id uuid not-null default=wms.uuidv7()
-column wms.sensor_pairing 2 company_id uuid not-null
-column wms.sensor_pairing 3 project_id uuid not-null
-column wms.sensor_pairing 4 created_at timestamp with time zone not-null default=now()
-column wms.sensor_pairing 5 updated_at timestamp with time zone not-null default=now()
-column wms.sensor_pairing 6 valid_from date not-null
-column wms.sensor_pairing 7 valid_to date
-column wms.sensor_pairing 8 sensor_id uuid not-null
-column wms.sensor_pairing 9 container_id uuid not-null
-column wms.sensor_pairing 10 full_threshold_percent integer not-null
-column wms.sensor_pairing 11 books_emptying boolean not-null default=false
-constraint wms.sensor_pairing sensor_pairing_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.sensor_pairing sensor_pairing_container_id_fk FOREIGN KEY (company_id, project_id, container_id) REFERENCES wms.container(company_id, project_id, id)
-constraint wms.sensor_pairing sensor_pairing_container_no_overlap EXCLUDE USING gist (company_id WITH =, container_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
-constraint wms.sensor_pairing sensor_pairing_no_overlap EXCLUDE USING gist (company_id WITH =, sensor_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
-constraint wms.sensor_pairing sensor_pairing_pkey PRIMARY KEY (id)
-constraint wms.sensor_pairing sensor_pairing_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.sensor_pairing sensor_pairing_project_key UNIQUE (company_id, project_id, id)
-constraint wms.sensor_pairing sensor_pairing_sensor_id_fk FOREIGN KEY (company_id, project_id, sensor_id) REFERENCES wms.sensor(company_id, project_id, id)
-constraint wms.sensor_pairing sensor_pairing_threshold_range CHECK (((full_threshold_percent >= 1) AND (full_threshold_percent <= 100)))
-constraint wms.sensor_pairing sensor_pairing_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
-index wms.sensor_pairing sensor_pairing_container_no_overlap CREATE INDEX sensor_pairing_container_no_overlap ON wms.sensor_pairing USING gist (company_id, container_id, daterange(valid_from, valid_to, '[)'::text))
-index wms.sensor_pairing sensor_pairing_no_overlap CREATE INDEX sensor_pairing_no_overlap ON wms.sensor_pairing USING gist (company_id, sensor_id, daterange(valid_from, valid_to, '[)'::text))
-index wms.sensor_pairing sensor_pairing_pkey CREATE UNIQUE INDEX sensor_pairing_pkey ON wms.sensor_pairing USING btree (id)
-index wms.sensor_pairing sensor_pairing_project_key CREATE UNIQUE INDEX sensor_pairing_project_key ON wms.sensor_pairing USING btree (company_id, project_id, id)
-trigger wms.sensor_pairing sensor_pairing_audit_trail enabled=O CREATE TRIGGER sensor_pairing_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.sensor_pairing FOR EACH ROW EXECUTE FUNCTION wms.audit_row('sensor', 'sensor_id')
-trigger wms.sensor_pairing sensor_pairing_touch_updated_at enabled=O CREATE TRIGGER sensor_pairing_touch_updated_at BEFORE UPDATE ON wms.sensor_pairing FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.sensor_pairing sensor_pairing_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.service_area kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.service_area 1 id uuid not-null default=wms.uuidv7()
 column wms.service_area 2 company_id uuid not-null
@@ -4230,68 +3796,6 @@ index wms.settlement_statement settlement_statement_project_id_idx CREATE INDEX 
 index wms.settlement_statement settlement_statement_settlement_id_idx CREATE INDEX settlement_statement_settlement_id_idx ON wms.settlement_statement USING btree (company_id, settlement_id, id)
 index wms.settlement_statement settlement_statement_source_event_id_idx CREATE UNIQUE INDEX settlement_statement_source_event_id_idx ON wms.settlement_statement USING btree (company_id, source_event_id)
 policy wms.settlement_statement settlement_statement_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.shared_collection_point kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.shared_collection_point 1 id uuid not-null default=wms.uuidv7()
-column wms.shared_collection_point 2 company_id uuid not-null
-column wms.shared_collection_point 3 project_id uuid not-null
-column wms.shared_collection_point 4 created_at timestamp with time zone not-null default=now()
-column wms.shared_collection_point 5 updated_at timestamp with time zone not-null default=now()
-column wms.shared_collection_point 6 name text not-null
-column wms.shared_collection_point 7 kind text not-null
-column wms.shared_collection_point 8 address text not-null
-column wms.shared_collection_point 9 location extensions.geometry(Point,4326) not-null
-column wms.shared_collection_point 10 eligibility_distance_m integer
-column wms.shared_collection_point 11 operating_model text not-null
-column wms.shared_collection_point 12 access_mode text not-null
-column wms.shared_collection_point 13 access_conditions text
-column wms.shared_collection_point 14 availability text
-column wms.shared_collection_point 15 billing_mode text not-null
-column wms.shared_collection_point 16 responsible_customer_id uuid
-column wms.shared_collection_point 17 status text not-null
-column wms.shared_collection_point 18 driver_instructions text
-constraint wms.shared_collection_point shared_collection_point_access_mode_one_of CHECK ((access_mode = ANY (ARRAY['open'::text, 'member'::text, 'credential'::text, 'restricted'::text])))
-constraint wms.shared_collection_point shared_collection_point_billing_mode_one_of CHECK ((billing_mode = ANY (ARRAY['municipal'::text, 'single-payer'::text, 'member-share'::text, 'usage'::text])))
-constraint wms.shared_collection_point shared_collection_point_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.shared_collection_point shared_collection_point_eligibility_distance_m_positive CHECK ((eligibility_distance_m > 0))
-constraint wms.shared_collection_point shared_collection_point_kind_one_of CHECK ((kind = ANY (ARRAY['surface'::text, 'underground'::text, 'recycling-station'::text, 'commercial'::text, 'other'::text])))
-constraint wms.shared_collection_point shared_collection_point_location_valid CHECK ((extensions.st_isvalid(location) AND (NOT extensions.st_isempty(location)) AND (extensions.st_xmin((location)::extensions.box3d) >= ('-180'::integer)::double precision) AND (extensions.st_xmax((location)::extensions.box3d) <= (180)::double precision) AND (extensions.st_ymin((location)::extensions.box3d) >= ('-90'::integer)::double precision) AND (extensions.st_ymax((location)::extensions.box3d) <= (90)::double precision)))
-constraint wms.shared_collection_point shared_collection_point_operating_model_one_of CHECK ((operating_model = ANY (ARRAY['municipal'::text, 'member-funded'::text, 'company-operated'::text, 'service-provider-operated'::text])))
-constraint wms.shared_collection_point shared_collection_point_pkey PRIMARY KEY (id)
-constraint wms.shared_collection_point shared_collection_point_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.shared_collection_point shared_collection_point_project_id_name_key UNIQUE (company_id, project_id, name)
-constraint wms.shared_collection_point shared_collection_point_project_key UNIQUE (company_id, project_id, id)
-constraint wms.shared_collection_point shared_collection_point_responsible_customer_id_fk FOREIGN KEY (company_id, responsible_customer_id) REFERENCES wms.customer(company_id, id)
-constraint wms.shared_collection_point shared_collection_point_status_one_of CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'restricted'::text, 'closed'::text])))
-index wms.shared_collection_point shared_collection_point_pkey CREATE UNIQUE INDEX shared_collection_point_pkey ON wms.shared_collection_point USING btree (id)
-index wms.shared_collection_point shared_collection_point_project_id_name_key CREATE UNIQUE INDEX shared_collection_point_project_id_name_key ON wms.shared_collection_point USING btree (company_id, project_id, name)
-index wms.shared_collection_point shared_collection_point_project_key CREATE UNIQUE INDEX shared_collection_point_project_key ON wms.shared_collection_point USING btree (company_id, project_id, id)
-index wms.shared_collection_point shared_collection_point_responsible_customer_id_idx CREATE INDEX shared_collection_point_responsible_customer_id_idx ON wms.shared_collection_point USING btree (company_id, responsible_customer_id)
-trigger wms.shared_collection_point shared_collection_point_audit_trail enabled=O CREATE TRIGGER shared_collection_point_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.shared_collection_point FOR EACH ROW EXECUTE FUNCTION wms.audit_row('', '')
-trigger wms.shared_collection_point shared_collection_point_touch_updated_at enabled=O CREATE TRIGGER shared_collection_point_touch_updated_at BEFORE UPDATE ON wms.shared_collection_point FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.shared_collection_point shared_collection_point_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
-relation wms.shared_collection_point_member kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
-column wms.shared_collection_point_member 1 id uuid not-null default=wms.uuidv7()
-column wms.shared_collection_point_member 2 company_id uuid not-null
-column wms.shared_collection_point_member 3 project_id uuid not-null
-column wms.shared_collection_point_member 4 created_at timestamp with time zone not-null default=now()
-column wms.shared_collection_point_member 5 updated_at timestamp with time zone not-null default=now()
-column wms.shared_collection_point_member 6 shared_collection_point_id uuid not-null
-column wms.shared_collection_point_member 7 property_id uuid not-null
-column wms.shared_collection_point_member 8 role text not-null
-constraint wms.shared_collection_point_member shared_collection_point_member_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.shared_collection_point_member shared_collection_point_member_membership_key UNIQUE (company_id, shared_collection_point_id, property_id)
-constraint wms.shared_collection_point_member shared_collection_point_member_pkey PRIMARY KEY (id)
-constraint wms.shared_collection_point_member shared_collection_point_member_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
-constraint wms.shared_collection_point_member shared_collection_point_member_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
-constraint wms.shared_collection_point_member shared_collection_point_member_role_one_of CHECK ((role = ANY (ARRAY['service-member'::text, 'administrator'::text, 'payer'::text, 'notification-contact'::text])))
-constraint wms.shared_collection_point_member shared_collection_point_member_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
-index wms.shared_collection_point_member shared_collection_point_member_membership_key CREATE UNIQUE INDEX shared_collection_point_member_membership_key ON wms.shared_collection_point_member USING btree (company_id, shared_collection_point_id, property_id)
-index wms.shared_collection_point_member shared_collection_point_member_pkey CREATE UNIQUE INDEX shared_collection_point_member_pkey ON wms.shared_collection_point_member USING btree (id)
-index wms.shared_collection_point_member shared_collection_point_member_project_id_idx CREATE INDEX shared_collection_point_member_project_id_idx ON wms.shared_collection_point_member USING btree (company_id, project_id)
-index wms.shared_collection_point_member shared_collection_point_member_property_id_idx CREATE INDEX shared_collection_point_member_property_id_idx ON wms.shared_collection_point_member USING btree (company_id, property_id)
-trigger wms.shared_collection_point_member shared_collection_point_member_audit_trail enabled=O CREATE TRIGGER shared_collection_point_member_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.shared_collection_point_member FOR EACH ROW EXECUTE FUNCTION wms.audit_row('shared_collection_point', 'shared_collection_point_id')
-trigger wms.shared_collection_point_member shared_collection_point_member_touch_updated_at enabled=O CREATE TRIGGER shared_collection_point_member_touch_updated_at BEFORE UPDATE ON wms.shared_collection_point_member FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
-policy wms.shared_collection_point_member shared_collection_point_member_tenant_fence permissive ALL to=wms_api using=(company_id = ( SELECT wms.current_company_id() AS current_company_id)) check=(company_id = ( SELECT wms.current_company_id() AS current_company_id))
 relation wms.stock_minimum kind=table owner=<owner> persistence=p rls=true force-rls=true replica-identity=d acl=[<owner>=DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE/<owner> wms_api=DELETE,INSERT,SELECT,UPDATE/<owner> wms_worker=SELECT/<owner>]
 column wms.stock_minimum 1 id uuid not-null default=wms.uuidv7()
 column wms.stock_minimum 2 company_id uuid not-null
@@ -4382,28 +3886,23 @@ column wms.subscription 6 valid_from date not-null acl=[wms_public=SELECT/<owner
 column wms.subscription 7 valid_to date acl=[wms_public=SELECT/<owner>]
 column wms.subscription 8 agreement_id uuid not-null
 column wms.subscription 9 product_id uuid not-null
-column wms.subscription 10 property_id uuid acl=[wms_public=SELECT/<owner>]
-column wms.subscription 11 shared_collection_point_id uuid
-column wms.subscription 12 location_id uuid not-null generated=(COALESCE(property_id, shared_collection_point_id))
-column wms.subscription 13 quantity integer not-null default=1
+column wms.subscription 10 property_id uuid not-null acl=[wms_public=SELECT/<owner>]
+column wms.subscription 11 quantity integer not-null default=1
 constraint wms.subscription subscription_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
 constraint wms.subscription subscription_company_id_fk FOREIGN KEY (company_id) REFERENCES wms.company(id)
-constraint wms.subscription subscription_location_exactly_one CHECK (((((property_id IS NOT NULL))::integer + ((shared_collection_point_id IS NOT NULL))::integer) = 1))
-constraint wms.subscription subscription_no_overlap EXCLUDE USING gist (company_id WITH =, agreement_id WITH =, product_id WITH =, location_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
+constraint wms.subscription subscription_no_overlap EXCLUDE USING gist (company_id WITH =, agreement_id WITH =, product_id WITH =, property_id WITH =, daterange(valid_from, valid_to, '[)'::text) WITH &&)
 constraint wms.subscription subscription_pkey PRIMARY KEY (id)
 constraint wms.subscription subscription_product_id_fk FOREIGN KEY (company_id, project_id, product_id) REFERENCES wms.product(company_id, project_id, id)
 constraint wms.subscription subscription_project_id_fk FOREIGN KEY (company_id, project_id) REFERENCES wms.project(company_id, id)
 constraint wms.subscription subscription_project_key UNIQUE (company_id, project_id, id)
 constraint wms.subscription subscription_property_id_fk FOREIGN KEY (company_id, project_id, property_id) REFERENCES wms.property(company_id, project_id, id)
 constraint wms.subscription subscription_quantity_positive CHECK ((quantity > 0))
-constraint wms.subscription subscription_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.subscription subscription_validity CHECK (((valid_to IS NULL) OR (valid_to > valid_from)))
-index wms.subscription subscription_no_overlap CREATE INDEX subscription_no_overlap ON wms.subscription USING gist (company_id, agreement_id, product_id, location_id, daterange(valid_from, valid_to, '[)'::text))
+index wms.subscription subscription_no_overlap CREATE INDEX subscription_no_overlap ON wms.subscription USING gist (company_id, agreement_id, product_id, property_id, daterange(valid_from, valid_to, '[)'::text))
 index wms.subscription subscription_pkey CREATE UNIQUE INDEX subscription_pkey ON wms.subscription USING btree (id)
 index wms.subscription subscription_product_id_idx CREATE INDEX subscription_product_id_idx ON wms.subscription USING btree (company_id, product_id)
 index wms.subscription subscription_project_key CREATE UNIQUE INDEX subscription_project_key ON wms.subscription USING btree (company_id, project_id, id)
 index wms.subscription subscription_property_id_idx CREATE INDEX subscription_property_id_idx ON wms.subscription USING btree (company_id, property_id)
-index wms.subscription subscription_shared_collection_point_id_idx CREATE INDEX subscription_shared_collection_point_id_idx ON wms.subscription USING btree (company_id, shared_collection_point_id)
 trigger wms.subscription subscription_audit_trail enabled=O CREATE TRIGGER subscription_audit_trail AFTER INSERT OR DELETE OR UPDATE ON wms.subscription FOR EACH ROW EXECUTE FUNCTION wms.audit_row('agreement', 'agreement_id')
 trigger wms.subscription subscription_touch_updated_at enabled=O CREATE TRIGGER subscription_touch_updated_at BEFORE UPDATE ON wms.subscription FOR EACH ROW EXECUTE FUNCTION wms.touch_updated_at()
 policy wms.subscription subscription_public_door permissive SELECT to=wms_public using=((company_id = ( SELECT wms.current_company_id() AS current_company_id)) AND (EXISTS ( SELECT 1
@@ -4552,26 +4051,25 @@ column wms.ticket 18 route_id uuid
 column wms.ticket 19 pickup_id uuid
 column wms.ticket 20 container_id uuid
 column wms.ticket 21 property_id uuid
-column wms.ticket 22 shared_collection_point_id uuid
-column wms.ticket 23 agreement_id uuid
-column wms.ticket 24 driver_id uuid
-column wms.ticket 25 customer_id uuid
-column wms.ticket 26 parent_ticket_id uuid
-column wms.ticket 27 resolution text
-column wms.ticket 28 recollection_route_id uuid
-column wms.ticket 29 closed_at timestamp with time zone
-column wms.ticket 30 recollection_pickup_id uuid
-column wms.ticket 31 charge_product_id uuid
-column wms.ticket 32 booked_route_id uuid
-column wms.ticket 33 booked_pickup_id uuid
-column wms.ticket 34 team_id uuid
-column wms.ticket 35 ticket_type_id uuid not-null
-column wms.ticket 36 field_values jsonb not-null default='{}'::jsonb
-column wms.ticket 37 counting_rule_id uuid
-column wms.ticket 38 counted_from date
-column wms.ticket 39 counted_to date
-column wms.ticket 40 counted integer
-column wms.ticket 41 location extensions.geometry(Point,4326)
+column wms.ticket 22 agreement_id uuid
+column wms.ticket 23 driver_id uuid
+column wms.ticket 24 customer_id uuid
+column wms.ticket 25 parent_ticket_id uuid
+column wms.ticket 26 resolution text
+column wms.ticket 27 recollection_route_id uuid
+column wms.ticket 28 closed_at timestamp with time zone
+column wms.ticket 29 recollection_pickup_id uuid
+column wms.ticket 30 charge_product_id uuid
+column wms.ticket 31 booked_route_id uuid
+column wms.ticket 32 booked_pickup_id uuid
+column wms.ticket 33 team_id uuid
+column wms.ticket 34 ticket_type_id uuid not-null
+column wms.ticket 35 field_values jsonb not-null default='{}'::jsonb
+column wms.ticket 36 counting_rule_id uuid
+column wms.ticket 37 counted_from date
+column wms.ticket 38 counted_to date
+column wms.ticket 39 counted integer
+column wms.ticket 40 location extensions.geometry(Point,4326)
 constraint wms.ticket ticket_agreement_id_fk FOREIGN KEY (company_id, project_id, agreement_id) REFERENCES wms.agreement(company_id, project_id, id)
 constraint wms.ticket ticket_assignee_user_account_id_fk FOREIGN KEY (company_id, assignee_user_account_id) REFERENCES wms.user_account(company_id, id)
 constraint wms.ticket ticket_booked_route_id_booked_pickup_id_fk FOREIGN KEY (company_id, project_id, booked_route_id, booked_pickup_id) REFERENCES wms.pickup(company_id, project_id, route_id, id)
@@ -4608,7 +4106,6 @@ constraint wms.ticket ticket_resolution_one_of CHECK ((resolution = ANY (ARRAY['
 constraint wms.ticket ticket_resolution_shape CHECK (((status = 'completed'::text) = (resolution IS NOT NULL)))
 constraint wms.ticket ticket_route_id_fk FOREIGN KEY (company_id, project_id, route_id) REFERENCES wms.route(company_id, project_id, id)
 constraint wms.ticket ticket_route_id_pickup_id_fk FOREIGN KEY (company_id, project_id, route_id, pickup_id) REFERENCES wms.pickup(company_id, project_id, route_id, id)
-constraint wms.ticket ticket_shared_collection_point_id_fk FOREIGN KEY (company_id, project_id, shared_collection_point_id) REFERENCES wms.shared_collection_point(company_id, project_id, id)
 constraint wms.ticket ticket_source_one_of CHECK ((source = ANY (ARRAY['office'::text, 'phone'::text, 'email'::text, 'portal'::text, 'driver-app'::text, 'dispatch'::text, 'import'::text, 'integration'::text, 'service-provider'::text, 'counting-rule'::text])))
 constraint wms.ticket ticket_status_one_of CHECK ((status = ANY (ARRAY['open'::text, 'in-progress'::text, 'pending'::text, 'on-hold'::text, 'completed'::text, 'rejected'::text])))
 constraint wms.ticket ticket_team_id_fk FOREIGN KEY (company_id, team_id) REFERENCES wms.team(company_id, id)
@@ -4633,7 +4130,6 @@ index wms.ticket ticket_property_id_idx CREATE INDEX ticket_property_id_idx ON w
 index wms.ticket ticket_recollection_pickup_id_idx CREATE INDEX ticket_recollection_pickup_id_idx ON wms.ticket USING btree (company_id, recollection_pickup_id)
 index wms.ticket ticket_recollection_route_id_idx CREATE INDEX ticket_recollection_route_id_idx ON wms.ticket USING btree (company_id, recollection_route_id)
 index wms.ticket ticket_route_id_idx CREATE INDEX ticket_route_id_idx ON wms.ticket USING btree (company_id, route_id)
-index wms.ticket ticket_shared_collection_point_id_idx CREATE INDEX ticket_shared_collection_point_id_idx ON wms.ticket USING btree (company_id, shared_collection_point_id)
 index wms.ticket ticket_source_event_id_idx CREATE UNIQUE INDEX ticket_source_event_id_idx ON wms.ticket USING btree (company_id, source_event_id) WHERE (source_event_id IS NOT NULL)
 index wms.ticket ticket_team_id_status_idx CREATE INDEX ticket_team_id_status_idx ON wms.ticket USING btree (company_id, team_id, status)
 index wms.ticket ticket_ticket_type_id_kind_idx CREATE INDEX ticket_ticket_type_id_kind_idx ON wms.ticket USING btree (company_id, ticket_type_id, kind)
@@ -5628,4 +5124,8 @@ journal 1797617458130 5f7bd21e25e02c644a5e448568c9c45c6111e310524cc11c1c0c0ab0c1
 journal 1797635336023 f20376597b0404d7080f717d9708044f160483e190d9bd2195a96c518c1ff903
 journal 1798108245726 647c646f765f011278f9d4d2c0ee529aeee03f0b7889135964dc69428a1434c5
 journal 1798387971029 73a57b1d146504b98d95bb36842f464a7f0c59175625bc18186bbe5ffb725126
+journal 1798388468174 db091ecc07168b770f107c6fd9399640300fc29b0fcc5b70a263f4b61233bec6
+journal 1798389616234 c013cfe32a2cd0be2ae98bd267339df4d25a20dafc0772059879a1821b16fdc4
+journal 1798452124403 9ce6c2b85daf73a31f9c0dbe7d14c671bc01af00f402379df1019444f8fb4b70
+journal 1798453077778 bcd35a4973c7d497798ee64c717867635a00d4837e78dfa617be7d901d3f03e9
 pgboss-version 42

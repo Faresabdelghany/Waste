@@ -1,11 +1,11 @@
 // Who is served and where, on the wire (Issue #78): the Customer, the
-// Property, the parties between them, the Property Group and the Shared
-// Collection Point with its members. A party holds its role over a period
+// Property, the parties between them and the Property Group with its
+// members. A party holds its role over a period
 // (ADR-0005, #374): an occupant moves in and out on a day, so the resource
 // says from when until when, while a body names the set in force today and
 // the server dates what it adds and ends. Nothing else here is effective-dated:
-// a membership is present or absent, and a Customer, a Property, a Group and a
-// Point each carry a status instead.
+// a membership is present or absent, and a Customer, a Property and a Group
+// each carry a status instead.
 //
 // A Customer is one record for a person and an organisation alike — the
 // prototype's "Contacts & Companies" is this one resource — so everything but
@@ -14,8 +14,8 @@
 // to be billable.
 //
 // A membership travels with the record it is a membership of, and it is
-// replaced whole: `Property.parties`, `PropertyGroup.members` and
-// `SharedCollectionPoint.members` are read with their record, and a PUT of
+// replaced whole: `Property.parties` and `PropertyGroup.members` are read
+// with their record, and a PUT of
 // the whole list is how they change, since "add one, remove one" over a set
 // the client already holds is two requests that can disagree. Each set body
 // refuses the same pair twice, because the database's key refuses it as a
@@ -30,8 +30,7 @@
 // is a field-by-field change and a membership is a set.
 //
 // A Property's `location` is the first point this system stores rather than
-// derives: it is null until the address is geocoded. A Shared Collection
-// Point's is not nullable — the place is the record. Both are `FlatPoint`
+// derives: it is null until the address is geocoded. It is a `FlatPoint`
 // (geojson.ts): the column is `geometry(Point, 4326)`, flat, so a third
 // ordinate is refused here at `coordinates` and never by PostGIS as a 500.
 //
@@ -54,14 +53,8 @@ import {
   PROPERTY_KINDS,
   PROPERTY_PARTY_ROLES,
   PROPERTY_STATUSES,
-  SHARED_COLLECTION_POINT_ACCESS_MODES,
-  SHARED_COLLECTION_POINT_BILLING_MODES,
-  SHARED_COLLECTION_POINT_KINDS,
-  SHARED_COLLECTION_POINT_MEMBER_ROLES,
-  SHARED_COLLECTION_POINT_OPERATING_MODELS,
-  SHARED_COLLECTION_POINT_STATUSES,
 } from "@waste/domain/registry/vocabulary"
-import { AN_ADDRESS, EACH_GROUP_MEMBER_ONCE, EACH_PARTY_ONCE, EACH_POINT_MEMBER_ONCE, ONE_ADDRESS, REACHABLE_ON_A_CHANNEL, reachable } from "@waste/domain/registry/customers"
+import { AN_ADDRESS, EACH_GROUP_MEMBER_ONCE, EACH_PARTY_ONCE, ONE_ADDRESS, REACHABLE_ON_A_CHANNEL, reachable } from "@waste/domain/registry/customers"
 import { eachOnce, SET_MAX } from "@waste/domain/requests"
 import * as z from "zod"
 
@@ -71,7 +64,7 @@ import { PaymentTermsDays } from "./finance"
 import { FlatPoint } from "./geojson"
 import { Id } from "./ids"
 import { ProjectScopedListQuery } from "./queries"
-import { PositiveInt, resourceBodies, stamped } from "./resource"
+import { resourceBodies, stamped } from "./resource"
 import { TimeWindow } from "./shifts"
 import { Label, Paragraph } from "./text"
 import { effectiveDated } from "./validity"
@@ -103,31 +96,6 @@ export type PropertyGroupStatus = z.infer<typeof PropertyGroupStatus>
 export const PropertyGroupMemberRole = z.enum(PROPERTY_GROUP_MEMBER_ROLES)
 export type PropertyGroupMemberRole = z.infer<typeof PropertyGroupMemberRole>
 
-/** How the Shared Collection Point is built. */
-export const SharedCollectionPointKind = z.enum(SHARED_COLLECTION_POINT_KINDS)
-export type SharedCollectionPointKind = z.infer<typeof SharedCollectionPointKind>
-
-/** Who runs the Shared Collection Point. */
-export const SharedCollectionPointOperatingModel = z.enum(SHARED_COLLECTION_POINT_OPERATING_MODELS)
-export type SharedCollectionPointOperatingModel = z.infer<typeof SharedCollectionPointOperatingModel>
-
-/** Who may use the Shared Collection Point, and how they prove it. */
-export const SharedCollectionPointAccessMode = z.enum(SHARED_COLLECTION_POINT_ACCESS_MODES)
-export type SharedCollectionPointAccessMode = z.infer<typeof SharedCollectionPointAccessMode>
-
-/** Who pays for the Shared Collection Point. */
-export const SharedCollectionPointBillingMode = z.enum(SHARED_COLLECTION_POINT_BILLING_MODES)
-export type SharedCollectionPointBillingMode = z.infer<typeof SharedCollectionPointBillingMode>
-
-/** Whether the Shared Collection Point takes waste, and from whom. */
-export const SharedCollectionPointStatus = z.enum(SHARED_COLLECTION_POINT_STATUSES)
-export type SharedCollectionPointStatus = z.infer<typeof SharedCollectionPointStatus>
-
-export const SharedCollectionPointMemberRole = z.enum(SHARED_COLLECTION_POINT_MEMBER_ROLES)
-export type SharedCollectionPointMemberRole = z.infer<typeof SharedCollectionPointMemberRole>
-
-/** A distance in whole metres; zero is not a distance. */
-const Metres = PositiveInt
 
 export const Customer = z.object({
   ...stamped,
@@ -362,73 +330,3 @@ export const PropertyGroupMembersSet = z
   .refine((body) => noRepeatedGroupMember(body.members), groupMembersNamedOnce)
 export type PropertyGroupMembersSet = z.infer<typeof PropertyGroupMembersSet>
 
-/** What one Property is to the Point it puts its waste at. */
-export const SharedCollectionPointMember = z.strictObject({
-  propertyId: Id,
-  role: SharedCollectionPointMemberRole,
-})
-export type SharedCollectionPointMember = z.infer<typeof SharedCollectionPointMember>
-
-const PointMembers = z.array(SharedCollectionPointMember)
-const PointMembersBody = PointMembers.max(SET_MAX)
-const pointMembersNamedOnce = { message: EACH_POINT_MEMBER_ONCE, path: ["members"] }
-const noRepeatedPointMember = (members: readonly SharedCollectionPointMember[]) => eachOnce(members, (member) => member.propertyId)
-
-export const SharedCollectionPoint = z.object({
-  ...stamped,
-  projectId: Id,
-  name: Label,
-  kind: SharedCollectionPointKind,
-  address: Paragraph,
-  /** The place is the record, so the point is always located. */
-  location: FlatPoint,
-  /** How far a Property may be and still be served here. */
-  eligibilityDistanceM: Metres.nullable(),
-  operatingModel: SharedCollectionPointOperatingModel,
-  accessMode: SharedCollectionPointAccessMode,
-  /** What a user has to do or show, in words, where the mode alone does not say. */
-  accessConditions: Paragraph.nullable(),
-  /** When it is open, in words; opening hours as data are Planning's. */
-  availability: Label.nullable(),
-  /** What the driver is told at the point: the Driver App's stop shows it. */
-  driverInstructions: Paragraph.nullable(),
-  billingMode: SharedCollectionPointBillingMode,
-  responsibleCustomerId: Id.nullable(),
-  status: SharedCollectionPointStatus,
-  members: PointMembers,
-})
-export type SharedCollectionPoint = z.infer<typeof SharedCollectionPoint>
-
-/** The members are a set, replaced whole through their own route. */
-const sharedCollectionPointBodies = resourceBodies(
-  {
-    projectId: Id,
-    name: Label,
-    kind: SharedCollectionPointKind,
-    address: Paragraph,
-    location: FlatPoint,
-    eligibilityDistanceM: Metres.nullable().optional(),
-    operatingModel: SharedCollectionPointOperatingModel,
-    accessMode: SharedCollectionPointAccessMode,
-    accessConditions: Paragraph.nullable().optional(),
-    availability: Label.nullable().optional(),
-    driverInstructions: Paragraph.nullable().optional(),
-    billingMode: SharedCollectionPointBillingMode,
-    responsibleCustomerId: Id.nullable().optional(),
-    status: SharedCollectionPointStatus.default("draft").describe("Defaults to draft when absent: a point is planned before it takes waste."),
-    members: PointMembersBody.default([]).describe("The properties the point starts with; none when absent."),
-  },
-  { createOnly: { projectId: true, members: true } },
-)
-
-export const SharedCollectionPointCreate = sharedCollectionPointBodies.create.refine((body) => noRepeatedPointMember(body.members), pointMembersNamedOnce)
-export type SharedCollectionPointCreate = z.infer<typeof SharedCollectionPointCreate>
-
-export const SharedCollectionPointPatch = sharedCollectionPointBodies.patch
-export type SharedCollectionPointPatch = z.infer<typeof SharedCollectionPointPatch>
-
-/** The whole membership, replacing what the point had. */
-export const SharedCollectionPointMembersSet = z
-  .strictObject({ members: PointMembersBody })
-  .refine((body) => noRepeatedPointMember(body.members), pointMembersNamedOnce)
-export type SharedCollectionPointMembersSet = z.infer<typeof SharedCollectionPointMembersSet>

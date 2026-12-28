@@ -49,7 +49,7 @@ import type { WorkerContext } from "../../jobs"
 import { recordBillableEvents, type Recorded } from "../record-billable-events"
 import { consumerQueue, type RelayedJob } from "../../runtime/outbox"
 import { databaseUnderTest, ownerUnderTest } from "../../__tests__/database"
-import { at, dropFinanceTenant, FIXTURE_DAY, movePickup, placeBin, placePublicBin, seedBulkyBooking, seedCompletedRoute, seedCorrectionProof, seedExceptionRule, seedFinanceTenant, seedTicket, testId, type FinanceTenant } from "../../__tests__/finance-tenant"
+import { at, dropFinanceTenant, FIXTURE_DAY, movePickup, placeBin, seedBulkyBooking, seedCompletedRoute, seedCorrectionProof, seedExceptionRule, seedFinanceTenant, seedTicket, testId, type FinanceTenant } from "../../__tests__/finance-tenant"
 import { jobContext } from "../../__tests__/context"
 import { until } from "../../__tests__/until"
 
@@ -106,7 +106,6 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
     reason: status === "completed" ? null : "not-presented",
     note: null,
     propertyId: tenant.properties.parkvej.id,
-    sharedCollectionPointId: null,
     wasteFractionId: tenant.fractions.residual.id,
     arrivedAt: at(FIXTURE_DAY, "06:40").toISOString(),
     outcomeAt: at(FIXTURE_DAY, "06:45").toISOString(),
@@ -131,7 +130,7 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
     assigneeUserAccountId: null,
     createdBy: tenant.users.olivia.id,
     sourceEventId: null,
-    links: { routeId: links.routeId ?? null, pickupId: links.pickupId ?? null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: links.agreementId ?? null, driverId: null, parentTicketId: null },
+    links: { routeId: links.routeId ?? null, pickupId: links.pickupId ?? null, containerId: null, propertyId: null, customerId: null, agreementId: links.agreementId ?? null, driverId: null, parentTicketId: null },
     resolution,
     recollectionRouteId: null,
     closedAt: closedAt.toISOString(),
@@ -308,19 +307,6 @@ describe("finance.record-billable-events against Postgres", { skip }, () => {
       const corrected = await handle(published("pickup-corrected", pickupId, office(pickupId, containerId, service)))
       assert.deepEqual([completed.did, completed.billableEventId, corrected.did, await eventsOfPickup(pickupId)], ["nothing", null, "nothing", []], service)
     }
-  })
-
-  test("a public bin's stop (M12 of #293) records nothing — its collection, a correction to completed, the office's wash of it — rather than a blocked no-subscription event: the project's contract pays for public service", async () => {
-    const litter = await placePublicBin(pool, tenant, "BIN-PUB-1")
-    const seeded = await seedCompletedRoute(pool, tenant, [
-      { containerId: litter.containerId, propertyId: null, sharedCollectionPointId: litter.sharedCollectionPointId },
-      { containerId: litter.containerId, propertyId: null, sharedCollectionPointId: litter.sharedCollectionPointId, origin: "office", service: "wash" },
-    ])
-    const [collected, washed] = seeded.pickupIds
-    assert.equal((await handle(published("pickup-completed", collected, pickupPayload(seeded.id, collected, litter.containerId)))).did, "nothing")
-    assert.equal((await handle(published("pickup-corrected", collected, pickupPayload(seeded.id, collected, litter.containerId)))).did, "nothing")
-    assert.equal((await handle(published("pickup-completed", washed, { ...pickupPayload(seeded.id, washed, litter.containerId), origin: "office" }))).did, "nothing")
-    assert.deepEqual([...(await eventsOfPickup(collected)), ...(await eventsOfPickup(washed))], [], "nothing in Finance's queue, blocked or otherwise")
   })
 
   test("a clearance of fly-tipping (M12 of #293) records nothing — its completion or a correction to completed — rather than a blocked no-subscription event: it stands at a point no agreement reaches, and its ticket keeps its own charge", async () => {

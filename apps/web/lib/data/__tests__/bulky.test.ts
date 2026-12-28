@@ -5,7 +5,7 @@ import { describe, test } from "node:test"
 
 import { mintedRecord } from "../containers"
 
-import { agreementsOfCustomer, bookingPlaceOf, bookingRecordOf, bookingsForRoute, dayOption, placesOfAgreement, routesForBooking, withBookingDay, itemsOf, itemsSentence } from "../bulky"
+import { agreementsOfCustomer, bookingPropertyOf, bookingRecordOf, bookingsForRoute, dayOption, propertiesOfAgreement, routesForBooking, withBookingDay, itemsOf, itemsSentence } from "../bulky"
 
 describe("a booking's items", () => {
   test("are the rows filled in, each with a description and a count from 1 to 100, empty rows left out", () => {
@@ -51,7 +51,7 @@ describe("the pickers of a booking", () => {
   })
 
   test("offer the routes of the booking's project running on its day, not started", () => {
-    const booking = bookingRecordOf({ projectId: "project-1", customerId: "c", agreementId: "a", propertyId: "p", sharedCollectionPointId: "", wasteFractionId: "f", day: "2027-03-09", items: [{ description: "Sofa", quantity: 1 }], note: "" }, "Parkvej 18", 1)
+    const booking = bookingRecordOf({ projectId: "project-1", customerId: "c", agreementId: "a", propertyId: "p", wasteFractionId: "f", day: "2027-03-09", items: [{ description: "Sofa", quantity: 1 }], note: "" }, "Parkvej 18", 1)
     const routes = [
       row("route-1", "Planned", { projectId: "project-1", operatingDate: "2027-03-09", status: "planned" }),
       row("route-2", "Ready", { projectId: "project-1", operatingDate: "2027-03-09", status: "ready" }),
@@ -66,22 +66,22 @@ describe("the pickers of a booking", () => {
   })
 })
 
-describe("a booking's place and day", () => {
+describe("a booking's property and day", () => {
   const row = (id: string, status: string, values: Record<string, string>) => mintedRecord({ id, name: id, status, recordKind: "Row", values })
-  const booking = bookingRecordOf({ projectId: "project-1", customerId: "c", agreementId: "agreement-1", propertyId: "property-1", sharedCollectionPointId: "", wasteFractionId: "f", day: "2027-03-09", items: [{ description: "Sofa", quantity: 1 }], note: "" }, "Parkvej 18", 1)
+  const booking = bookingRecordOf({ projectId: "project-1", customerId: "c", agreementId: "agreement-1", propertyId: "property-1", wasteFractionId: "f", day: "2027-03-09", items: [{ description: "Sofa", quantity: 1 }], note: "" }, "Parkvej 18", 1)
 
-  test("are the places the agreement's subscriptions serve, not ended", () => {
+  test("are the properties the agreement's subscriptions serve, not ended", () => {
     const subscriptions = [
       row("subscription-1", "Active", { agreementId: "agreement-1", propertyId: "property-1" }),
-      row("subscription-2", "Pending", { agreementId: "agreement-1", sharedPointId: "shared-point-1" }),
+      row("subscription-2", "Pending", { agreementId: "agreement-1", propertyId: "property-3" }),
       row("subscription-3", "Expired", { agreementId: "agreement-1", propertyId: "property-9" }),
       row("subscription-4", "Active", { agreementId: "agreement-2", propertyId: "property-2" }),
     ]
-    assert.deepEqual([...placesOfAgreement(subscriptions, "agreement-1")], ["property-1", "shared-point-1"])
+    assert.deepEqual([...propertiesOfAgreement(subscriptions, "agreement-1")], ["property-1", "property-3"])
   })
 
-  test("move by the day alone, and the place is read off the row", () => {
-    assert.deepEqual(bookingPlaceOf(booking), { kind: "property", webId: "property-1" })
+  test("move by the day alone, and the property is read off the row", () => {
+    assert.equal(bookingPropertyOf(booking), "property-1")
     assert.equal(withBookingDay(booking, "2027-03-16").submittedValues?.day, "2027-03-16")
   })
 

@@ -2,10 +2,11 @@
 // a migration (src/sql/system-role-grants.ts): the statement's rows are the
 // rows `systemGrantRows` writes for those modules, and
 // `0126_system_role_grants_backfill` gives every company's system roles the
-// eight modules added since the Pilot's tenant was seeded. The migration is
+// modules added since the Pilot's tenant was seeded and still in the
+// vocabulary. The migration is
 // proved through the migrator itself, on a fresh database of this file's
 // own: migrated up to the file before it, given two companies seeded without
-// the eight — one with a custom role, one whose system role already holds a
+// them — one with a custom role, one whose system role already holds a
 // row of them — and then migrated to the head.
 import assert from "node:assert/strict"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -33,11 +34,6 @@ const BACKFILLED: readonly ModuleKey[] = [
   "operate.scale-house",
   "operate.inspections",
   "route-studio.weighbridge",
-  "customers.right-sizing",
-  "customers.sales",
-  "resources.sensors",
-  "resources.bales",
-  "commercial.sales-contracts",
 ]
 
 /** The foreman's read of its provider's Prices & settlements page, which 0131 grants to every company's foreman. */
@@ -49,7 +45,7 @@ const valuesOf = (statement: string): string[][] => [...statement.matchAll(/^ {2
 
 describe("systemRoleGrantsOf", () => {
   test("its rows are the rows systemGrantRows writes for the modules, in its order, the role named by its key", () => {
-    const keys: readonly ModuleKey[] = ["customers.sales", "resources.bales"]
+    const keys: readonly ModuleKey[] = ["route-studio.weighbridge", "operate.inspections"]
     const expected = systemGrantRows("", (key) => key)
       .filter((row) => (keys as readonly string[]).includes(row.moduleKey))
       .map((row) => [row.roleId, row.moduleKey, row.action])
@@ -58,7 +54,7 @@ describe("systemRoleGrantsOf", () => {
   })
 
   test("joins each row to a company's system role of that key, never a custom role, and leaves a row the role holds", () => {
-    const statement = systemRoleGrantsOf(["customers.sales"])
+    const statement = systemRoleGrantsOf(["route-studio.weighbridge"])
     assert.match(statement, /ON v\."role_key" = r\."key"\nWHERE r\."system"\n/)
     assert.match(statement, /ON CONFLICT \("company_id", "role_id", "module_key", "action"\) DO NOTHING;$/)
   })
@@ -122,7 +118,7 @@ describe(`${BACKFILL}, through the migrator`, { skip: database.skip }, () => {
       await migrator.close()
     }
 
-    // Two companies seeded before the eight modules existed: their system
+    // Two companies seeded before the backfilled modules existed: their system
     // roles hold every grant of the charters but those. Spelled in SQL over
     // the columns the tables had then, not through today's schema.
     owner = createDb(fresh.url, { max: 1 })
@@ -145,11 +141,11 @@ describe(`${BACKFILL}, through the migrator`, { skip: database.skip }, () => {
         .map((row) => ({ company_id: row.companyId, role_id: row.roleId, module_key: row.moduleKey, action: row.action }))
       await owner.sql`insert into wms.role_grant ${owner.sql(grants, "company_id", "role_id", "module_key", "action")}`
     }
-    // Company a's own role, which reads Quotations and nothing more of them.
+    // Company a's own role, which reads the weighbridge's tickets and nothing more of them.
     await owner.sql`insert into wms.role (id, company_id, key, name, scope, description, system)
-      values (${customRole}, ${companies.a}, null, 'Sales reader', 'Company', 'Reads the sales pipeline', false)`
+      values (${customRole}, ${companies.a}, null, 'Weighbridge reader', 'Company', 'Reads the weighbridge tickets', false)`
     await owner.sql`insert into wms.role_grant (company_id, role_id, module_key, action)
-      values (${companies.a}, ${customRole}, 'customers.sales', 'view'), (${companies.a}, ${customRole}, 'operate.tickets', 'view')`
+      values (${companies.a}, ${customRole}, 'route-studio.weighbridge', 'view'), (${companies.a}, ${customRole}, 'operate.tickets', 'view')`
     // Company b's Dispatcher already reads the scale house: its row is left as it is.
     await owner.sql`insert into wms.role_grant (company_id, role_id, module_key, action)
       values (${companies.b}, ${roleIdOf("b")("dispatcher")}, 'operate.scale-house', 'view')`
@@ -169,13 +165,13 @@ describe(`${BACKFILL}, through the migrator`, { skip: database.skip }, () => {
     assert.equal(applied[0], BACKFILL)
   })
 
-  test("before it, the companies' system roles lacked the eight modules; after it, each holds exactly its charter", async () => {
+  test("before it, the companies' system roles lacked the backfilled modules; after it, each holds exactly its charter", async () => {
     const held = (rows: GrantRow[], n: "a" | "b") =>
       rows
         .filter((row) => row.company_id === companies[n] && row.role_id !== customRole)
         .map((row) => `${row.role_id} ${row.module_key} ${row.action}`)
         .sort()
-    assert.deepEqual(held(beforeRows, "a"), charterOf("a").filter((row) => !BACKFILLED.some((key) => row.includes(` ${key} `))), "a held its charter but the eight")
+    assert.deepEqual(held(beforeRows, "a"), charterOf("a").filter((row) => !BACKFILLED.some((key) => row.includes(` ${key} `))), "a held its charter but the backfilled modules")
     const afterRows = await grantRows()
     assert.deepEqual(held(afterRows, "a"), charterOf("a"))
     assert.deepEqual(held(afterRows, "b"), charterOf("b"))
@@ -185,16 +181,16 @@ describe(`${BACKFILL}, through the migrator`, { skip: database.skip }, () => {
     const rows = await owner.sql<{ module_key: string; action: string }[]>`
       select module_key, action from wms.role_grant where role_id = ${roleIdOf("a")("company-administrator")}`
     assert.deepEqual(rows.map((row) => `${row.module_key} ${row.action}`).sort(), MODULE_KEYS.flatMap((key) => ACTIONS.map((action) => `${key} ${action}`)).sort())
-    const sales = await owner.sql<{ action: string }[]>`
-      select action from wms.role_grant where role_id = ${roleIdOf("a")("company-administrator")} and module_key = 'customers.sales' order by action`
-    assert.deepEqual(sales.map((row) => row.action), ["create", "delete", "edit", "view"])
+    const tickets = await owner.sql<{ action: string }[]>`
+      select action from wms.role_grant where role_id = ${roleIdOf("a")("company-administrator")} and module_key = 'route-studio.weighbridge' order by action`
+    assert.deepEqual(tickets.map((row) => row.action), ["create", "delete", "edit", "view"])
   })
 
   test("a custom role is untouched, and a row a system role already held is the same row", async () => {
     const afterRows = await grantRows()
     const custom = (rows: GrantRow[]) => rows.filter((row) => row.role_id === customRole)
     assert.deepEqual(custom(afterRows), custom(beforeRows))
-    assert.deepEqual(custom(afterRows).map((row) => `${row.module_key} ${row.action}`), ["customers.sales view", "operate.tickets view"])
+    assert.deepEqual(custom(afterRows).map((row) => `${row.module_key} ${row.action}`), ["operate.tickets view", "route-studio.weighbridge view"])
     const heldBefore = beforeRows.filter((row) => row.company_id === companies.b && row.module_key === "operate.scale-house")
     assert.equal(heldBefore.length, 1)
     assert.ok(afterRows.some((row) => row.id === heldBefore[0]?.id && row.action === "view"))

@@ -86,8 +86,6 @@ export type AppOptions = {
   apiKeyRequestsPerMinute?: number
   /** The keys' allowance itself, where a test injects a small one or a pinned clock. */
   apiKeyAllowance?: Allowance
-  /** Each company's ingest batches a minute at `POST /sensor-readings` (O26 of #290); the module's own unless a test injects a small allowance or a pinned clock. */
-  sensorIngestAllowance?: Allowance
   /** An address's calendar feed's own allowance, per client and address and per client across addresses; a test injects small bounds or a pinned clock. */
   feedAllowance?: FeedAllowance
   /** Each company's weighbridge batches a minute (O27 of #290); the module's own unless a test injects a small allowance or a pinned clock. */
@@ -118,7 +116,6 @@ export type RouteDeps = Guards & {
   /** The public door (ADR-0010), and the calendar feed's, counted by its address as well. */
   publicDoor: MiddlewareHandler<PublicEnv>
   feedDoor: MiddlewareHandler<PublicEnv>
-  sensorIngestAllowance?: Allowance
   weighbridgeAllowance?: Allowance
   weighbridgeMaxBodyBytes?: number
 }
@@ -142,7 +139,6 @@ export function routeDeps({
   storage = null,
   invitations = null,
   addressRegister = null,
-  sensorIngestAllowance,
   weighbridgeAllowance,
   weighbridgeMaxBodyBytes,
 }: AppOptions): RouteDeps {
@@ -162,7 +158,6 @@ export function routeDeps({
     publicDoor: publicDoor({ pool, allowance: publicAllowance, peer, trustedProxies }),
     // A feed is counted by its address too: the path's `:id`, read before it is validated, so a malformed one counts like any other.
     feedDoor: publicDoor({ pool, allowance: { take: (client, c) => feedAllowance.take(client, c.req.param("id") ?? "") }, peer, trustedProxies }),
-    sensorIngestAllowance,
     weighbridgeAllowance,
     weighbridgeMaxBodyBytes,
   }

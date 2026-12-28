@@ -23,7 +23,7 @@ import { userAccount } from "@waste/db/schema/access"
 import { agreement } from "@waste/db/schema/agreements"
 import { product } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { customer, property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver } from "@waste/db/schema/fleet"
 import { team, ticket, ticketType } from "@waste/db/schema/resolution"
@@ -54,7 +54,6 @@ export function idsNamedBy(tickets: readonly Ticket[], events: readonly TicketEv
     pickups: named([...tickets.flatMap((row) => [row.links.pickupId, row.recollectionPickupId, row.bookedPickupId]), ...edited("pickupId")]),
     containers: named([...tickets.map((row) => row.links.containerId), ...edited("containerId")]),
     properties: named([...tickets.map((row) => row.links.propertyId), ...edited("propertyId")]),
-    points: named([...tickets.map((row) => row.links.sharedCollectionPointId), ...edited("sharedCollectionPointId")]),
     customers: named([...tickets.map((row) => row.links.customerId), ...edited("customerId")]),
     agreements: named([...tickets.map((row) => row.links.agreementId), ...edited("agreementId")]),
     drivers: named([...tickets.map((row) => row.links.driverId), ...edited("driverId")]),
@@ -96,7 +95,6 @@ export async function ticketNames(tx: Tx, principal: Principal, tickets: readonl
   }
   if (ids.containers.length > 0) put(await tx.select({ id: container.id, name: container.label }).from(container).where(and(eq(container.companyId, companyId), inArray(container.id, ids.containers))))
   if (ids.properties.length > 0) put(await tx.select({ id: property.id, name: property.name }).from(property).where(and(eq(property.companyId, companyId), inArray(property.id, ids.properties))))
-  if (ids.points.length > 0) put(await tx.select({ id: sharedCollectionPoint.id, name: sharedCollectionPoint.name }).from(sharedCollectionPoint).where(and(eq(sharedCollectionPoint.companyId, companyId), inArray(sharedCollectionPoint.id, ids.points))))
   if (ids.customers.length > 0) put(await tx.select({ id: customer.id, name: customer.name }).from(customer).where(and(eq(customer.companyId, companyId), inArray(customer.id, ids.customers))))
   if (ids.agreements.length > 0) put(await tx.select({ id: agreement.id, name: agreement.number }).from(agreement).where(and(eq(agreement.companyId, companyId), inArray(agreement.id, ids.agreements))))
   if (ids.drivers.length > 0) put(await tx.select({ id: driver.id, name: driver.name }).from(driver).where(and(eq(driver.companyId, companyId), inArray(driver.id, ids.drivers))))

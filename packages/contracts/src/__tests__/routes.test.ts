@@ -75,7 +75,6 @@ const pickup = {
   contaminantCodeId: null,
   note: null,
   propertyId: ID,
-  sharedCollectionPointId: null,
   wasteFractionId: THIRD,
   arrivedAt: null,
   outcomeAt: null,

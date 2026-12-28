@@ -30,34 +30,32 @@ describe("the tickets a stop answers", () => {
 })
 
 describe("a stop held to what its ticket is about", () => {
-  const at = { containerId: null, propertyId: null, sharedCollectionPointId: null }
+  const at = { containerId: null, propertyId: null }
 
   test("a ticket naming nothing takes any stop", () => {
-    assert.equal(stopMismatch(at, { service: "empty", containerId: "bin-1", propertyId: "parkvej", sharedCollectionPointId: null }), undefined)
+    assert.equal(stopMismatch(at, { service: "empty", containerId: "bin-1", propertyId: "parkvej" }), undefined)
   })
 
   test("a ticket's container is the stop's, but for a delivery, which brings another", () => {
     const ticket = { ...at, containerId: "bin-1", propertyId: "parkvej" }
-    assert.deepEqual(stopMismatch(ticket, { service: "repair", containerId: "bin-2", propertyId: "parkvej", sharedCollectionPointId: null }), { path: "containerId", message: "Name the container the ticket is about" })
-    assert.equal(stopMismatch(ticket, { service: "swap", containerId: "bin-1", propertyId: "parkvej", sharedCollectionPointId: null }), undefined)
-    assert.equal(stopMismatch(ticket, { service: "deliver", containerId: "bin-9", propertyId: "parkvej", sharedCollectionPointId: null }), undefined)
+    assert.deepEqual(stopMismatch(ticket, { service: "repair", containerId: "bin-2", propertyId: "parkvej" }), { path: "containerId", message: "Name the container the ticket is about" })
+    assert.equal(stopMismatch(ticket, { service: "swap", containerId: "bin-1", propertyId: "parkvej" }), undefined)
+    assert.equal(stopMismatch(ticket, { service: "deliver", containerId: "bin-9", propertyId: "parkvej" }), undefined)
   })
 
   test("a clearance stands at its ticket's point, so no place of its own is held to the ticket's (M12 of #293)", () => {
-    const ticket = { containerId: null, propertyId: "parkvej", sharedCollectionPointId: null }
-    assert.equal(stopMismatch(ticket, { service: "clear", containerId: null, propertyId: null, sharedCollectionPointId: null }), undefined)
+    const ticket = { containerId: null, propertyId: "parkvej" }
+    assert.equal(stopMismatch(ticket, { service: "clear", containerId: null, propertyId: null }), undefined)
     assert.equal(aPointToClear("T-8831"), "Ticket T-8831 has no location; set the point to clear before booking a clearance")
   })
 
   test("a ticket's place is the stop's: a delivery's by its subscription, a container's by its placement, an address-only stop's by its own", () => {
     const ticket = { ...at, propertyId: "parkvej" }
-    const elsewhere = { containerId: "bin-9", propertyId: "havnegade", sharedCollectionPointId: null }
+    const elsewhere = { containerId: "bin-9", propertyId: "havnegade" }
     assert.deepEqual(stopMismatch(ticket, { ...elsewhere, service: "deliver" }), { path: "subscriptionId", message: "Name a subscription at the ticket's place" })
     assert.deepEqual(stopMismatch(ticket, { ...elsewhere, service: "empty" }), { path: "containerId", message: "Name a container at the ticket's place" })
     assert.deepEqual(stopMismatch(ticket, { ...elsewhere, containerId: null, service: "empty" }), { path: "propertyId", message: "Collect at the ticket's place" })
-    const atAPoint = { ...at, sharedCollectionPointId: "point-1" }
-    assert.deepEqual(stopMismatch(atAPoint, { containerId: null, propertyId: null, sharedCollectionPointId: "point-2", service: "empty" }), { path: "sharedCollectionPointId", message: "Collect at the ticket's place" })
-    assert.equal(stopMismatch(atAPoint, { containerId: null, propertyId: null, sharedCollectionPointId: "point-1", service: "empty" }), undefined)
+    assert.equal(stopMismatch(ticket, { containerId: null, propertyId: "parkvej", service: "empty" }), undefined)
   })
 })
 

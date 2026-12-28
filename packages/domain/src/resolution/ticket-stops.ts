@@ -54,7 +54,7 @@ export function notAnsweredBy(kind: TicketKind, service: PickupService): string 
 }
 
 /** Where a ticket or a stop is: its container and its place, null where it names none. */
-type At = { containerId: string | null; propertyId: string | null; sharedCollectionPointId: string | null }
+type At = { containerId: string | null; propertyId: string | null }
 
 /**
  * The first way the stop is not about what its ticket is, at the field that
@@ -67,11 +67,11 @@ export function stopMismatch(ticket: At, stop: At & { service: PickupService }):
   // A clearance stands at its ticket's point, which it takes from the ticket: there is no place of its own to hold.
   if (stop.service === "clear") return undefined
   if (ticket.containerId !== null && stop.service !== "deliver" && stop.containerId !== ticket.containerId) return { path: "containerId", message: "Name the container the ticket is about" }
-  const samePlace = (ticket.propertyId === null || stop.propertyId === ticket.propertyId) && (ticket.sharedCollectionPointId === null || stop.sharedCollectionPointId === ticket.sharedCollectionPointId)
+  const samePlace = ticket.propertyId === null || stop.propertyId === ticket.propertyId
   if (samePlace) return undefined
   if (stop.service === "deliver") return { path: "subscriptionId", message: "Name a subscription at the ticket's place" }
   if (stop.containerId !== null) return { path: "containerId", message: "Name a container at the ticket's place" }
-  return { path: ticket.propertyId !== null ? "propertyId" : "sharedCollectionPointId", message: "Collect at the ticket's place" }
+  return { path: "propertyId", message: "Collect at the ticket's place" }
 }
 
 /** A stop as a ticket's words name it. */

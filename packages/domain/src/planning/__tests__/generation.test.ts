@@ -273,7 +273,6 @@ const candidate = (containerId: string, label: string, values: Partial<StopCandi
   containerTypeId: "type-240",
   wasteFractionId: "residual",
   propertyId: `property-of-${containerId}`,
-  sharedCollectionPointId: null,
   located: true,
   containedIn: ["area-1"],
   paused: false,
@@ -300,7 +299,7 @@ describe("ruleMatches and ruleMatchSet", () => {
   })
 
   test("the match set is the contained, located matches in label order, whatever order the database answered them in", () => {
-    const candidates = [candidate("c3", "BIN-3"), candidate("c1", "BIN-1"), candidate("c2", "BIN-2", { containedIn: [] }), candidate("c4", "BIN-4", { located: false, containedIn: [], propertyId: null, sharedCollectionPointId: "point-1" })]
+    const candidates = [candidate("c3", "BIN-3"), candidate("c1", "BIN-1"), candidate("c2", "BIN-2", { containedIn: [] }), candidate("c4", "BIN-4", { located: false, containedIn: [] })]
     assert.deepEqual(
       ruleMatchSet(candidates, residualRule, noCompatibility).map((match) => match.containerId),
       ["c1", "c3"],
@@ -339,14 +338,14 @@ describe("a rule's own planning area (O30 of #290, row 2.17)", () => {
 
 describe("resolveStops", () => {
   test("a rule group's stops are its match set numbered 1..n; a manual group's are its picks in picked order with the day's place and fraction", () => {
-    const candidates = [candidate("c2", "BIN-2"), candidate("c1", "BIN-1"), candidate("c9", "BIN-9", { wasteFractionId: "glass", sharedCollectionPointId: "point-9", propertyId: null })]
+    const candidates = [candidate("c2", "BIN-2"), candidate("c1", "BIN-1"), candidate("c9", "BIN-9", { wasteFractionId: "glass", propertyId: "property-9" })]
     const { stops, unlocated } = resolveStops([ruleGroup("residual", 1, residualRule), manualGroup("glass", 2, ["c9"])], candidates, noCompatibility, ANY_DAY)
     assert.deepEqual(unlocated, [])
     assert.deepEqual(stops.get("residual"), [
-      { containerId: "c1", position: 1, propertyId: "property-of-c1", sharedCollectionPointId: null, wasteFractionId: "residual" },
-      { containerId: "c2", position: 2, propertyId: "property-of-c2", sharedCollectionPointId: null, wasteFractionId: "residual" },
+      { containerId: "c1", position: 1, propertyId: "property-of-c1", wasteFractionId: "residual" },
+      { containerId: "c2", position: 2, propertyId: "property-of-c2", wasteFractionId: "residual" },
     ] satisfies PlannedStop[])
-    assert.deepEqual(stops.get("glass")?.map((stop) => [stop.containerId, stop.position, stop.sharedCollectionPointId]), [["c9", 1, "point-9"]])
+    assert.deepEqual(stops.get("glass")?.map((stop) => [stop.containerId, stop.position, stop.propertyId]), [["c9", 1, "property-9"]])
   })
 
   test("manual groups claim first in position order, then rule groups in position order take what is left: a container is on one route a day", () => {
@@ -427,7 +426,7 @@ describe("resolveStops", () => {
   })
 })
 
-const stop = (containerId: string, position: number, values: Partial<PlannedStop> = {}): PlannedStop => ({ containerId, position, propertyId: `property-of-${containerId}`, sharedCollectionPointId: null, wasteFractionId: "residual", ...values })
+const stop = (containerId: string, position: number, values: Partial<PlannedStop> = {}): PlannedStop => ({ containerId, position, propertyId: `property-of-${containerId}`, wasteFractionId: "residual", ...values })
 const existingPickup = (id: string, containerId: string | null, position: number, values: Partial<ExistingPickup> = {}): ExistingPickup => ({
   id,
   containerId,
@@ -437,7 +436,6 @@ const existingPickup = (id: string, containerId: string | null, position: number
   status: "planned",
   reason: null,
   propertyId: `property-of-${containerId}`,
-  sharedCollectionPointId: null,
   wasteFractionId: "residual",
   ...values,
 })

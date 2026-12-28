@@ -1,7 +1,7 @@
 "use client"
 // Operate › Bulky Bookings on the Pilot (O11 of #290). Book bulky collection
 // is the module's own dialog: the customer, the agreement — the
-// customer's, signed — a place the agreement's subscriptions serve, the
+// customer's, signed — a property the agreement's subscriptions serve, the
 // fraction, then the day, from those a planned or ready route of the project
 // runs on, and the items. A booking's details offer, while it stands booked, Route — onto a
 // route of its project running on its day, not started — Change day, from
@@ -30,18 +30,12 @@ import { problemOfError, problemSentence } from "@/lib/api/problem"
 import { bulkyAvailability, CANCEL_BOOKING, ROUTE_BOOKING } from "@/lib/api/records/bulky-bookings"
 import { dayIn } from "@/lib/format/clock"
 import { AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord } from "@/lib/data/agreements"
-import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
-import { agreementsOfCustomer, availabilityWindow, bookingPlaceOf, placesOfAgreement, withBookingDay, BULKY_BOOKINGS_MODULE, bookingMoves, bookingRecordOf, dayOption, ITEMS_MAX, itemsOf, routesForBooking, type ItemRow } from "@/lib/data/bulky"
-import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import type { ModuleLocation } from "@/lib/data/business-modules"
+import { agreementsOfCustomer, availabilityWindow, bookingPropertyOf, propertiesOfAgreement, withBookingDay, BULKY_BOOKINGS_MODULE, bookingMoves, bookingRecordOf, dayOption, ITEMS_MAX, itemsOf, routesForBooking, type ItemRow } from "@/lib/data/bulky"
+import { PROPERTIES_MODULE } from "@/lib/data/properties"
 import { waitingSentence } from "@/lib/api/read-state"
 
 const ROUTES = moduleAt("route-studio.routes") satisfies ModuleLocation
-
-const placeValue = (kind: "property" | "point", id: string) => `${kind}:${id}`
-const placeOf = (value: string): { propertyId: string; sharedCollectionPointId: string } => {
-  const [kind, id = ""] = value.split(":")
-  return kind === "property" ? { propertyId: id, sharedCollectionPointId: "" } : kind === "point" ? { propertyId: "", sharedCollectionPointId: id } : { propertyId: "", sharedCollectionPointId: "" }
-}
 
 /** Said where the day list is empty. */
 const NO_DAY = "No route runs in the next three months: add one in Route Studio first."
@@ -59,12 +53,11 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
   const openRecord = useOpenRecord(BULKY_BOOKINGS_MODULE.moduleId)
   const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
   const properties = useModuleRecords(PROPERTIES_MODULE.workspaceId, PROPERTIES_MODULE.moduleId)
-  const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
 
   const [open, setOpen] = useState(false)
   const [customerId, setCustomerId] = useState("")
   const [agreementId, setAgreementId] = useState("")
-  const [place, setPlace] = useState("")
+  const [propertyId, setPropertyId] = useState("")
   const [wasteFractionId, setWasteFractionId] = useState("")
   const [day, setDay] = useState("")
   const [items, setItems] = useState<ItemRow[]>([{ description: "", quantity: "1" }])
@@ -77,30 +70,25 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
   const projectId = agreement?.projectIds?.[0] ?? ""
   const customers = pickers.options(field("customerId", "Customer", moduleAt("customers.contacts")), {})
   const fractions = pickers.options(field("wasteFractionId", "Waste fraction"), {})
-  // The places the agreement serves: a booking is collected where its agreement's subscriptions are.
-  const served = placesOfAgreement(agreements.records.filter(isSubscriptionRecord), agreementId)
-  const ofProject = (records: readonly BusinessRecord[]) => records.filter((record) => projectId !== "" && record.projectIds?.includes(projectId) && served.has(record.id))
-  const placeOptions = [
-    ...ofProject(properties.records).map((record) => ({ value: placeValue("property", record.id), label: record.name })),
-    ...ofProject(points.records).map((record) => ({ value: placeValue("point", record.id), label: `${record.name} · shared point` })),
-  ]
-  const chosenPlace = placeOf(place)
+  // The properties the agreement serves: a booking is collected where its agreement's subscriptions are.
+  const served = propertiesOfAgreement(agreements.records.filter(isSubscriptionRecord), agreementId)
+  const propertyOptions = properties.records
+    .filter((record) => projectId !== "" && record.projectIds?.includes(projectId) && served.has(record.id))
+    .map((record) => ({ value: record.id, label: record.name }))
 
-  // The days are read as the place is picked: they are its project's. A later pick wins over a read still on its way.
+  // The days are read as the property is picked: they are its project's. A later pick wins over a read still on its way.
   const asked = useRef(0)
-  const pickPlace = (value: string) => {
-    setPlace(value)
+  const pickProperty = (value: string) => {
+    setPropertyId(value)
     setDay("")
-    const picked = placeOf(value)
-    const webId = picked.propertyId !== "" ? picked.propertyId : picked.sharedCollectionPointId
-    const serverId = resolver.serverIdOf(webId)
+    const serverId = resolver.serverIdOf(value)
     if (client === null || serverId === undefined) {
-      setDays({ status: "refused", sentence: "The place is not saved yet." })
+      setDays({ status: "refused", sentence: "The property is not saved yet." })
       return
     }
     const ask = ++asked.current
     setDays({ status: "reading" })
-    bulkyAvailability(client, picked.propertyId !== "" ? { propertyId: serverId } : { sharedCollectionPointId: serverId }, availabilityWindow(dayIn(new Date(), pickers.timezoneOf(projectId)))).then(
+    bulkyAvailability(client, serverId, availabilityWindow(dayIn(new Date(), pickers.timezoneOf(projectId)))).then(
       (read) => {
         if (asked.current === ask) setDays({ status: "read", days: read })
       },
@@ -113,7 +101,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
   const reset = () => {
     setCustomerId("")
     setAgreementId("")
-    setPlace("")
+    setPropertyId("")
     setWasteFractionId("")
     setDay("")
     setItems([{ description: "", quantity: "1" }])
@@ -126,13 +114,14 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
     event.preventDefault()
     if (saving) return
     const listed = itemsOf(items)
-    const missing = customerId === "" ? "Pick the customer who books" : agreementId === "" ? "Pick the agreement" : place === "" ? "Pick the place" : wasteFractionId === "" ? "Pick the waste fraction" : day === "" ? "Pick a day" : typeof listed === "string" ? listed : null
+    const missing = customerId === "" ? "Pick the customer who books" : agreementId === "" ? "Pick the agreement" : propertyId === "" ? "Pick the property" : wasteFractionId === "" ? "Pick the waste fraction" : day === "" ? "Pick a day" : typeof listed === "string" ? listed : null
     if (missing !== null || typeof listed === "string") {
       setRefusal(missing)
       return
     }
-    const placeName = placeOptions.find((option) => option.value === place)?.label ?? ""
-    const record = bookingRecordOf({ projectId, customerId, agreementId, ...chosenPlace, wasteFractionId, day, items: listed, note }, placeName, Date.now())
+    const propertyName = propertyOptions.find((option) => option.value === propertyId)?.label ?? ""
+    // Minted on the clock inside the lib: the compiler's lint refuses `Date.now()` in this handler.
+    const record = bookingRecordOf({ projectId, customerId, agreementId, propertyId, wasteFractionId, day, items: listed, note }, propertyName)
     setSaving(true)
     whenSaved(
       upsertRecord(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId, record),
@@ -148,8 +137,8 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
 
   const message = refusal === null ? null : <p className="text-sm text-destructive-foreground">{refusal}</p>
   const dayHint =
-    place === ""
-      ? "Pick the place first."
+    propertyId === ""
+      ? "Pick the property first."
       : days.status === "reading"
         ? "Reading the days…"
         : days.status === "refused"
@@ -178,7 +167,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                   onValueChange={(next) => {
                     setCustomerId(next)
                     setAgreementId("")
-                    setPlace("")
+                    setPropertyId("")
                   }}
                 >
                   <SelectTrigger id="bulky-customer">
@@ -199,7 +188,7 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                   value={agreementId}
                   onValueChange={(next) => {
                     setAgreementId(next)
-                    setPlace("")
+                    setPropertyId("")
                   }}
                   disabled={customerId === ""}
                 >
@@ -216,13 +205,13 @@ export function BookBulkySurface({ label }: PrimarySurfaceProps) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bulky-place">Place</Label>
-                <Select value={place} onValueChange={pickPlace} disabled={agreementId === ""}>
-                  <SelectTrigger id="bulky-place">
-                    <SelectValue placeholder="Pick the property or shared point" />
+                <Label htmlFor="bulky-property">Property</Label>
+                <Select value={propertyId} onValueChange={pickProperty} disabled={agreementId === ""}>
+                  <SelectTrigger id="bulky-property">
+                    <SelectValue placeholder="Pick the property" />
                   </SelectTrigger>
                   <SelectContent>
-                    {placeOptions.map((option) => (
+                    {propertyOptions.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
                         <Parts value={option.label} />
                       </SelectItem>
@@ -329,15 +318,15 @@ export function BulkyBookingCommandsSurface({ record }: RowSurfaceProps) {
   const openMove = () => {
     setMoving(true)
     setNewDay("")
-    const place = bookingPlaceOf(record)
-    const serverId = place === undefined ? undefined : resolver.serverIdOf(place.webId)
-    if (client === null || place === undefined || serverId === undefined) {
-      setDays({ status: "refused", sentence: "The place is not saved yet." })
+    const property = bookingPropertyOf(record)
+    const serverId = property === undefined ? undefined : resolver.serverIdOf(property)
+    if (client === null || serverId === undefined) {
+      setDays({ status: "refused", sentence: "The property is not saved yet." })
       return
     }
     setDays({ status: "reading" })
     const projectId = record.projectIds?.[0]
-    bulkyAvailability(client, place.kind === "property" ? { propertyId: serverId } : { sharedCollectionPointId: serverId }, availabilityWindow(dayIn(new Date(), pickers.timezoneOf(projectId)))).then(
+    bulkyAvailability(client, serverId, availabilityWindow(dayIn(new Date(), pickers.timezoneOf(projectId)))).then(
       (read) => setDays({ status: "read", days: read }),
       (error: unknown) => setDays({ status: "refused", sentence: problemSentence(problemOfError(error)) }),
     )

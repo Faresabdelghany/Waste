@@ -1,9 +1,9 @@
 // Who is served and where (Issue #78): the Customer, the Property, the
-// parties between them, the Property Group and the Shared Collection Point
-// with its members. A party role is effective-dated (ADR-0005, #374): an
-// occupant moves in and out on a day, so the row says from when until when.
-// Nothing else here is: a membership is present or absent and its history is
-// the audit log, and a Customer, Property, Group or Point carries a status.
+// parties between them and the Property Group with its members. A party role
+// is effective-dated (ADR-0005, #374): an occupant moves in and out on a day,
+// so the row says from when until when. Nothing else here is: a membership is
+// present or absent and its history is the audit log, and a Customer, Property
+// or Group carries a status.
 //
 // `customer` is one record for a person or an organisation; the prototype's
 // "Contacts & Companies" is this one table. A person has no natural key, so
@@ -42,12 +42,8 @@
 // role says in the migration, where a unique key said it while the rows were
 // undated.
 //
-// A Property Group and a Shared Collection Point both gather properties, and
-// they are different things: a Group is administrative (one invoice, one
-// report, one agreement), a Point is a physical place where several properties
-// put their waste, so it carries a location, an access mode and a billing
-// mode, and a Property may belong to both. A Point's `location` is NOT NULL
-// because the place is the record.
+// A Property Group gathers properties for administration: one invoice, one
+// report, one agreement.
 //
 // A member and a party reference their Property through a `projectReference`:
 // both tables are project-scoped, so the key carries `project_id` and a group
@@ -71,18 +67,12 @@ import {
   PROPERTY_KINDS,
   PROPERTY_PARTY_ROLES,
   PROPERTY_STATUSES,
-  SHARED_COLLECTION_POINT_ACCESS_MODES,
-  SHARED_COLLECTION_POINT_BILLING_MODES,
-  SHARED_COLLECTION_POINT_KINDS,
-  SHARED_COLLECTION_POINT_MEMBER_ROLES,
-  SHARED_COLLECTION_POINT_OPERATING_MODELS,
-  SHARED_COLLECTION_POINT_STATUSES,
 } from "@waste/domain/registry/vocabulary"
 import { sql } from "drizzle-orm"
-import { boolean, check, integer, text, time, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core"
+import { boolean, check, integer, text, time, uniqueIndex, uuid } from "drizzle-orm/pg-core"
 
 import { tableObjectName } from "../names"
-import { lowercase, oneOf, positive, timeWindow } from "./checks"
+import { lowercase, oneOf, timeWindow } from "./checks"
 import { id, projectScoped, tenant, timestamps, validity, validPeriod } from "./columns"
 import { geometry, validGeometry } from "./geometry"
 import { company, project } from "./organisation"
@@ -299,77 +289,3 @@ export const propertyGroupMember = wms.table(
 )
 
 export const propertyGroupMemberPolicies = policies(propertyGroupMember, { audited: { parent: propertyGroupMember.propertyGroupId } })
-
-export const sharedCollectionPoint = wms.table(
-  "shared_collection_point",
-  {
-    ...id,
-    ...projectScoped,
-    ...timestamps,
-    name: text().notNull(),
-    kind: text({ enum: SHARED_COLLECTION_POINT_KINDS }).notNull(),
-    address: text().notNull(),
-    /** The place is the record, so the point is always located. */
-    location: geometry.point().notNull(),
-    /** How far a Property may be and still be served here. */
-    eligibilityDistanceM: integer(),
-    operatingModel: text({ enum: SHARED_COLLECTION_POINT_OPERATING_MODELS }).notNull(),
-    accessMode: text({ enum: SHARED_COLLECTION_POINT_ACCESS_MODES }).notNull(),
-    /** What a user has to do or show, in words, where the mode alone does not say. */
-    accessConditions: text(),
-    /** When it is open, in words; opening hours as data are Planning's. */
-    availability: text(),
-    /** What the driver is told at the point (migration 0019): the Driver App's stop shows it. */
-    driverInstructions: text(),
-    billingMode: text({ enum: SHARED_COLLECTION_POINT_BILLING_MODES }).notNull(),
-    responsibleCustomerId: uuid(),
-    status: text({ enum: SHARED_COLLECTION_POINT_STATUSES }).notNull(),
-  },
-  (t) => [
-    companyReference(t, company),
-    tenantReference(t, [t.projectId], project),
-    tenantReference(t, [t.responsibleCustomerId], customer),
-    tenantUnique(t, t.projectId, t.name),
-    projectKey(t),
-    validGeometry(t.location),
-    positive(t.eligibilityDistanceM),
-    oneOf(t.kind),
-    oneOf(t.operatingModel),
-    oneOf(t.accessMode),
-    oneOf(t.billingMode),
-    oneOf(t.status),
-    tenantIndex(t, t.responsibleCustomerId),
-  ],
-)
-
-export const sharedCollectionPointPolicies = policies(sharedCollectionPoint, { audited: {} })
-
-export const sharedCollectionPointMember = wms.table(
-  "shared_collection_point_member",
-  {
-    ...id,
-    ...projectScoped,
-    ...timestamps,
-    sharedCollectionPointId: uuid().notNull(),
-    propertyId: uuid().notNull(),
-    role: text({ enum: SHARED_COLLECTION_POINT_MEMBER_ROLES }).notNull(),
-  },
-  (t) => [
-    companyReference(t, company),
-    tenantReference(t, [t.projectId], project),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
-    projectReference(t, [t.propertyId], property),
-    // One membership per Property at a Point. `tenantUnique` would derive
-    // `shared_collection_point_member_shared_collection_point_id_property_id_key`,
-    // 73 bytes, which names.ts refuses and Postgres would truncate; the key is
-    // named for what it holds instead.
-    unique(tableObjectName(t.companyId.table, "membership_key", "sharedCollectionPointMember")).on(t.companyId, t.sharedCollectionPointId, t.propertyId),
-    tenantIndex(t, t.projectId),
-    tenantIndex(t, t.propertyId),
-    oneOf(t.role),
-  ],
-)
-
-export const sharedCollectionPointMemberPolicies = policies(sharedCollectionPointMember, {
-  audited: { parent: sharedCollectionPointMember.sharedCollectionPointId },
-})

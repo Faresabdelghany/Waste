@@ -4,8 +4,7 @@
 //
 // An Application is a customer's written request to change how they are
 // served or billed, of one of APPLICATION_KINDS; its subject is the customer
-// and, where it names them, one place — a property or a shared collection
-// point — and a subscription. The office creates it as it arrives and moves
+// and, where it names them, a property and a subscription. The office creates it as it arrives and moves
 // it by command: `review`, `decide`, `withdraw`, and `reopen` on an appeal.
 // A Decision is appended by each `decide`, the latest the one in force, and
 // rides on the Application; the whole history is
@@ -16,8 +15,7 @@
 // against a day, never a status: a list asks for the grants in force with
 // `inForceOn`.
 import { validityOrdered } from "@waste/domain/periods"
-import { appealTextNeeded, APPEAL_TEXT_NEEDED, decisionPeriodRefusal, ONE_PLACE } from "@waste/domain/registry/applications"
-import { placesNamed } from "@waste/domain/registry/served-places"
+import { appealTextNeeded, APPEAL_TEXT_NEEDED, decisionPeriodRefusal } from "@waste/domain/registry/applications"
 import { APPLICATION_CHANNELS, APPLICATION_KINDS, APPLICATION_STATUSES, DECISION_OUTCOMES } from "@waste/domain/registry/vocabulary"
 import * as z from "zod"
 
@@ -36,9 +34,6 @@ export const ApplicationChannel = z.enum(APPLICATION_CHANNELS)
 export type ApplicationChannel = z.infer<typeof ApplicationChannel>
 export const DecisionOutcome = z.enum(DECISION_OUTCOMES)
 export type DecisionOutcome = z.infer<typeof DecisionOutcome>
-
-const onePlace = (body: { propertyId?: string | null; sharedCollectionPointId?: string | null }) => placesNamed(body) <= 1
-const onePlaceAt = { message: ONE_PLACE, path: ["sharedCollectionPointId"] }
 
 export const Decision = z.object({
   id: Id,
@@ -68,7 +63,6 @@ export const Application = z.object({
   receivedOn: IsoDate,
   customerId: Id,
   propertyId: Id.nullable(),
-  sharedCollectionPointId: Id.nullable(),
   subscriptionId: Id.nullable(),
   /** What the customer asks, in their own words or the office's note of them. */
   statement: Paragraph,
@@ -86,17 +80,16 @@ const applicationBodies = resourceBodies(
     receivedOn: IsoDate,
     customerId: Id,
     propertyId: Id.nullable().optional(),
-    sharedCollectionPointId: Id.nullable().optional(),
     subscriptionId: Id.nullable().optional(),
     statement: Paragraph,
   },
   { createOnly: { projectId: true, customerId: true } },
 )
 
-export const ApplicationCreate = applicationBodies.create.refine(onePlace, onePlaceAt)
+export const ApplicationCreate = applicationBodies.create
 export type ApplicationCreate = z.infer<typeof ApplicationCreate>
 
-export const ApplicationPatch = applicationBodies.patch.refine(onePlace, onePlaceAt)
+export const ApplicationPatch = applicationBodies.patch
 export type ApplicationPatch = z.infer<typeof ApplicationPatch>
 
 /** `POST /applications/{id}/decide`: the outcome, what it holds the customer to, its period, and how to appeal it. */

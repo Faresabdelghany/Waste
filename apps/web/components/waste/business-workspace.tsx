@@ -750,21 +750,6 @@ function recordFactValue(
   return value || fallback
 }
 
-function ContainerSensorState({ record }: { record: BusinessRecord }) {
-  const sensor = recordFactValue(record, "Sensor", "Not fitted")
-  const hasSensor = !/^(none|not fitted|no sensor|—)$/i.test(sensor)
-  const fillLevel = recordFactValue(record, "Fill level", record.value)
-
-  return (
-    <div className="space-y-1">
-      <p className="whitespace-nowrap text-sm font-medium text-foreground">
-        {hasSensor ? fillLevel : "No sensor"}
-      </p>
-      {hasSensor && <p className="max-w-[170px] truncate text-xs text-muted-foreground">{sensor}</p>}
-    </div>
-  )
-}
-
 /** The module at a location, with its workspace; null where the registry holds none. */
 function resolveFormModule({ workspaceId, moduleId }: ModuleLocation) {
   const module = getModuleDefinition({ workspaceId, moduleId })
@@ -1763,7 +1748,6 @@ export function BusinessWorkspace({
       Number(viewOptions.showContainerType) +
       Number(viewOptions.showWasteFraction) +
       Number(viewOptions.showAddress) +
-      Number(viewOptions.showFillLevel) +
       Number(viewOptions.showNextCollection) +
       Number(viewOptions.showProject)
     : isRichRecordView
@@ -3900,9 +3884,6 @@ export function BusinessWorkspace({
                             {viewOptions.showAddress && (
                               <TableHead>Address / location</TableHead>
                             )}
-                            {viewOptions.showFillLevel && (
-                              <TableHead>Fill level / sensor</TableHead>
-                            )}
                             {viewOptions.showNextCollection && (
                               <TableHead>Next collection</TableHead>
                             )}
@@ -4082,11 +4063,6 @@ export function BusinessWorkspace({
                                         </p>
                                       )}
                                     </div>
-                                  </TableCell>
-                                )}
-                                {viewOptions.showFillLevel && (
-                                  <TableCell className="min-w-[150px]">
-                                    <ContainerSensorState record={record} />
                                   </TableCell>
                                 )}
                                 {viewOptions.showNextCollection && (

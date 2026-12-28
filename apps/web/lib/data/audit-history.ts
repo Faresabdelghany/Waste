@@ -18,7 +18,6 @@
 import type { AuditEvent } from "@waste/contracts/audit"
 import * as access from "@waste/domain/access/vocabulary"
 import * as audit from "@waste/domain/audit/vocabulary"
-import * as commodities from "@waste/domain/commodities/vocabulary"
 import * as days from "@waste/domain/days"
 import * as execution from "@waste/domain/execution/vocabulary"
 import * as finance from "@waste/domain/finance/vocabulary"
@@ -35,7 +34,6 @@ import * as resolution from "@waste/domain/resolution/vocabulary"
 import { displayLicenceClass, isLicenceClassToken } from "@waste/domain/resources/licence"
 import * as resources from "@waste/domain/resources/vocabulary"
 import * as routing from "@waste/domain/routing/vocabulary"
-import * as sales from "@waste/domain/sales/vocabulary"
 import * as scaleHouse from "@waste/domain/scale-house/vocabulary"
 import * as serviceProviders from "@waste/domain/service-providers/vocabulary"
 import { formatMinor } from "@/lib/commercial/money"
@@ -98,14 +96,11 @@ export const UNNAMED = "Unnamed"
  * words only in a column known to hold that list, so free text that happens to equal a token stays as typed.
  */
 const VOCABULARY_OF: Readonly<Record<string, ReadonlyArray<readonly string[]>>> = {
-  acceptance_channel: [sales.ACCEPTANCE_CHANNELS],
-  access_mode: [registry.SHARED_COLLECTION_POINT_ACCESS_MODES],
   account_kind: [access.USER_ACCOUNT_KINDS],
   action: [audit.AUDIT_ACTIONS, resources.ALLOCATION_ACTIONS],
   aggregate_kind: [outbox.OUTBOX_AGGREGATES],
   author: [execution.ROUTE_MESSAGE_AUTHORS],
   billing_cadence: [registry.BILLING_CADENCES],
-  billing_mode: [registry.SHARED_COLLECTION_POINT_BILLING_MODES],
   block_reason: [finance.BLOCK_REASONS],
   cancel_reason: [finance.CANCEL_REASONS],
   cancel_reason_code: [execution.ROUTE_CANCEL_REASON_CODES],
@@ -115,11 +110,9 @@ const VOCABULARY_OF: Readonly<Record<string, ReadonlyArray<readonly string[]>>> 
   customer_kind: [registry.CUSTOMER_KINDS],
   days: [days.SERVICE_DAYS],
   decision: [finance.WEIGHT_REVIEW_DECISIONS],
-  direction: [inspections.RIGHT_SIZING_DIRECTIONS],
   edit_policy: [planning.SCHEME_EDIT_POLICIES],
   employment: [resources.EMPLOYMENT_TYPES],
   event: [notifications.CUSTOMER_NOTICE_EVENTS, notifications.NOTIFICATION_EVENTS],
-  evidence: [execution.FILL_LEVELS],
   family: [routing.ROUTING_QUOTA_FAMILIES],
   fill_level: [execution.FILL_LEVELS],
   findings: [inspections.INSPECTION_FINDINGS],
@@ -129,11 +122,9 @@ const VOCABULARY_OF: Readonly<Record<string, ReadonlyArray<readonly string[]>>> 
   holiday_policy: [planning.HOLIDAY_POLICIES],
   index_base: [finance.INDEX_BASES],
   input: [resolution.TICKET_FIELD_INPUTS],
-  kind: [imports.IMPORT_KINDS, access.USER_ACCOUNT_KINDS, execution.DRIVER_COMMAND_KINDS, execution.PROOF_KINDS, finance.BILLABLE_EVENT_KINDS, finance.INVOICE_KINDS, finance.SETTLEMENT_EVENT_KINDS, registry.APPLICATION_KINDS, registry.CUSTOMER_KINDS, registry.PRODUCT_KINDS, registry.PROPERTY_KINDS, registry.SHARED_COLLECTION_POINT_KINDS, registry.TANK_KINDS, resolution.ALERT_KINDS, resolution.TICKET_ACTION_KINDS, resolution.TICKET_EVENT_KINDS, resolution.TICKET_KINDS, resources.DROP_OFF_POINT_KINDS, resources.STOCK_MOVEMENT_KINDS, resources.VEHICLE_KINDS, routing.PLAN_STOP_KINDS, sales.LEAD_ACTIVITY_KINDS, serviceProviders.SERVICE_PROVIDER_ACTIVITY_KINDS],
+  kind: [imports.IMPORT_KINDS, access.USER_ACCOUNT_KINDS, execution.DRIVER_COMMAND_KINDS, execution.PROOF_KINDS, finance.BILLABLE_EVENT_KINDS, finance.INVOICE_KINDS, finance.SETTLEMENT_EVENT_KINDS, registry.APPLICATION_KINDS, registry.CUSTOMER_KINDS, registry.PRODUCT_KINDS, registry.PROPERTY_KINDS, registry.TANK_KINDS, resolution.ALERT_KINDS, resolution.TICKET_ACTION_KINDS, resolution.TICKET_EVENT_KINDS, resolution.TICKET_KINDS, resources.DROP_OFF_POINT_KINDS, resources.STOCK_MOVEMENT_KINDS, resources.VEHICLE_KINDS, routing.PLAN_STOP_KINDS, serviceProviders.SERVICE_PROVIDER_ACTIVITY_KINDS],
   licence_class: [resources.LICENCE_CLASSES],
   min_severity: [resolution.ALERT_SEVERITIES],
-  network: [resources.SENSOR_NETWORKS],
-  operating_model: [registry.SHARED_COLLECTION_POINT_OPERATING_MODELS],
   origin: [execution.PICKUP_ORIGINS],
   outcome: [imports.IMPORT_ROW_OUTCOMES, execution.COMMAND_OUTCOMES, inspections.FIELD_INSPECTION_OUTCOMES, registry.DECISION_OUTCOMES, registry.TANK_INSPECTION_OUTCOMES],
   outlet: [registry.TANK_OUTLETS],
@@ -149,15 +140,15 @@ const VOCABULARY_OF: Readonly<Record<string, ReadonlyArray<readonly string[]>>> 
   required_licence_class: [resources.LICENCE_CLASSES],
   requirement: [resolution.TICKET_FIELD_REQUIREMENTS],
   resolution: [resolution.TICKET_RESOLUTIONS],
-  role: [registry.CONTACT_ROLES, registry.PROPERTY_GROUP_MEMBER_ROLES, registry.PROPERTY_PARTY_ROLES, registry.SHARED_COLLECTION_POINT_MEMBER_ROLES],
+  role: [registry.CONTACT_ROLES, registry.PROPERTY_GROUP_MEMBER_ROLES, registry.PROPERTY_PARTY_ROLES],
   rule: [resolution.ALERT_RULES],
   service: [execution.PICKUP_SERVICES],
   service_days: [days.SERVICE_DAYS],
   service_type: [planning.SERVICE_TYPES],
   severity: [resolution.ALERT_SEVERITIES],
   solver: [routing.PLAN_SOLVERS],
-  source: [execution.EXECUTION_SOURCES, finance.PAYMENT_SOURCES, resolution.ALERT_SOURCES, resolution.TICKET_SOURCES, sales.LEAD_SOURCES],
-  status: [access.COMPANY_STATUSES, access.PROJECT_STATUSES, commodities.BALE_STATUSES, commodities.COMMODITY_GRADE_STATUSES, commodities.SALES_CONTRACT_STATUSES, execution.CONTAMINANT_CODE_STATUSES, execution.OUTBOUND_LOAD_STATUSES, execution.PICKUP_STATUSES, execution.ROUTE_STATUSES, execution.WEIGHBRIDGE_TICKET_STATUSES, finance.BILLING_RUN_STATUSES, finance.SETTLEMENT_STATUSES, inspections.FIELD_INSPECTION_STATUSES, inspections.RIGHT_SIZING_STATUSES, messaging.MESSAGE_STATUSES, messaging.MESSAGE_TEMPLATE_STATUSES, planning.GENERATION_RUN_STATUSES, planning.ROUTE_SCHEME_STATUSES, registry.AGREEMENT_STATUSES, registry.APPLICATION_STATUSES, registry.CONTACT_STATUSES, registry.CUSTOMER_STATUSES, registry.PRODUCT_STATUSES, registry.PROPERTY_GROUP_STATUSES, registry.PROPERTY_STATUSES, registry.SHARED_COLLECTION_POINT_STATUSES, resolution.ALERT_STATUSES, resolution.COUNTING_RULE_STATUSES, resolution.TEAM_STATUSES, resolution.TICKET_STATUSES, resolution.TICKET_TYPE_STATUSES, resources.ALLOCATION_STATUSES, resources.DECOMMISSION_REASON_STATUSES, resources.DEPOT_STATUSES, resources.DRIVER_STATUSES, resources.DROP_OFF_POINT_STATUSES, resources.MAINTENANCE_ORDER_STATUSES, resources.MAINTENANCE_PLAN_STATUSES, resources.SENSOR_STATUSES, resources.VEHICLE_STATUSES, resources.WAREHOUSE_STATUSES, routing.PLAN_STATUSES, sales.LEAD_STATUSES, sales.QUOTATION_STATUSES, scaleHouse.SCALE_TICKET_STATUSES, scaleHouse.VEHICLE_TARE_STATUSES, serviceProviders.SERVICE_PROVIDER_ACTIVITY_STATUSES, serviceProviders.SERVICE_PROVIDER_STATUSES],
+  source: [execution.EXECUTION_SOURCES, finance.PAYMENT_SOURCES, resolution.ALERT_SOURCES, resolution.TICKET_SOURCES],
+  status: [access.COMPANY_STATUSES, access.PROJECT_STATUSES, execution.CONTAMINANT_CODE_STATUSES, execution.OUTBOUND_LOAD_STATUSES, execution.PICKUP_STATUSES, execution.ROUTE_STATUSES, execution.WEIGHBRIDGE_TICKET_STATUSES, finance.BILLING_RUN_STATUSES, finance.SETTLEMENT_STATUSES, inspections.FIELD_INSPECTION_STATUSES, messaging.MESSAGE_STATUSES, messaging.MESSAGE_TEMPLATE_STATUSES, planning.GENERATION_RUN_STATUSES, planning.ROUTE_SCHEME_STATUSES, registry.AGREEMENT_STATUSES, registry.APPLICATION_STATUSES, registry.CONTACT_STATUSES, registry.CUSTOMER_STATUSES, registry.PRODUCT_STATUSES, registry.PROPERTY_GROUP_STATUSES, registry.PROPERTY_STATUSES, resolution.ALERT_STATUSES, resolution.COUNTING_RULE_STATUSES, resolution.TEAM_STATUSES, resolution.TICKET_STATUSES, resolution.TICKET_TYPE_STATUSES, resources.ALLOCATION_STATUSES, resources.DECOMMISSION_REASON_STATUSES, resources.DEPOT_STATUSES, resources.DRIVER_STATUSES, resources.DROP_OFF_POINT_STATUSES, resources.MAINTENANCE_ORDER_STATUSES, resources.MAINTENANCE_PLAN_STATUSES, resources.VEHICLE_STATUSES, resources.WAREHOUSE_STATUSES, routing.PLAN_STATUSES, scaleHouse.SCALE_TICKET_STATUSES, scaleHouse.VEHICLE_TARE_STATUSES, serviceProviders.SERVICE_PROVIDER_ACTIVITY_STATUSES, serviceProviders.SERVICE_PROVIDER_STATUSES],
   stop_source: [planning.STOP_SOURCES],
   tare_source: [scaleHouse.TARE_SOURCES],
   ticket_kind: [resolution.TICKET_KINDS],

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, ONE_PLACE, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
+import { BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
 import { A_BULKY_BOOKING, ONLY_A_BULKY_COLLECTION, THE_BOOKING_ALONE } from "@waste/domain/execution/office-stops"
 
 import { BulkyAvailabilityQuery, BulkyBookingCreate, BulkyBookingPatch } from "../bulky"
@@ -16,10 +16,10 @@ const issues = (result: { success: boolean; error?: { issues: { path: PropertyKe
 const BOOKING = { customerId: ID, agreementId: OTHER, propertyId: ID, wasteFractionId: OTHER, day: "2027-03-09", items: [{ description: "Sofa", quantity: 1 }] }
 
 describe("a bulky booking", () => {
-  test("names one place, the agreement, the fraction, the day and its items", () => {
+  test("names its property, the agreement, the fraction, the day and its items", () => {
     assert.deepEqual(BulkyBookingCreate.parse(BOOKING), BOOKING)
-    assert.deepEqual(issues(BulkyBookingCreate.safeParse({ ...BOOKING, sharedCollectionPointId: OTHER })), [{ path: "propertyId", message: ONE_PLACE }])
-    assert.deepEqual(issues(BulkyBookingCreate.safeParse({ ...BOOKING, propertyId: null })), [{ path: "propertyId", message: ONE_PLACE }])
+    assert.equal(BulkyBookingCreate.safeParse({ ...BOOKING, propertyId: null }).success, false)
+    assert.equal(BulkyBookingCreate.safeParse({ ...BOOKING, propertyId: undefined }).success, false)
   })
 
   test("lists an item at least and the cap at most, each with a description and a count", () => {
@@ -37,9 +37,9 @@ describe("a bulky booking", () => {
 })
 
 describe("a bulky availability read", () => {
-  test("names one place and a window of the cap at most", () => {
+  test("names its property and a window of the cap at most", () => {
     assert.equal(BulkyAvailabilityQuery.safeParse({ propertyId: ID, from: "2027-03-01", to: "2027-03-31" }).success, true)
-    assert.deepEqual(issues(BulkyAvailabilityQuery.safeParse({ from: "2027-03-01", to: "2027-03-31" })), [{ path: "propertyId", message: ONE_PLACE }])
+    assert.equal(BulkyAvailabilityQuery.safeParse({ from: "2027-03-01", to: "2027-03-31" }).success, false)
     const last = new Date(Date.UTC(2027, 2, BULKY_WINDOW_DAYS_MAX + 1)).toISOString().slice(0, 10)
     assert.deepEqual(issues(BulkyAvailabilityQuery.safeParse({ propertyId: ID, from: "2027-03-01", to: last })), [{ path: "to", message: WINDOW_TOO_WIDE }])
   })

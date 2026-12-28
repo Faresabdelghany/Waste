@@ -54,7 +54,7 @@ import { OFFICE_STOP_SERVICE_OPTIONS } from "./pickup-services"
 import { pickupReasonLabel } from "./route-labels"
 import { NO_ONE } from "./properties"
 import { SERVICE_PROVIDERS_MODULE } from "./provider-money"
-import { NO_SERVED_PROPERTY, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, RECEIVING_STATIONS, ROUTE_DRIVERS, ROUTE_VEHICLES, SERVED_PROPERTIES, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
+import { NO_SERVED_PROPERTY, NO_STOCKING_WAREHOUSE, RECEIVING_STATIONS, ROUTE_DRIVERS, ROUTE_VEHICLES, SERVED_PROPERTIES, STOCKING_WAREHOUSES } from "./referable"
 
 export const ROUTES_MODULE = moduleAt("route-studio.routes")
 
@@ -85,22 +85,18 @@ export const SAME_DAY_LABEL = "Plan the crew beside another route of the day: co
 
 const routeForm = (title: string, description: string, submitLabel: string, fields: readonly BusinessFormField[], warning?: string) => commandForm("route-studio.routes", "Route", title, description, submitLabel, fields, warning)
 
-/** What an added stop collects at (#111): a container, or an address — a property or a shared collection point — with its fraction. */
+/** What an added stop collects at (#111): a container, or an address — a property — with its fraction. */
 export const STOP_AT_CONTAINER = "container"
 export const STOP_AT_PROPERTY = "property"
-export const STOP_AT_POINT = "shared-point"
 /** A Bulky Booking's collection (O11 of #290): at the booking's place, of its fraction, on a route of its day. */
 export const STOP_AT_BULKY_BOOKING = "bulky-booking"
 const STOP_AT_OPTIONS = [
   { value: STOP_AT_CONTAINER, label: "A container" },
   { value: STOP_AT_PROPERTY, label: "A property" },
-  { value: STOP_AT_POINT, label: "A shared collection point" },
   { value: STOP_AT_BULKY_BOOKING, label: "A bulky booking" },
 ]
 const AT_A_CONTAINER = { fieldId: "stopAt", equals: STOP_AT_CONTAINER } as const
 const AT_A_PROPERTY = { fieldId: "stopAt", equals: STOP_AT_PROPERTY } as const
-const AT_A_POINT = { fieldId: "stopAt", equals: STOP_AT_POINT } as const
-const AT_AN_ADDRESS = { fieldId: "stopAt", oneOf: [STOP_AT_PROPERTY, STOP_AT_POINT] } as const
 const AT_A_BOOKING = { fieldId: "stopAt", equals: STOP_AT_BULKY_BOOKING } as const
 /** A bulky booking's stop is its booking's collection: no service to pick. */
 const NOT_A_BOOKING = { fieldId: "stopAt", notIn: [STOP_AT_BULKY_BOOKING] } as const
@@ -154,7 +150,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
   ], "The route will not run: its open stops are skipped, and an active route's session ends. Cancelled on or after its day, each open stop opens a missed-collection ticket, unless the route is a duplicate or merged."),
   "add-stop": routeForm(
     "Add stop",
-    "A stop the office adds after the route's last one, on a route that has not started. A container is collected where it is placed on the route's service date, and may be one the route stops at already — an extra emptying, or a repair or a wash beside its collection; an address is collected with the fraction you name, and a bulky booking at its place on the day it was booked for. A delivery, a removal or a swap moves the container in its ledger when the driver completes the stop. Generation never moves or skips it.",
+    "A stop the office adds after the route's last one, on a route that has not started. A container is collected where it is placed on the route's service date, and may be one the route stops at already — an extra emptying, or a repair or a wash beside its collection; a property is collected with the fraction you name, and a bulky booking at its place on the day it was booked for. A delivery, a removal or a swap moves the container in its ledger when the driver completes the stop. Generation never moves or skips it.",
     "Add stop",
     [
       { id: "service", label: "Service", type: "select", defaultValue: "empty", options: OFFICE_STOP_SERVICE_OPTIONS, visibleWhen: NOT_A_BOOKING, requiredWhen: NOT_A_BOOKING, description: "Every work order is of a container." },
@@ -166,8 +162,7 @@ export const ROUTE_COMMAND_FORMS: Readonly<Record<RouteCommandWithForm, Business
       { id: "replacementContainerId", label: "Replacement", type: "select", relation: CONTAINERS_MODULE, visibleWhen: A_SWAP, requiredWhen: A_SWAP, description: "The container from stock the driver brings in its place." },
       { id: "warehouseId", label: "Back to warehouse", type: "select", relation: STOCKING_WAREHOUSES, emptyLabel: NO_STOCKING_WAREHOUSE, visibleWhen: BACK_TO_STOCK, requiredWhen: BACK_TO_STOCK, description: "Where the container taken goes back into stock." },
       { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
-      { id: "sharedCollectionPointId", label: "Shared collection point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: AT_A_POINT, requiredWhen: AT_A_POINT },
-      { id: "wasteFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: AT_AN_ADDRESS, requiredWhen: AT_AN_ADDRESS },
+      { id: "wasteFractionId", label: "Waste fraction", type: "select", relation: MASTER_DATA_MODULE, visibleWhen: AT_A_PROPERTY, requiredWhen: AT_A_PROPERTY },
       { id: "note", label: "Note for the driver", type: "textarea" },
     ],
   ),

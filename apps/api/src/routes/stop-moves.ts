@@ -119,7 +119,7 @@ function addedAs(row: PickupRow, ticketId: string | undefined): PickupAdd {
     if (ticketId === undefined) throw problem(409, { detail: CLEARS_NO_OPEN_TICKET })
     return { service, ticketId, wasteFractionId: row.wasteFractionId, ...note }
   }
-  if (row.containerId === null) return { service, propertyId: row.propertyId, sharedCollectionPointId: row.sharedCollectionPointId, wasteFractionId: row.wasteFractionId, ...note, ...answers }
+  if (row.containerId === null) return { service, propertyId: row.propertyId, wasteFractionId: row.wasteFractionId, ...note, ...answers }
   switch (service) {
     case "deliver":
       return { service, containerId: row.containerId, subscriptionId: row.subscriptionId, wasteFractionId: row.wasteFractionId, ...note, ...answers }

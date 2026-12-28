@@ -26,7 +26,7 @@ describe("a clearance's shape", () => {
   })
 
   test("names no container, place, booking or ledger booking: the ticket's point is where it stands", () => {
-    for (const path of ["containerId", "propertyId", "sharedCollectionPointId", "bulkyBookingId", "subscriptionId", "warehouseId", "replacementContainerId"] as const) {
+    for (const path of ["containerId", "propertyId", "bulkyBookingId", "subscriptionId", "warehouseId", "replacementContainerId"] as const) {
       assert.deepEqual(addedStopIssues({ service: "clear", ticketId: "ticket", wasteFractionId: "residual", [path]: "x" }), [{ path, message: THE_TICKET_ALONE }], path)
     }
     // A null counts as not given, as a form sends one for the field it leaves empty.

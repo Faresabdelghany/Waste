@@ -11,11 +11,8 @@
 // day and none of them is a status here; `AgreementListQuery.validOn` is how
 // a caller asks for one.
 //
-// A Subscription is one Product delivered at one place under one Agreement.
-// The place is a Property or a Shared Collection Point, exactly one of the
-// two, which the create body says as a rule and the database says as a check;
-// `location_id`, the generated column its exclusion constraint keys on, is
-// the database's device and is not on the wire. The agreement is the path's
+// A Subscription is one Product delivered at one place, a Property, under one
+// Agreement. The agreement is the path's
 // (`POST /agreements/:id/subscriptions`) and the project is the agreement's,
 // so a create body names neither: an id in two places is an id that can
 // disagree with itself.
@@ -26,9 +23,8 @@
 // inside the agreement's, or the agreement's inside its subscriptions' —
 // Postgres cannot hold that across rows without a trigger and this schema
 // cannot see the stored row, so the route holds it.
-import { CHANGE_NAMES_SOMETHING, ONE_PLACE } from "@waste/domain/registry/agreements"
+import { CHANGE_NAMES_SOMETHING } from "@waste/domain/registry/agreements"
 import { AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
-import { placesNamed } from "@waste/domain/registry/served-places"
 import * as z from "zod"
 
 import { Currency } from "./codes"
@@ -110,10 +106,8 @@ export const Subscription = effectiveDated(
     projectId: Id,
     agreementId: Id,
     productId: Id,
-    /** The place, where it is a Property; null when it is a Point. */
-    propertyId: Id.nullable(),
-    /** The place, where it is a Shared Collection Point; null when it is a Property. */
-    sharedCollectionPointId: Id.nullable(),
+    /** The place: the Property it is delivered at. */
+    propertyId: Id,
     quantity: Quantity,
   }),
 )
@@ -121,24 +115,20 @@ export type Subscription = z.infer<typeof Subscription>
 
 /**
  * The agreement is the path's and the project is the agreement's, so neither
- * is here. Either place may be given as null: a form with both fields sends
- * the one it has and null for the other, and the resource says null too, so
- * refusing it would refuse the natural body for no reason the rule cares
- * about — `placesNamed` counts a null as a place not given. The place and the
+ * is here. The place and the
  * product do not change: a patch ends this subscription's period, and the one
  * that replaces it is written.
  */
 const subscriptionBodies = effectiveDatedBodies(
   {
     productId: Id,
-    propertyId: Id.nullable().optional(),
-    sharedCollectionPointId: Id.nullable().optional(),
+    propertyId: Id,
     quantity: Quantity.default(1).describe("Defaults to one when absent: one of the product at the place."),
   },
-  { createOnly: { productId: true, propertyId: true, sharedCollectionPointId: true } },
+  { createOnly: { productId: true, propertyId: true } },
 )
 
-export const SubscriptionCreate = subscriptionBodies.create.refine((body) => placesNamed(body) === 1, { message: ONE_PLACE })
+export const SubscriptionCreate = subscriptionBodies.create
 export type SubscriptionCreate = z.infer<typeof SubscriptionCreate>
 
 export const SubscriptionPatch = subscriptionBodies.patch

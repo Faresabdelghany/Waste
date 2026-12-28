@@ -11,8 +11,8 @@
 // outcome (driver-commands.ts), the dispatcher adds a stop to a route that
 // has not started (`PickupAdd`, #111) — a container, whose placement on the
 // route's service date gives the place and the fraction as generation's
-// would, or an address-only stop naming a property or a shared collection
-// point with the fraction collected there — and removes one (`PickupRemove`,
+// would, or an address-only stop naming a property with the fraction
+// collected there — and removes one (`PickupRemove`,
 // `planned → skipped · removed-by-dispatcher`) and corrects an outcome after
 // the fact
 // (`PickupCorrection`): the audited change, which appends a `correction`
@@ -74,9 +74,8 @@ export const Pickup = z.object({
   /** The wrong waste the stop was tagged with (M5 of #293); a payload the outbox took before it carries none, and reads as untagged. */
   contaminantCodeId: Id.nullable().default(null),
   note: Paragraph.nullable(),
-  /** The place on the service date: exactly one of the two, or neither on a clearance, which stands at its `location`. */
+  /** The place on the service date: the property, or none on a clearance, which stands at its `location`. */
   propertyId: Id.nullable(),
-  sharedCollectionPointId: Id.nullable(),
   /** The point a clearance stands at (M12 of #293), its fly-tipping ticket's; null for every other service, and absent on an event the outbox took before it, which named none. */
   location: FlatPoint.nullable().default(null),
   /** The placement's fraction on the service date. */
@@ -106,8 +105,8 @@ export type Pickup = z.infer<typeof Pickup>
 /**
  * What a stop is called (#700), as the driver door's `DriverPickup` names it:
  * its container's label — null on an address-only stop the office added
- * (#111) — its waste fraction's name, and the address of the property or the
- * shared collection point it is collected at on the service date. A read of
+ * (#111) — its waste fraction's name, and the address of the property it is
+ * collected at on the service date. A read of
  * the routes and pickups families carries them, so whoever reads a stop
  * reads what it is called without a read of the containers, the master data
  * or the places — which a Service Provider's account, running the route, is
@@ -153,7 +152,7 @@ const addedStopShaped = (body: Parameters<typeof addedStopIssues>[0], context: z
 /**
  * `POST /routes/:id/pickups` (#111): the dispatcher adds a stop to a route
  * that has not started — a container of the route's project, or an address
- * of it (a property or a shared collection point) with the fraction
+ * of it (a property) with the fraction
  * collected there — and a note the driver reads at the stop. Its service
  * (O3 of #290) is an emptying unless it says a repair or a wash, each of a
  * container; a container already a stop of the route may be named again,
@@ -170,7 +169,6 @@ export const PickupAdd = z
     /** A swap's: the container from stock that replaces the one taken. */
     replacementContainerId: Id.nullable().optional(),
     propertyId: Id.nullable().optional(),
-    sharedCollectionPointId: Id.nullable().optional(),
     wasteFractionId: Id.nullable().optional(),
     note: Paragraph.nullable().optional(),
     /** The ticket the stop is booked to answer (O3c of #290): an open container request, overflow or defect of the route's project, whose container and place the stop is held to, or a fly-tipping ticket with a location, whose point a clearance stands at (M12 of #293); it then names this stop as its booking. */

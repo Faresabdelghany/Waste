@@ -92,7 +92,6 @@ const pickupOf = (id: string, containerId: string, position: number, over: Parti
   contaminantCodeId: null,
   note: null,
   propertyId: "01a0d2a4-a280-7011-8000-000000000001",
-  sharedCollectionPointId: null,
   location: null,
   wasteFractionId: residual.id,
   subscriptionId: null,
@@ -242,7 +241,7 @@ describe("a pickup", () => {
 
   test("the Pickups table and its export head each column by what it holds: the route and the waste fraction, the status, then the service (#675)", () => {
     const { entityLabel, contextColumns, valueLabel } = ROUTE_STUDIO.modules.pickups
-    const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showServiceDays: false, showContainerType: false, showWasteFraction: false, showAddress: false, showFillLevel: false, showNextCollection: false, showProject: false, hiddenColumns: [] }
+    const shown = { showContext: true, showDescription: false, showUpdated: false, showArea: false, showServiceDays: false, showContainerType: false, showWasteFraction: false, showAddress: false, showNextCollection: false, showProject: false, hiddenColumns: [] }
     const columns = shownColumns({ view: "records", rich: false, entityLabel, contextColumns, valueLabel, options: shown, staticColumns: [], factColumns: [] })
     assert.deepEqual(columns.map((column) => column.header), ["Pickup", "Route", "Waste fraction", "Status", "Service"])
     const rows = [first, { ...second, origin: "office", service: "swap" } as const, { ...third, status: "skipped", reason: "removed-by-dispatcher", outcomeAt: "2026-10-01T04:40:00.000Z" } as const]
@@ -491,6 +490,6 @@ describe("a stop the store cannot name (#700)", () => {
     assert.equal(stopCalled({ ...second, ...names }, () => undefined), "BIN-66420")
     assert.equal(stopCalled({ ...second, ...names, containerId: null, containerLabel: null }, () => undefined), "Jagtvej 101, 2200 København N")
     assert.equal(stopCalled(second, () => undefined), NAME_UNKNOWN)
-    assert.equal(stopCalled({ ...second, containerId: null, propertyId: null, sharedCollectionPointId: null }, () => undefined), "A stop with no place")
+    assert.equal(stopCalled({ ...second, containerId: null, propertyId: null }, () => undefined), "A stop with no place")
   })
 })

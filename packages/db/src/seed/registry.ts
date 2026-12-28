@@ -25,8 +25,7 @@
 //   Statuses and kinds. A closed list here is
 //   `@waste/domain/registry/vocabulary`. A property the prototype calls Active
 //   or Data issue is `active`; Prospect and On hold are `inactive` (not served
-//   today). A shared point with a Billing issue is `open` — the issue is
-//   Finance's flag, the point takes waste. A property's kind is the fixture's
+//   today). A property's kind is the fixture's
 //   Property type; Sundbyvej 91's own record carries none, and the one fixture
 //   fact that names it is its container BIN-44831's "Property type:
 //   Commercial", so it is `commercial`. Every other status maps by name.
@@ -91,18 +90,11 @@
 //   BIN-77104 is, by the container's Address fact "Harbor Offices, Dock 4"
 //   with the container's Property fact, "Harbor Offices", as the seed — not
 //   the property's name.
-//   The two shared points have no fixture coordinates and need one: Kongens
-//   Nytorv is at the square itself (12.5855, 55.6805), the Nordhavn dock point
-//   at the gazetteer's Sandkaj anchor (12.5965, 55.7085), and both take the
-//   street as their address.
 //
 //   Members. The fixtures name member counts, not members, so a membership
-//   follows a rule the fixture states, over the properties of the group's or
-//   point's own project: Østerbro East Portfolio gathers the properties
-//   Østerbro Housing owns; Valby Organic Service Group the properties in 2500
-//   Valby; Nordhavn Dock Shared Cardboard the properties of kind commercial,
-//   as service members; Kongens Nytorv serves properties within 350 m, and no
-//   fixture property is, so it has none.
+//   follows a rule the fixture states, over the properties of the group's
+//   own project: Østerbro East Portfolio gathers the properties Østerbro
+//   Housing owns; Valby Organic Service Group the properties in 2500 Valby.
 //
 //   Invoicing (Issue #156). A product carries its fixture's Invoice name and
 //   Invoice code and its VAT, 25 % on every one, in both projects: the three
@@ -118,7 +110,7 @@
 //   Left out, having no column: a property's PropertyID (P-88014) — its
 //   Property number (CPH-001882) is the `registry_id` — an agreement's
 //   Template and PriceList, a product's price (a Price List's row, Finance's),
-//   a container's sensor, fill level, calendar and route scheme (Planning's
+//   a container's calendar and route scheme (Planning's
 //   and Resources' own rows say those), and every metric and free-text count
 //   ("24 records", "118 properties").
 //
@@ -162,8 +154,6 @@ import {
   propertyGroup,
   propertyGroupMember,
   propertyParty,
-  sharedCollectionPoint,
-  sharedCollectionPointMember,
 } from "../schema/customers"
 import { counted, DEMO_COMPANY_ID, DEMO_PROJECT_IDS, keyed, required, type DemoKind } from "./ids"
 import { fillWhereMissing, upsertOwned } from "./upsert"
@@ -524,7 +514,7 @@ const CUSTOMERS: readonly CustomerSpec[] = [
   ),
 ]
 
-/** A group or point: its rule for the properties of its own project. */
+/** A group: its rule for the properties of its own project. */
 type Gathering = { project: RegistryProject; members: (spec: PropertySpec) => boolean }
 
 const memberOf = (gathering: Gathering, spec: PropertySpec): boolean => spec.project === gathering.project && gathering.members(spec)
@@ -555,60 +545,6 @@ const VALBY_ORGANIC: GroupSpec = {
   members: (spec) => spec.address.endsWith("2500 Valby"),
 }
 const GROUPS: readonly GroupSpec[] = [OSTERBRO_EAST, VALBY_ORGANIC]
-
-type PointSpec = Gathering & {
-  key: string
-  name: string
-  kind: (typeof sharedCollectionPoint.$inferInsert)["kind"]
-  address: string
-  location: Point
-  eligibilityDistanceM: number | null
-  operatingModel: (typeof sharedCollectionPoint.$inferInsert)["operatingModel"]
-  accessMode: (typeof sharedCollectionPoint.$inferInsert)["accessMode"]
-  accessConditions: string | null
-  availability: string | null
-  billingMode: (typeof sharedCollectionPoint.$inferInsert)["billingMode"]
-  status: (typeof sharedCollectionPoint.$inferInsert)["status"]
-}
-const POINTS: readonly PointSpec[] = [
-  {
-    // "Municipal · Open access", Type Underground, Access 24/7, Eligibility
-    // within 350 m; no fixture property is that close to the square.
-    key: "shared-point-17",
-    project: "copenhagen",
-    name: "Kongens Nytorv Shared Point",
-    kind: "underground",
-    address: "Kongens Nytorv, 1050 København K",
-    location: { type: "Point", coordinates: [12.5855, 55.6805] },
-    eligibilityDistanceM: 350,
-    operatingModel: "municipal",
-    accessMode: "open",
-    accessConditions: null,
-    availability: "24/7",
-    billingMode: "municipal",
-    status: "open",
-    members: () => false,
-  },
-  {
-    // "Commercial · Member access", Type Surface containers, Access Business
-    // hours, Billing Member share, Eligibility Invited members; the fixture's
-    // "Billing issue" is Finance's flag, the point is open.
-    key: "shared-point-23",
-    project: "harbor",
-    name: "Nordhavn Dock Shared Cardboard",
-    kind: "surface",
-    address: "Sandkaj, 2150 Nordhavn",
-    location: { type: "Point", coordinates: [12.5965, 55.7085] },
-    eligibilityDistanceM: null,
-    operatingModel: "member-funded",
-    accessMode: "member",
-    accessConditions: "Invited members",
-    availability: "Business hours",
-    billingMode: "member-share",
-    status: "open",
-    members: (spec) => spec.kind === "commercial",
-  },
-]
 
 type AgreementSpec = {
   number: string
@@ -854,9 +790,6 @@ export type RegistryIds = {
   propertyGroups: Readonly<Record<string, string>>
   /** `<group>:<property>` */
   propertyGroupMembers: Readonly<Record<string, string>>
-  sharedCollectionPoints: Readonly<Record<string, string>>
-  /** `<point>:<property>` */
-  sharedCollectionPointMembers: Readonly<Record<string, string>>
   /** By agreement number: `AGR-2408`. */
   agreements: Readonly<Record<string, string>>
   /** `<agreement number>:<product>:<property>` */
@@ -876,8 +809,6 @@ type RegistryRows = {
   propertyParties: (typeof propertyParty.$inferInsert)[]
   propertyGroups: (typeof propertyGroup.$inferInsert)[]
   propertyGroupMembers: (typeof propertyGroupMember.$inferInsert)[]
-  sharedCollectionPoints: (typeof sharedCollectionPoint.$inferInsert)[]
-  sharedCollectionPointMembers: (typeof sharedCollectionPointMember.$inferInsert)[]
   agreements: (typeof agreement.$inferInsert)[]
   subscriptions: (typeof subscription.$inferInsert)[]
   containers: (typeof container.$inferInsert)[]
@@ -908,7 +839,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
   const propertyIds = keyed(PROPERTIES, (spec) => spec.key, "property")
   const propertyByKey = new Map(PROPERTIES.map((spec) => [spec.key, spec]))
   const groupIds = keyed(GROUPS, (spec) => spec.key, "propertyGroup")
-  const pointIds = keyed(POINTS, (spec) => spec.key, "sharedCollectionPoint")
   const agreementIds = keyed(AGREEMENTS, (spec) => spec.number, "agreement")
   const agreementByNumber = new Map(AGREEMENTS.map((spec) => [spec.number, spec]))
   const containerIds = keyed(CONTAINERS, (spec) => spec.key, "container")
@@ -993,24 +923,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       status: spec.status,
     })),
     propertyGroupMembers: [],
-    sharedCollectionPoints: POINTS.map((spec) => ({
-      id: required(pointIds, spec.key, "shared collection point"),
-      companyId: COMPANY_ID,
-      projectId: projectIdOf(spec.project),
-      name: spec.name,
-      kind: spec.kind,
-      address: spec.address,
-      location: spec.location,
-      eligibilityDistanceM: spec.eligibilityDistanceM,
-      operatingModel: spec.operatingModel,
-      accessMode: spec.accessMode,
-      accessConditions: spec.accessConditions,
-      availability: spec.availability,
-      billingMode: spec.billingMode,
-      responsibleCustomerId: null,
-      status: spec.status,
-    })),
-    sharedCollectionPointMembers: [],
     agreements: AGREEMENTS.map((spec) => ({
       id: required(agreementIds, spec.number, "agreement"),
       companyId: COMPANY_ID,
@@ -1075,17 +987,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
     propertyId: propertyId(membership.property),
     role: "member",
   }))
-  const pointMembers = gathered(POINTS)
-  const pointMemberIds = keyed(pointMembers, memberKey, "sharedCollectionPointMember")
-  rows.sharedCollectionPointMembers = pointMembers.map((membership) => ({
-    id: required(pointMemberIds, memberKey(membership), "point membership"),
-    companyId: COMPANY_ID,
-    projectId: projectIdOf(propertyOf(membership.property).project),
-    sharedCollectionPointId: required(pointIds, membership.of, "shared collection point"),
-    propertyId: propertyId(membership.property),
-    role: "service-member",
-  }))
-
   type SubscriptionKey = { agreement: string; product: string; property: string }
   type Subscribed = { key: SubscriptionKey; placed: number }
   const subscriptionKey = (key: SubscriptionKey): string => `${key.agreement}:${key.product}:${key.property}`
@@ -1133,7 +1034,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       agreementId: required(agreementIds, key.agreement, "agreement"),
       productId: productId(under.project, key.product),
       propertyId: propertyId(key.property),
-      sharedCollectionPointId: null,
       quantity: Math.max(1, placed),
     }
   })
@@ -1173,8 +1073,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       propertyParties: partyIds,
       propertyGroups: groupIds,
       propertyGroupMembers: groupMemberIds,
-      sharedCollectionPoints: pointIds,
-      sharedCollectionPointMembers: pointMemberIds,
       agreements: agreementIds,
       subscriptions: subscriptionIds,
       containers: containerIds,
@@ -1263,25 +1161,6 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     propertyGroupMember.propertyId,
     propertyGroupMember.role,
   ])
-  changed += await upsertOwned(tx, sharedCollectionPoint, rows.sharedCollectionPoints, [
-    sharedCollectionPoint.name,
-    sharedCollectionPoint.kind,
-    sharedCollectionPoint.address,
-    sharedCollectionPoint.location,
-    sharedCollectionPoint.eligibilityDistanceM,
-    sharedCollectionPoint.operatingModel,
-    sharedCollectionPoint.accessMode,
-    sharedCollectionPoint.accessConditions,
-    sharedCollectionPoint.availability,
-    sharedCollectionPoint.billingMode,
-    sharedCollectionPoint.responsibleCustomerId,
-    sharedCollectionPoint.status,
-  ])
-  changed += await upsertOwned(tx, sharedCollectionPointMember, rows.sharedCollectionPointMembers, [
-    sharedCollectionPointMember.sharedCollectionPointId,
-    sharedCollectionPointMember.propertyId,
-    sharedCollectionPointMember.role,
-  ])
   changed += await upsertOwned(tx, agreement, rows.agreements, [
     agreement.validFrom,
     agreement.validTo,
@@ -1299,7 +1178,6 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     subscription.agreementId,
     subscription.productId,
     subscription.propertyId,
-    subscription.sharedCollectionPointId,
     subscription.quantity,
   ])
   changed += await upsertOwned(tx, container, rows.containers, [

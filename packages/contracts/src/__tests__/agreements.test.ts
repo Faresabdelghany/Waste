@@ -35,7 +35,6 @@ const subscription = {
   agreementId: THIRD,
   productId: THIRD,
   propertyId: THIRD,
-  sharedCollectionPointId: null,
   quantity: 2,
   validFrom: "2026-01-01",
   validTo: "2027-01-01",
@@ -126,14 +125,9 @@ describe("AgreementCreate and AgreementPatch", () => {
 })
 
 describe("Subscription", () => {
-  test("is one product at one place under one agreement, the other place null", () => {
+  test("is one product at one property under one agreement", () => {
     assert.deepEqual(Subscription.parse(subscription), subscription)
-    const atAPoint = { ...subscription, propertyId: null, sharedCollectionPointId: THIRD }
-    assert.deepEqual(Subscription.parse(atAPoint), atAPoint)
-  })
-
-  test("carries no locationId: the generated column is the database's device for its exclusion constraint", () => {
-    assert.deepEqual(Object.keys(Subscription.shape).includes("locationId"), false)
+    assert.equal(Subscription.safeParse({ ...subscription, propertyId: null }).success, false)
   })
 
   test("takes a whole positive quantity and a period that runs forwards", () => {
@@ -151,26 +145,15 @@ describe("SubscriptionCreate", () => {
     assert.match(refusal(SubscriptionCreate.safeParse({ ...body, projectId: OTHER }))[0].message, /projectId/)
   })
 
-  test("needs exactly one place: neither is not a subscription, and both is two", () => {
-    const onePlace = { path: "", message: "Give exactly one of propertyId and sharedCollectionPointId: a subscription is delivered at one place" }
-    const neither = { productId: THIRD, validFrom: "2026-01-01" }
-    assert.deepEqual(refusal(SubscriptionCreate.safeParse(neither)), [onePlace])
-    assert.deepEqual(refusal(SubscriptionCreate.safeParse({ ...body, sharedCollectionPointId: OTHER })), [onePlace])
-    assert.equal(SubscriptionCreate.safeParse({ productId: THIRD, sharedCollectionPointId: OTHER, validFrom: "2026-01-01" }).success, true)
-  })
-
-  test("takes the other place as null, which is what a form with both fields sends", () => {
-    const atAProperty = { productId: THIRD, propertyId: THIRD, sharedCollectionPointId: null, validFrom: "2026-01-01" }
+  test("needs its place, a property: without one, or with a null, it is not a subscription", () => {
+    const atAProperty = { productId: THIRD, propertyId: THIRD, validFrom: "2026-01-01" }
     assert.deepEqual(SubscriptionCreate.parse(atAProperty), { ...atAProperty, quantity: 1 })
-    const atAPoint = { productId: THIRD, propertyId: null, sharedCollectionPointId: OTHER, validFrom: "2026-01-01" }
-    assert.deepEqual(SubscriptionCreate.parse(atAPoint), { ...atAPoint, quantity: 1 })
-    const onePlace = { path: "", message: "Give exactly one of propertyId and sharedCollectionPointId: a subscription is delivered at one place" }
-    assert.deepEqual(refusal(SubscriptionCreate.safeParse({ ...atAProperty, propertyId: null })), [onePlace], "null and null is neither")
-    assert.deepEqual(refusal(SubscriptionCreate.safeParse({ ...atAProperty, sharedCollectionPointId: OTHER })), [onePlace], "an id and an id is two")
+    assert.deepEqual(refusal(SubscriptionCreate.safeParse({ productId: THIRD, validFrom: "2026-01-01" })).map((issue) => issue.path), ["propertyId"])
+    assert.deepEqual(refusal(SubscriptionCreate.safeParse({ ...atAProperty, propertyId: null })).map((issue) => issue.path), ["propertyId"])
   })
 
   test("needs a product and a first day, refuses a backwards period, and mints nothing", () => {
-    for (const key of ["productId", "validFrom"]) {
+    for (const key of ["productId", "propertyId", "validFrom"]) {
       const without: Record<string, unknown> = { ...body }
       delete without[key]
       assert.deepEqual(refusal(SubscriptionCreate.safeParse(without)).map((issue) => issue.path), [key])
@@ -185,7 +168,7 @@ describe("SubscriptionPatch", () => {
     assert.deepEqual(SubscriptionPatch.parse({ quantity: 3 }), { quantity: 3 })
     assert.deepEqual(SubscriptionPatch.parse({ validTo: "2027-01-01" }), { validTo: "2027-01-01" })
     refusesAnEmptyPatch(SubscriptionPatch)
-    for (const key of ["productId", "propertyId", "sharedCollectionPointId", "agreementId"]) {
+    for (const key of ["productId", "propertyId", "agreementId"]) {
       assert.match(refusal(SubscriptionPatch.safeParse({ quantity: 1, [key]: THIRD }))[0].message, new RegExp(key))
     }
     assert.deepEqual(refusal(SubscriptionPatch.safeParse({ validFrom: "2026-02-01", validTo: "2026-02-01" })), [{ path: "validTo", message: BACKWARDS }])
@@ -200,7 +183,7 @@ describe("SubscriptionChange and AgreementTermination (#291, slice 10)", () => {
     assert.deepEqual(refusal(SubscriptionChange.safeParse({ quantity: 3 })).map((issue) => issue.path), ["on"])
     assert.equal(SubscriptionChange.safeParse({ on: "2026-11-01T00:00:00Z", quantity: 3 }).success, false, "a day, not an instant")
     assert.equal(SubscriptionChange.safeParse({ on: "2026-11-01", quantity: 0 }).success, false)
-    for (const key of ["propertyId", "sharedCollectionPointId", "agreementId", "validTo"]) {
+    for (const key of ["propertyId", "agreementId", "validTo"]) {
       assert.match(refusal(SubscriptionChange.safeParse({ on: "2026-11-01", quantity: 1, [key]: THIRD }))[0].message, new RegExp(key))
     }
   })

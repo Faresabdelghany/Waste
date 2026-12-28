@@ -11,8 +11,7 @@
 // megabyte of text into a `text` column that has no length of its own.
 //
 // The Registry brought fields that are prose and not a name (Issue #78): a
-// service address, a billing address, the conditions of getting into a Shared
-// Collection Point, an internal note. `Paragraph` is the same rule with the
+// service address, a billing address, a driver's instructions, an internal note. `Paragraph` is the same rule with the
 // bound a person's paragraph needs. Two schemas and not one taking a bound,
 // because a field is one or the other and the schema should say which; the
 // refusal is spelled once below, so a blank note and a blank name are refused

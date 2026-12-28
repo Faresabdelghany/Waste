@@ -23,7 +23,6 @@ import { notifyStaff } from "./notifications/staff-notifications"
 import { generateRoutes } from "./planning/generate-routes"
 import { planAheadJob } from "./planning/plan-ahead"
 import { applyPauseGrants } from "./registry/apply-pause-grants"
-import { proposeRightSizingJob } from "./registry/propose-right-sizing"
 import { alertRulesJob } from "./resolution/alert-rules"
 import { countEmptyings } from "./resolution/count-emptyings"
 import { openTickets } from "./resolution/open-tickets"
@@ -59,5 +58,4 @@ export const JOBS: readonly AnyJob<WorkerContext>[] = [
   sendMessageJob,
   collectionRemindersJob,
   dunningJob,
-  proposeRightSizingJob,
 ]

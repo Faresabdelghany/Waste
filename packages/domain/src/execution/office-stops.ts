@@ -34,11 +34,9 @@ export const CONTAINERLESS_SERVICES = PICKUP_SERVICES.filter((service) => ADDED_
 export const POINT_SERVICES = PICKUP_SERVICES.filter((service) => ADDED_STOP_PLACES[service] === "ticket")
 
 /** What a stop the office adds that names neither a container nor an address is told. */
-export const A_CONTAINER_OR_AN_ADDRESS = "Name a container, or a property or a shared collection point with the waste fraction collected there"
+export const A_CONTAINER_OR_AN_ADDRESS = "Name a container, or a property with the waste fraction collected there"
 /** What a container's stop naming a place or a fraction beside it is told: the placement gives both. */
 export const THE_CONTAINER_ALONE = "A container's stop takes its place and fraction from the container's placement on the route's service date; name the container alone"
-/** What an address-only stop naming two places is told. */
-export const ONE_ADDRESS = "Name a property or a shared collection point, not both"
 /** What an address-only stop without its fraction is told. */
 export const AN_ADDRESS_WITH_ITS_FRACTION = "An address-only stop names the waste fraction collected there"
 /** What a work order at an address alone is told. */
@@ -74,14 +72,14 @@ export const BOOKED_BY_NO_OTHER: Readonly<Record<BookedField, string>> = {
   replacementContainerId: "Only a swap names a replacement",
 }
 
-export type AddedStopField = "containerId" | "propertyId" | "sharedCollectionPointId" | "wasteFractionId" | "bulkyBookingId" | "ticketId" | BookedField
+export type AddedStopField = "containerId" | "propertyId" | "wasteFractionId" | "bulkyBookingId" | "ticketId" | BookedField
 
 /** A stop as the office's body names it; a null counts as not given, as a form sends one for the field it leaves empty. */
 export type AddedStop = { service?: string } & Partial<Record<AddedStopField, string | null>>
 
 export type AddedStopIssue = { path: AddedStopField; message: string }
 
-const PLACE_FIELDS = ["propertyId", "sharedCollectionPointId", "wasteFractionId"] as const
+const PLACE_FIELDS = ["propertyId", "wasteFractionId"] as const
 const BOOKED_FIELDS = ["subscriptionId", "replacementContainerId", "warehouseId"] as const
 
 /** Every way the stop breaks its service's shape, each at its field, in the order a reader fixes them; none for a stop that will do. */
@@ -99,7 +97,7 @@ export function addedStopIssues(stop: AddedStop): AddedStopIssue[] {
   }
   if (placedBy === "ticket") {
     if (!given("ticketId")) issues.push({ path: "ticketId", message: A_FLY_TIPPING_TICKET })
-    for (const path of ["containerId", "propertyId", "sharedCollectionPointId", "bulkyBookingId", ...BOOKED_FIELDS] as const) {
+    for (const path of ["containerId", "propertyId", "bulkyBookingId", ...BOOKED_FIELDS] as const) {
       if (given(path)) issues.push({ path, message: THE_TICKET_ALONE })
     }
     if (!given("wasteFractionId")) issues.push({ path: "wasteFractionId", message: A_CLEARANCE_WITH_ITS_FRACTION })
@@ -126,9 +124,7 @@ export function addedStopIssues(stop: AddedStop): AddedStopIssue[] {
     }
     return issues
   }
-  const places = [given("propertyId"), given("sharedCollectionPointId")].filter(Boolean).length
-  if (places === 0) issues.push({ path: "containerId", message: A_CONTAINER_OR_AN_ADDRESS })
-  else if (places > 1) issues.push({ path: "sharedCollectionPointId", message: ONE_ADDRESS })
+  if (!given("propertyId")) issues.push({ path: "containerId", message: A_CONTAINER_OR_AN_ADDRESS })
   else if (!given("wasteFractionId")) issues.push({ path: "wasteFractionId", message: AN_ADDRESS_WITH_ITS_FRACTION })
   return issues
 }

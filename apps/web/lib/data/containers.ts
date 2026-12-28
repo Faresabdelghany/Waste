@@ -29,7 +29,7 @@ import { AGREEMENTS_MODULE } from "./agreements"
 import { type BusinessRecord } from "./business-modules"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import { MASTER_DATA_MODULE } from "./master-data"
-import { NO_FITTING_SUBSCRIPTION, NO_SERVING_POINT, NO_STOCKING_WAREHOUSE, SERVING_POINTS, STOCKING_WAREHOUSES } from "./referable"
+import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, STOCKING_WAREHOUSES } from "./referable"
 
 export const ORGANISATION_MODULE = moduleAt("configure.organization")
 export const WAREHOUSES_MODULE = moduleAt("resources.warehouses")
@@ -200,25 +200,13 @@ const commandForm = (title: string, description: string, submitLabel: string, fi
   execution: { kind: "append-event", completionMessage: `${title} recorded.` },
 })
 
-/** How an issue serves (M12 of #293): under a subscription, or publicly at one of the project's shared points. */
-export const SERVED_BY_SUBSCRIPTION = "subscription"
-export const SERVED_PUBLICLY = "public"
-const SERVED_BY_OPTIONS = [
-  { value: SERVED_BY_SUBSCRIPTION, label: "Under a subscription" },
-  { value: SERVED_PUBLICLY, label: "Publicly, at a shared point" },
-]
-const UNDER_A_SUBSCRIPTION = { fieldId: "servedBy", equals: SERVED_BY_SUBSCRIPTION } as const
-const SERVING_PUBLICLY = { fieldId: "servedBy", equals: SERVED_PUBLICLY } as const
-
 /** Each command's dialog, its fields the keys its `toBody` reads. */
 export const CONTAINER_COMMAND_FORMS: Readonly<Record<OfferedContainerCommand, BusinessFormSchema>> = {
   receive: commandForm("Receive", "The container arrives from a supplier into a warehouse: its first stock record.", "Receive", [warehouse(), occurredAt, reference]),
-  issue: commandForm("Issue into service", "The container enters service at a subscription's place, or publicly at one of the project's shared points, from the stock it stands in: the placement and the issue movement together.", "Issue into service", [
-    { id: "servedBy", label: "Serves", type: "select", defaultValue: SERVED_BY_SUBSCRIPTION, options: SERVED_BY_OPTIONS },
+  issue: commandForm("Issue into service", "The container enters service at a subscription's place, from the stock it stands in: the placement and the issue movement together.", "Issue into service", [
     // The fraction before the subscription: the subscriptions offered are those whose product collects it (#792).
     { id: "wasteFractionId", label: "Waste fraction", type: "select", required: true, relation: MASTER_DATA_MODULE },
-    { id: "subscriptionId", label: "Subscription", type: "select", relation: AGREEMENTS_MODULE, emptyLabel: NO_FITTING_SUBSCRIPTION, visibleWhen: UNDER_A_SUBSCRIPTION, requiredWhen: UNDER_A_SUBSCRIPTION, description: "The subscription it serves, at the place the subscription is delivered at: one whose product takes this container's type and collects the waste fraction picked, and a full one is listed but not offered (#754, #792)." },
-    { id: "sharedPointId", label: "Shared point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: SERVING_PUBLICLY, requiredWhen: SERVING_PUBLICLY, description: "A litter or dog bin the project serves itself: no subscription, so its collections are charged to nobody." },
+    { id: "subscriptionId", label: "Subscription", type: "select", required: true, relation: AGREEMENTS_MODULE, emptyLabel: NO_FITTING_SUBSCRIPTION, description: "The subscription it serves, at the place the subscription is delivered at: one whose product takes this container's type and collects the waste fraction picked, and a full one is listed but not offered (#754, #792)." },
     { id: "serviceFrequencyId", label: "Service frequency", type: "select", relation: MASTER_DATA_MODULE, description: "Blank serves at the product's cadence." },
     { id: "validFrom", label: "First day in service", type: "date", required: true },
     occurredAt,
