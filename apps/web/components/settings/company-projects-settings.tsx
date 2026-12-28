@@ -11,7 +11,10 @@
 // refusal is the API's sentence, toasted by the store over the dialog still
 // open. Once a project is saved, `/me` is read again, so the project
 // pickers that read the person's projects — and the scope the workspace is
-// pinned to — have it at once. A Platform Operator (ADR-0015) is shown every
+// pinned to — have it at once. The dialog asks no language: a new project
+// is made in its company's (`companyLanguageOf`), and one edited keeps its
+// own; its payment terms, reference scheme and hold for review are Settings ›
+// Finance & invoicing's. A Platform Operator (ADR-0015) is shown every
 // Company instead (companies-settings.tsx), over the table and the dialog
 // this file draws a company's projects with.
 
@@ -29,7 +32,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
-import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
@@ -40,10 +42,10 @@ import { isCompanyRecord } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
-import { paymentReferenceSchemeLabel } from "@/lib/data/finance-settings"
-import { choicesWith, currencyChoices, kindChoices, languageChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
+import { choicesWith, currencyChoices, kindChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
 import { projectRecordsOf } from "@/lib/data/project-scope"
 import {
+  companyLanguageOf,
   newProjectDraft,
   projectDraftOf,
   projectDraftRefusals,
@@ -56,7 +58,6 @@ import { holidayListName, isHolidayListRecord } from "@/lib/prototype/route-sche
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
 import { SERVICE_DAY_LABELS, SERVICE_DAYS } from "@waste/domain/days"
-import { PAYMENT_REFERENCE_SCHEMES, type PaymentReferenceScheme } from "@waste/domain/finance/vocabulary"
 import { statusLabel } from "@/lib/records/fields"
 
 /** What the Select says for a project resting on its weekend alone. */
@@ -67,7 +68,7 @@ const valueOf = (record: BusinessRecord, key: string): string => {
   return typeof value === "string" ? value : ""
 }
 
-const CHOSEN_LABELS = { kind: "Kind", timezone: "Timezone", currency: "Currency", language: "Language" } as const
+const CHOSEN_LABELS = { kind: "Kind", timezone: "Timezone", currency: "Currency" } as const
 
 type DialogState = { mode: "create" } | { mode: "edit"; record: BusinessRecord }
 
@@ -111,6 +112,7 @@ function OwnCompanySettings() {
           key={dialog.mode === "edit" ? dialog.record.id : "create"}
           editing={dialog.mode === "edit" ? dialog.record : null}
           holidayLists={holidayLists}
+          language={companyLanguageOf(company === null ? null : valueOf(company, "language"), projectRecordsOf(records))}
           addedHint="It can be picked as a project from now on."
           write={(record, done, settled) =>
             whenSaved(
@@ -123,7 +125,6 @@ function OwnCompanySettings() {
               settled,
             )
           }
-          hasCreditor={company !== null && valueOf(company, "fikCreditorNumber") !== ""}
           onClose={() => setDialog(null)}
         />
       )}
@@ -169,7 +170,6 @@ export function ProjectsTable({
               <TableHead>Kind</TableHead>
               <TableHead>Timezone</TableHead>
               <TableHead>Currency</TableHead>
-              <TableHead>Language</TableHead>
               <TableHead>Weekend</TableHead>
               <TableHead>Holiday list</TableHead>
               <TableHead>Status</TableHead>
@@ -178,7 +178,7 @@ export function ProjectsTable({
           </TableHeader>
           <TableBody>
             {projects.length === 0 ? (
-              <EmptyRow colSpan={9} message={emptyMessage} hint={emptyHint} />
+              <EmptyRow colSpan={8} message={emptyMessage} hint={emptyHint} />
             ) : (
               projects.map((project) => (
                 <TableRow key={project.id} {...rowOpens(onEdit === undefined ? undefined : () => onEdit(project))}>
@@ -186,7 +186,6 @@ export function ProjectsTable({
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "kind")}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "timezone")}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "currency")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{languageName(valueOf(project, "language"))}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{project.facts.Weekend || "None"}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{project.facts["Holiday list"] ?? "None"}</TableCell>
                   <TableCell>
@@ -242,14 +241,15 @@ function CompanyDetails({ company }: { company: BusinessRecord }) {
 export function ProjectDialog({
   editing,
   holidayLists,
-  hasCreditor,
+  language,
   addedHint,
   write,
   onClose,
 }: {
   editing: BusinessRecord | null
   holidayLists: readonly string[]
-  hasCreditor: boolean
+  /** The company's language, which a new project is made in. */
+  language: string
   /** Said under "added", for a project the person can now work in. */
   addedHint?: string
   /** Sends the record as `whenSaved` does: `done` once it is saved, `settled` either way; a refusal is the sender's to say. */
@@ -257,8 +257,8 @@ export function ProjectDialog({
   onClose: () => void
 }) {
   // As the dialog opened: what the project holds stays on offer, whatever is picked meanwhile.
-  const [kept] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft() : projectDraftOf(editing)))
-  const [choices] = useState(() => ({ kinds: kindChoices(), timezones: timezoneChoices(), currencies: currencyChoices(), languages: languageChoices() }))
+  const [kept] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft(language) : projectDraftOf(editing)))
+  const [choices] = useState(() => ({ kinds: kindChoices(), timezones: timezoneChoices(), currencies: currencyChoices() }))
   const [draft, setDraft] = useState<ProjectDraft>(kept)
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -285,7 +285,7 @@ export function ProjectDialog({
     )
   }
 
-  const chosenField = (field: "kind" | "timezone" | "currency" | "language", choices: readonly Choice[], options: { note?: string; labelOf?: (value: string) => string } = {}) => {
+  const chosenField = (field: "kind" | "timezone" | "currency", choices: readonly Choice[], options: { note?: string } = {}) => {
     const label = CHOSEN_LABELS[field]
     const refusal = shownRefusal(field)
     return (
@@ -295,7 +295,7 @@ export function ProjectDialog({
             <SelectValue placeholder={`Choose a ${label.toLowerCase()}`} />
           </SelectTrigger>
           <SelectContent>
-            {choicesWith(choices, kept[field], options.labelOf).map((choice) => (
+            {choicesWith(choices, kept[field]).map((choice) => (
               <SelectItem key={choice.value} value={choice.value}>
                 {choice.label}
               </SelectItem>
@@ -308,8 +308,6 @@ export function ProjectDialog({
   }
 
   const nameRefusal = shownRefusal("name")
-  const termsRefusal = shownRefusal("paymentTermsDays")
-  const toleranceRefusal = shownRefusal("weightTolerancePercent")
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -347,7 +345,6 @@ export function ProjectDialog({
           <DialogSection title="Local context">
             {chosenField("timezone", choices.timezones, { note: "The clock the project's times are shown on." })}
             {chosenField("currency", choices.currencies, { note: "Its prices and invoices are in it." })}
-            {chosenField("language", choices.languages, { note: "The language its customers are written to in.", labelOf: languageName })}
           </DialogSection>
           <DialogSection title="Working week">
             <fieldset className="grid gap-2 sm:col-span-2">
@@ -383,34 +380,6 @@ export function ProjectDialog({
                 </SelectContent>
               </Select>
             </Field>
-          </DialogSection>
-          <DialogSection title="Invoicing and weighing">
-            <Field label="Payment terms (days)">
-              <Input aria-label="Payment terms (days)" inputMode="numeric" value={draft.paymentTermsDays} aria-invalid={termsRefusal !== undefined} onChange={(event) => set("paymentTermsDays", event.target.value)} />
-              {termsRefusal !== undefined && <p className="text-xs text-destructive-foreground">{termsRefusal}</p>}
-            </Field>
-            <Field label="Payment reference" held={hasCreditor ? undefined : "A FIK scheme needs the company's FIK creditor number, set in Finance & invoicing."}>
-              <Select value={draft.paymentReferenceScheme} onValueChange={(value) => set("paymentReferenceScheme", value as PaymentReferenceScheme)}>
-                <SelectTrigger aria-label="Payment reference">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PAYMENT_REFERENCE_SCHEMES.map((scheme) => (
-                    <SelectItem key={scheme} value={scheme} disabled={scheme !== "none" && !hasCreditor && scheme !== draft.paymentReferenceScheme}>
-                      {paymentReferenceSchemeLabel(scheme)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field label="Weight tolerance (%)" note="How far a weighbridge's net may differ from what the stops weighed on board.">
-              <Input aria-label="Weight tolerance (%)" inputMode="numeric" value={draft.weightTolerancePercent} aria-invalid={toleranceRefusal !== undefined} onChange={(event) => set("weightTolerancePercent", event.target.value)} />
-              {toleranceRefusal !== undefined && <p className="text-xs text-destructive-foreground">{toleranceRefusal}</p>}
-            </Field>
-            <div className="flex items-start justify-between gap-4">
-              <Label htmlFor="project-hold">Hold hires and jobs for review</Label>
-              <Switch id="project-hold" checked={draft.holdForReview} onCheckedChange={(checked) => set("holdForReview", checked)} />
-            </div>
           </DialogSection>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>

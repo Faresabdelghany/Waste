@@ -23,7 +23,7 @@ export const CONFIGURE = workspaceSpec("configure", {
       form: false,
       label: "Company & projects",
       title: "Company & projects",
-      description: "The company, as the operator set it up, and its projects: each one's timezone, currency, language, weekend and holiday list.",
+      description: "The company, as the operator set it up, and its projects: each one's timezone, currency, weekend and holiday list.",
       entityLabel: "Company or project",
       contextLabel: "Scope and role",
       valueLabel: "Configuration state",
