@@ -67,10 +67,11 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await pick(form, page, "Kind", "Contract")
   await pick(form, page, "Timezone", "Europe/Copenhagen")
   await pick(form, page, "Currency", "DKK · Danish Krone")
-  await pick(form, page, "Language", "Danish")
   const projects = `/platform/companies/${company.id}/projects`
   const [added] = await Promise.all([answerOf(page, "POST", projects), form.getByRole("button", { name: "Add project" }).click()])
   expect(added.status(), await added.text()).toBe(201)
+  // The dialog asks no language: the project is made in the company's, picked as the company was added.
+  expect(added.request().postDataJSON()).toMatchObject({ language: "da" })
   await expect(form).toBeHidden()
   await page.getByRole("button", { name: "Edit Bymidten" }).click()
   const edit = page.getByRole("dialog", { name: "Edit Bymidten" })

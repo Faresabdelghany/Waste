@@ -46,6 +46,7 @@ import {
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
 import { COUNTRY_CODES, countryName } from "@/lib/data/countries"
 import { choicesWith, languageChoices } from "@/lib/data/project-choices"
+import { companyLanguageOf } from "@/lib/data/project-settings"
 import { isLocalRefusal, statusLabel } from "@/lib/records/fields"
 import type { PlatformCompany, PlatformCompanyCreated } from "@waste/contracts/platform"
 
@@ -227,8 +228,8 @@ function CompanyPage({ company, onBack, onProjectsChanged }: { company: Platform
     if (client === null) return
     try {
       const projects = await listCompanyProjects(client, company.id)
-      const rows = projects.map((project) => ({ serverId: project.id, record: recordFrom(projectAdapter, project, NO_CONTEXT) })).sort((a, b) => a.record.name.localeCompare(b.record.name))
-      setRead({ rows, problem: null })
+      // Kept as the API lists them, oldest first: a company with no language of its own lends a new project its first project's.
+      setRead({ rows: projects.map((project) => ({ serverId: project.id, record: recordFrom(projectAdapter, project, NO_CONTEXT) })), problem: null })
     } catch (error) {
       setRead((current) => ({ rows: current.rows, problem: failureSentence(problemOfError(error)) }))
     }
@@ -259,13 +260,14 @@ function CompanyPage({ company, onBack, onProjectsChanged }: { company: Platform
   }
 
   const records = read.rows?.map((row) => row.record) ?? []
+  const byName = [...records].sort((a, b) => a.name.localeCompare(b.name))
 
   return (
     <AssetPanelShell
       header={<RecordPageHeader backLabel="Back to companies" onBack={onBack} name={company.name} badge={<CompanyStatusBadge status={company.status} />} />}
     >
       <ProjectsTable
-        projects={records}
+        projects={byName}
         answered={read.rows !== null}
         emptyMessage={read.problem ?? (read.rows === null ? "Reading the projects…" : "No projects yet.")}
         onAdd={read.rows === null ? undefined : () => setDialog({ mode: "create" })}
@@ -280,8 +282,7 @@ function CompanyPage({ company, onBack, onProjectsChanged }: { company: Platform
           editing={dialog.mode === "edit" ? dialog.row.record : null}
           // A company's holiday lists are its own to name; the one a project rests on still shows.
           holidayLists={[]}
-          // Whether the company has a creditor number is the API's to say, as its refusal.
-          hasCreditor
+          language={companyLanguageOf(company.language, records)}
           write={(record, done, settled) =>
             void write(record).then((written) => {
               settled()
