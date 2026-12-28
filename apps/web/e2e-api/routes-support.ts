@@ -11,7 +11,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test"
 import type { ActivePlan } from "@waste/contracts/plans"
 
-import { addDays, dayIn, generate, type Pickup, type Route } from "./dispatched-route"
+import { addDays, dayIn, generate, WINDOW_DAYS, type Pickup, type Route } from "./dispatched-route"
 import { chainLanded, expect } from "./fixtures"
 import { listAll, projectNamed } from "./tester"
 
@@ -76,10 +76,19 @@ export async function schemeWithRoutes(api: APIRequestContext, name: string, day
 }
 
 /**
+ * How many days a scheme crewed with the seeded driver or truck is generated
+ * over, for `schemeWithRoutes`: a week past the weeks `dispatchedRouteFor`
+ * generates of the seeded scheme, whose routes hold that crew on every weekday
+ * until a spec has taken them. Its last week is free whatever ran before.
+ */
+export const PAST_THE_SEEDED_ROUTES = WINDOW_DAYS + 7
+
+/**
  * The first of the routes on a day its crew runs no other route of (O7 of
  * #290): the API refuses one driver or truck on two routes at once, and every
  * scheme these tests generate starts at the same time, so two tests crewing
- * the first route of theirs with the seeded crew would book it twice.
+ * the first route of theirs with the seeded crew would book it twice. The
+ * routes reach `PAST_THE_SEEDED_ROUTES`, so one of them is always free.
  */
 export async function routeWithCrewFree(api: APIRequestContext, routes: readonly ApiRoute[], crew: { driverId?: string; vehicleId?: string }): Promise<ApiRoute> {
   const window = { from: routes[0].operatingDate, to: routes[routes.length - 1].operatingDate }
