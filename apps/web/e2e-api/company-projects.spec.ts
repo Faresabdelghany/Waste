@@ -1,6 +1,7 @@
 // Settings › Company & projects on the Pilot (#744): the Company read-only,
 // and its Projects made through `POST /projects` and changed through
-// `PATCH /projects/:id` as the wire spells them. A new project is offered at
+// `PATCH /projects/:id` as the wire spells them, a new one in the company's
+// language, which the dialog does not ask. A new project is offered at
 // once by the pickers that read the person's projects (`/me`, read again
 // after the save) and by those that read the organisation's rows, and it is
 // there after a reload, in a record form's project picker too. A name the
@@ -11,7 +12,7 @@ import { uniqueName } from "./env"
 import { chainLanded, expect, test } from "./fixtures"
 import { answerOf, pick, toasts } from "./routes-support"
 
-type ApiProject = { id: string; name: string; kind: string; timezone: string; currency: string; language: string; weekend: string[]; holidayList: string | null; status: string }
+type ApiProject = { id: string; name: string; kind: string; timezone: string; currency: string; language: string; weekend: string[]; holidayList: string | null; status: string; paymentTermsDays: number; paymentReferenceScheme: string; weightTolerancePercent: number; holdForReview: boolean }
 
 test("a project is made and changed in Settings › Company & projects, offered by the pickers at once and kept after a reload", async ({ api, page }) => {
   test.setTimeout(120_000)
@@ -32,7 +33,9 @@ test("a project is made and changed in Settings › Company & projects, offered 
   await pick(dialog, page, "Kind", "Contract")
   await pick(dialog, page, "Timezone", "Africa/Cairo")
   await pick(dialog, page, "Currency", "EGP · Egyptian Pound")
-  await pick(dialog, page, "Language", "Arabic")
+  // The dialog asks no language, and none of what Finance & invoicing sets.
+  await expect(dialog.getByRole("combobox", { name: "Language" })).toHaveCount(0)
+  await expect(dialog.getByText("Invoicing and weighing")).toHaveCount(0)
   await dialog.getByRole("checkbox", { name: "Sunday" }).uncheck()
   await dialog.getByRole("checkbox", { name: "Friday" }).check()
   const [created] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
@@ -40,18 +43,16 @@ test("a project is made and changed in Settings › Company & projects, offered 
   expect(created.request().postDataJSON()).toEqual({
     name,
     kind: "Contract",
-    language: "ar",
+    // The company's own.
+    language: "da",
     currency: "EGP",
     timezone: "Africa/Cairo",
     weekend: ["friday", "saturday"],
     holidayList: null,
     status: "onboarding",
-    paymentTermsDays: 30,
-    paymentReferenceScheme: "none",
-    weightTolerancePercent: 5,
-    holdForReview: false,
   })
   const project = (await created.json()) as ApiProject
+  expect(project).toMatchObject({ language: "da", paymentTermsDays: 30, paymentReferenceScheme: "none", weightTolerancePercent: 5, holdForReview: false })
   await expect(toasts(page)).toContainText(`${name} added`)
   await expect(dialog).toBeHidden()
   const row = page.getByRole("row").filter({ hasText: name })
@@ -109,7 +110,6 @@ test("a project named as another of the company is the API's refusal, said over 
   await pick(dialog, page, "Kind", "Municipality")
   await pick(dialog, page, "Timezone", "Europe/Copenhagen")
   await pick(dialog, page, "Currency", "DKK · Danish Krone")
-  await pick(dialog, page, "Language", "Danish")
   const [refused] = await Promise.all([answerOf(page, "POST", "/projects"), dialog.getByRole("button", { name: "Add project" }).click()])
   expect(refused.status()).toBe(409)
   await expect(toasts(page)).toContainText('This company already has a project called "Copenhagen Central"')
