@@ -47,7 +47,7 @@ export const RESOURCES = workspaceSpec("resources", {
       description: "Office-facing registry for physical containers, their service configuration, agreements, and lifecycle history.",
       entityLabel: "Container",
       contextLabel: "Location",
-      valueLabel: "Fill level",
+      valueLabel: "Next collection",
       primaryAction: "Add container",
       lifecycle: ["Available", "On hold", "Future", "Ended", "Defect", "In storage", "In transit"],
       rules: [

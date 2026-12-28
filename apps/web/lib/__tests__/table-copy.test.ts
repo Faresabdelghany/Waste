@@ -87,7 +87,7 @@ describe("pageRangeLabel", () => {
 
 describe("emptyTableHint", () => {
   test("says a module's own why beneath an empty table with no rows at all, the narrowed hint while a search hides its rows, and nothing while its rows are awaited", () => {
-    const moduleHint = "A proposal needs 4 fill estimates for a container."
+    const moduleHint = "A row appears here once the first one is recorded."
     assert.equal(emptyTableHint({ narrowed: false, waiting: null, moduleHint }), moduleHint)
     assert.equal(emptyTableHint({ narrowed: true, waiting: null, moduleHint }), NARROWED_HINT)
     assert.equal(emptyTableHint({ narrowed: false, waiting: "Loading records…", moduleHint }), null)
