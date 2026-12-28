@@ -18,3 +18,10 @@ We decided on one stable Container identity with two context-owned records aroun
 
 - "Where is container 123" is answered from Asset State plus the current Service Placement, and the two cannot conflict.
 - Every UI action that moves a container maps to exactly one command, not to two independent form saves.
+
+## Amendment, 2026-12-28: a placement names a Property alone
+
+Shared Collection Points were removed with their whole feature on 2026-12-28 (`0138_shared_collection_points_removed`). A Container Service Placement names a Property, never a shared collection point, and always through a Subscription: the public placement at a point, which named no Subscription, went with them. The rest of this decision stands.
+
+- "Issue container into service" always takes a Subscription, so every placement has an Agreement behind it.
+- The placements, Subscriptions and stops that stood at a point were deleted by the migration, which refuses where an Invoice or a settlement line names a charge made at one.
