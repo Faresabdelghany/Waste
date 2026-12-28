@@ -1,7 +1,7 @@
 // Finance settings on the web (#291 C4w): on the Pilot, Settings › Finance &
 // invoicing is the API's — the company's invoice identity, saved through
-// `PATCH /company` as the wire spells it, and each project's payment terms
-// and reference scheme through `PATCH /projects/:id` — and a link to the
+// `PATCH /company` as the wire spells it, and each project's payment terms,
+// reference scheme and weight tolerance through `PATCH /projects/:id` — and a link to the
 // browser's pane opens it. A FIK scheme is not offered before the company
 // has a creditor number, and a malformed code is refused before the API is
 // asked. A customer's own terms are its form's. The company and the project
@@ -13,7 +13,7 @@ import { answerOf, toasts } from "./routes-support"
 import { projectNamed, type Project } from "./tester"
 
 type Company = { vatNumber: string | null; bankIban: string | null; bankBic: string | null; fikCreditorNumber: string | null }
-type ApiProject = Project & { paymentTermsDays: number; paymentReferenceScheme: string }
+type ApiProject = Project & { paymentTermsDays: number; paymentReferenceScheme: string; weightTolerancePercent: number }
 type Customer = { id: string; name: string; paymentTermsDays: number | null }
 
 const NO_IDENTITY: Company = { vatNumber: null, bankIban: null, bankBic: null, fikCreditorNumber: null }
@@ -26,7 +26,7 @@ test.describe("finance settings (#291 C4)", () => {
   })
 
   test.afterEach(async ({ api }) => {
-    const project = await api.patch(`/projects/${harbor.id}`, { data: { paymentTermsDays: 30, paymentReferenceScheme: "none" } })
+    const project = await api.patch(`/projects/${harbor.id}`, { data: { paymentTermsDays: 30, paymentReferenceScheme: "none", weightTolerancePercent: 5 } })
     expect(project.status(), await project.text()).toBe(200)
     const company = await api.patch("/company", { data: NO_IDENTITY })
     expect(company.status(), await company.text()).toBe(200)
@@ -49,7 +49,7 @@ test.describe("finance settings (#291 C4)", () => {
     await expect(page.getByRole("option", { name: "None" })).toBeEnabled()
   })
 
-  test("the company's identity is saved as the wire spells it, and a project's terms and FIK scheme read back in its row", async ({ api, page }) => {
+  test("the company's identity is saved as the wire spells it, and a project's terms, FIK scheme and weight tolerance read back in its row", async ({ api, page }) => {
     await page.goto("/settings?pane=finance-invoicing")
     await page.getByLabel("VAT number", { exact: true }).fill("dk 1234 5678")
     await page.getByLabel("IBAN", { exact: true }).fill("dk50 0040 0440 1162 43")
@@ -70,14 +70,18 @@ test.describe("finance settings (#291 C4)", () => {
     await dialog.getByLabel("Payment terms (days)").fill("14")
     await dialog.getByRole("combobox", { name: "Payment reference" }).click()
     await page.getByRole("option", { name: "FIK 71" }).click()
+    await dialog.getByLabel("Weight tolerance (%)").fill("0")
+    await expect(dialog.getByText("Weight tolerance is a whole percent from 1 to 100")).toBeVisible()
+    await dialog.getByLabel("Weight tolerance (%)").fill("8")
     const [patched] = await Promise.all([answerOf(page, "PATCH", `/projects/${harbor.id}`), dialog.getByRole("button", { name: "Save terms" }).click()])
     expect(patched.status(), await patched.text()).toBe(200)
-    expect(patched.request().postDataJSON()).toEqual({ paymentTermsDays: 14, paymentReferenceScheme: "fik-71" })
+    expect(patched.request().postDataJSON()).toEqual({ paymentTermsDays: 14, paymentReferenceScheme: "fik-71", weightTolerancePercent: 8 })
     await expect(toasts(page)).toContainText("Harbor Commercial's next invoices follow them.")
     const row = page.getByRole("row").filter({ hasText: "Harbor Commercial" })
     await expect(row).toContainText("14 days")
     await expect(row).toContainText("FIK 71")
-    expect((await (await api.get(`/projects/${harbor.id}`)).json()) as ApiProject).toMatchObject({ paymentTermsDays: 14, paymentReferenceScheme: "fik-71" })
+    await expect(row).toContainText("8%")
+    expect((await (await api.get(`/projects/${harbor.id}`)).json()) as ApiProject).toMatchObject({ paymentTermsDays: 14, paymentReferenceScheme: "fik-71", weightTolerancePercent: 8 })
 
     await page.getByLabel("FIK creditor number", { exact: true }).fill("")
     const [refused] = await Promise.all([answerOf(page, "PATCH", "/company"), page.getByRole("button", { name: "Save identity" }).click()])
