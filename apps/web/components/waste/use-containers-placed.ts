@@ -18,7 +18,7 @@ import { CONTAINER_PLACE_MODULES } from "@/lib/api/records/container-places"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { containersPlaced } from "@/lib/data/route-schemes"
 
-const [agreements, properties, shared, areas, master] = CONTAINER_PLACE_MODULES
+const [agreements, properties, areas, master] = CONTAINER_PLACE_MODULES
 
 export function useContainersPlaced(): boolean {
   const configured = useApiConfigured()
@@ -26,7 +26,6 @@ export function useContainersPlaced(): boolean {
   const through = [
     useServerModuleState(agreements.workspaceId, agreements.moduleId),
     useServerModuleState(properties.workspaceId, properties.moduleId),
-    useServerModuleState(shared.workspaceId, shared.moduleId),
     useServerModuleState(areas.workspaceId, areas.moduleId),
     useServerModuleState(master.workspaceId, master.moduleId),
   ]

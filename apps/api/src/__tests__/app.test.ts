@@ -584,7 +584,6 @@ describe("GET /openapi.json", () => {
     for (const [path, set] of [
       ["/properties/{id}/parties", "parties"],
       ["/property-groups/{id}/members", "members"],
-      ["/shared-collection-points/{id}/members", "members"],
     ] as const) {
       assert.deepEqual(document.paths[path].put.requestBody?.content["application/json"].schema.required, [set], path)
     }
@@ -595,7 +594,7 @@ describe("GET /openapi.json", () => {
 
     // A project-scoped list takes the project filter beside the page; a company-wide one does not.
     const byName = (operation: Operation) => (operation.parameters ?? []).map((parameter) => `${parameter.in}:${parameter.name}`)
-    for (const path of ["/service-frequencies", "/products", "/property-groups", "/shared-collection-points"]) {
+    for (const path of ["/service-frequencies", "/products", "/property-groups"]) {
       assert.deepEqual(byName(document.paths[path].get).sort(), ["query:cursor", "query:limit", "query:projectId"], path)
     }
     for (const path of ["/waste-fractions", "/container-types", "/customers"]) {
@@ -617,7 +616,6 @@ describe("GET /openapi.json", () => {
     assert.match(document.paths["/properties"].post.description ?? "", /a location outside the WGS 84 range is refused before the database sees it/)
     assert.match(document.paths["/properties/{id}/parties"].put.description ?? "", /Replaces the list in force today/)
     assert.match(document.paths["/property-groups/{id}/members"].put.description ?? "", /a property of the group's own project/)
-    assert.match(document.paths["/shared-collection-points"].post.description ?? "", /the place is the record/)
 
     // A write takes a JSON body, and it is the strict one the contracts spell.
     const required = (path: string) => document.paths[path].post.requestBody?.content["application/json"].schema.required
@@ -629,18 +627,8 @@ describe("GET /openapi.json", () => {
     // The address is typed or the register's (#291 C13): the body names one of the two, which the schema's refinement holds.
     assert.deepEqual(required("/properties"), ["projectId", "name", "kind"])
     assert.deepEqual(required("/property-groups"), ["projectId", "name", "purpose"])
-    assert.deepEqual(required("/shared-collection-points"), [
-      "projectId",
-      "name",
-      "kind",
-      "address",
-      "location",
-      "operatingModel",
-      "accessMode",
-      "billingMode",
-    ])
 
-    for (const path of ["/waste-fractions", "/products", "/customers", "/properties", "/property-groups", "/shared-collection-points"]) {
+    for (const path of ["/waste-fractions", "/products", "/customers", "/properties", "/property-groups"]) {
       const page = document.paths[path].get.responses["200"].content["application/json"].schema
       assert.deepEqual(page.required, ["items", "nextCursor"], path)
       assert.equal(page.properties?.items.type, "array", path)
@@ -669,7 +657,6 @@ describe("GET /openapi.json", () => {
       "query:limit",
       "query:projectId",
       "query:propertyId",
-      "query:sharedCollectionPointId",
       "query:subscriptionId",
       "query:validOn",
     ])
@@ -679,7 +666,7 @@ describe("GET /openapi.json", () => {
     assert.match(document.paths["/agreements"].post.description ?? "", /a number may name a later agreement once the earlier one has ended/)
     assert.match(document.paths["/agreements"].get.description ?? "", /holds or pays for/)
     assert.match(document.paths["/agreements/{id}"].patch.description ?? "", /a shortening that would strand one is refused \(409\)/)
-    assert.match(document.paths["/agreements/{id}/subscriptions"].post.description ?? "", /exactly one of `propertyId` and `sharedCollectionPointId`/)
+    assert.match(document.paths["/agreements/{id}/subscriptions"].post.description ?? "", /The place is the property `propertyId` names/)
     assert.match(document.paths["/subscriptions/{id}"].patch.description ?? "", /The product and the place do not change/)
     assert.match(document.paths["/containers"].post.description ?? "", /unique across the company, not inside a project/)
     assert.match(document.paths["/containers/{id}/placements"].post.description ?? "", /one container serves in one place at a time/)
@@ -689,9 +676,9 @@ describe("GET /openapi.json", () => {
     // A write takes a JSON body, and it is the strict one the contracts spell.
     const required = (path: string) => document.paths[path].post.requestBody?.content["application/json"].schema.required
     assert.deepEqual(required("/agreements"), ["projectId", "number", "customerId", "payerCustomerId", "billingCadence", "currency", "validFrom"])
-    assert.deepEqual(required("/agreements/{id}/subscriptions"), ["productId", "validFrom"])
+    assert.deepEqual(required("/agreements/{id}/subscriptions"), ["productId", "propertyId", "validFrom"])
     assert.deepEqual(required("/containers"), ["projectId", "label", "containerTypeId"])
-    assert.deepEqual(required("/containers/{id}/placements"), ["wasteFractionId", "validFrom"], "a subscription or a public placement's point, exactly one (M12 of #293)")
+    assert.deepEqual(required("/containers/{id}/placements"), ["subscriptionId", "wasteFractionId", "validFrom"])
 
     for (const path of ["/agreements", "/agreements/{id}/subscriptions", "/containers", "/placements"]) {
       const page = document.paths[path].get.responses["200"].content["application/json"].schema
@@ -741,7 +728,7 @@ describe("GET /openapi.json", () => {
     assert.deepEqual(required("/containers/{id}/transfer"), ["warehouseId"])
     assert.deepEqual(required("/containers/{id}/decommission"), ["decommissionReasonId"])
     assert.deepEqual(required("/containers/{id}/adjust"), ["toKind", "reason"])
-    assert.deepEqual(required("/containers/{id}/placements"), ["wasteFractionId", "validFrom"], "a subscription or a public placement's point, exactly one (M12 of #293)")
+    assert.deepEqual(required("/containers/{id}/placements"), ["subscriptionId", "wasteFractionId", "validFrom"])
     assert.ok(Object.keys(document.paths["/containers/{id}/placements"].post.requestBody?.content["application/json"].schema.properties ?? {}).includes("occurredAt"))
 
     for (const path of ["/containers/{id}/movements", "/stock-movements"]) {

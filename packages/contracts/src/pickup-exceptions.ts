@@ -146,7 +146,6 @@ export const PickupException = z.object({
   origin: PickupOrigin,
   service: PickupService,
   propertyId: Id.nullable(),
-  sharedCollectionPointId: Id.nullable(),
   /** The latest proof recording the outcome — the driver's, or the office's correction; null where none was recorded. */
   evidenceProofId: Id.nullable(),
   /** Null where no rule governs it, or it is no chargeable exception: the office's stop or a work order. */

@@ -200,8 +200,6 @@ export type PickupEventFacts<Row extends PriceRow = PriceRow> = {
   liveEvent: LiveEventFacts | null
   /** The stop's service: an emptying, or a work order the office booked (O3 of #290). */
   service: PickupService
-  /** Whether the container stood under a public placement on the service date (M12 of #293): a litter or dog bin the project's contract pays for, with no subscription and so no payer, whose collection and exception are charged to nobody. */
-  publicService: boolean
   /** A bulky collection's charge (O11 of #290): its booking's product, with the agreement it charges and its pricing; null for every other stop, and for a booking cancelled. */
   job: JobChargeFacts<Row> | null
   /** The stop as a Pickup Exception (#293 M5); null where it is none the rules may charge. */
@@ -386,10 +384,8 @@ function jobDraft<Row extends PriceRow>(facts: PickupEventFacts<Row>, labels: Pr
   return { ...base, agreementId: job.agreement.id, subscriptionId: null, productId: job.product.id, price: outcome.price, blockReason: outcome.blockReason }
 }
 
-/** A completed pickup's event: nothing for a stop of public service, a bulky collection's job for a stop the office added, blocked with `no-subscription` where no placement was valid, nothing under a `month` product, otherwise priced by the resolver or blocked with the reason that stood in the way. */
+/** A completed pickup's event: a bulky collection's job for a stop the office added, blocked with `no-subscription` where no placement was valid, nothing under a `month` product, otherwise priced by the resolver or blocked with the reason that stood in the way. */
 function pickupDraft<Row extends PriceRow>(facts: PickupEventFacts<Row>, labels: PriceLabels): BillableEventDraft | undefined {
-  // Public service is the contract's, not a lift's: nothing to record, rather than a blocked `no-subscription` event in Finance's queue.
-  if (facts.publicService) return undefined
   // The office's extra collection (#111) — a re-collection, a container added to a route, an address-only stop — is not a pickup charge; its billable event is the follow-up's, and a work order is no charge either. A bulky collection is a job (O11 of #290).
   if (facts.origin === "office") return jobDraft(facts, labels)
   const links: BillableEventLinks = { ...NO_LINKS, routeId: facts.routeId, pickupId: facts.pickupId }
@@ -498,7 +494,6 @@ const isPickupEvent = <Row extends PriceRow>(event: EventFacts<Row>): event is P
 
 /** A Pickup Exception's charge at the step the rules judged: nothing while free or ungoverned, blocked `no-subscription` with no placement, otherwise priced on the service date under the placement's agreement. */
 function exceptionDraft<Row extends PriceRow>(event: PickupEventFacts<Row>, labels: PriceLabels): BillableEventDraft | undefined {
-  if (event.publicService) return undefined
   const exception = event.exception
   const judgement = exception?.judgement ?? null
   if (exception === null || judgement === null || judgement.free || judgement.productId === null) return undefined

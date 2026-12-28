@@ -2,13 +2,12 @@
 // @waste/domain/execution/bulky): the Bulky Bookings, and the days a place
 // may be booked on. The routes are apps/api/src/routes/bulky-bookings.ts.
 //
-// A booking names its customer, the place (one of two), the agreement it is
-// made under, the day, the fraction and the items; the area is the server's,
-// read from the place and the day. Its status is a reading, and its stop the
+// A booking names its customer, the property, the agreement it is made
+// under, the day, the fraction and the items; the area is the server's, read
+// from the property and the day. Its status is a reading, and its stop the
 // office's Add stop (`PickupAdd.bulkyBookingId`).
-import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, ONE_PLACE, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
+import { BULKY_ITEM_QUANTITY_MAX, BULKY_ITEMS_MAX, BULKY_WINDOW_DAYS_MAX, WINDOW_TOO_WIDE } from "@waste/domain/execution/bulky"
 import { BULKY_BOOKING_STATUSES } from "@waste/domain/execution/vocabulary"
-import { placesNamed } from "@waste/domain/registry/served-places"
 import * as z from "zod"
 
 import { IsoDate, IsoDateTime } from "./dates"
@@ -39,8 +38,7 @@ export const BulkyBooking = z.object({
   projectId: Id,
   customerId: Id,
   agreementId: Id,
-  propertyId: Id.nullable(),
-  sharedCollectionPointId: Id.nullable(),
+  propertyId: Id,
   wasteFractionId: Id,
   day: IsoDate,
   items: z.array(BulkyItem),
@@ -60,24 +58,21 @@ export const BulkyBooking = z.object({
 })
 export type BulkyBooking = z.infer<typeof BulkyBooking>
 
-const onePlace = (body: { propertyId?: string | null; sharedCollectionPointId?: string | null }): boolean => placesNamed(body) === 1
-
-/** `POST /bulky-bookings`: the customer, the place, the agreement, the day, the fraction and the items. A patch moves a booked booking's day, judged again, replaces its items whole, or changes its note. */
+/** `POST /bulky-bookings`: the customer, the property, the agreement, the day, the fraction and the items. A patch moves a booked booking's day, judged again, replaces its items whole, or changes its note. */
 const bulkyBookingBodies = resourceBodies(
   {
     customerId: Id,
     agreementId: Id,
-    propertyId: Id.nullable().optional(),
-    sharedCollectionPointId: Id.nullable().optional(),
+    propertyId: Id,
     wasteFractionId: Id,
     day: IsoDate,
     items: Items,
     note: Paragraph.nullable().optional(),
   },
-  { createOnly: { customerId: true, agreementId: true, propertyId: true, sharedCollectionPointId: true, wasteFractionId: true } },
+  { createOnly: { customerId: true, agreementId: true, propertyId: true, wasteFractionId: true } },
 )
 
-export const BulkyBookingCreate = bulkyBookingBodies.create.refine(onePlace, { message: ONE_PLACE, path: ["propertyId"] })
+export const BulkyBookingCreate = bulkyBookingBodies.create
 export type BulkyBookingCreate = z.infer<typeof BulkyBookingCreate>
 
 export const BulkyBookingPatch = bulkyBookingBodies.patch
@@ -93,7 +88,6 @@ export const BulkyBookingListQuery = dayWindow(
     status: BulkyBookingStatus.optional(),
     customerId: Id.optional(),
     propertyId: Id.optional(),
-    sharedCollectionPointId: Id.optional(),
     planningAreaId: Id.optional(),
   }),
 )
@@ -101,13 +95,10 @@ export type BulkyBookingListQuery = z.infer<typeof BulkyBookingListQuery>
 
 /** `GET /bulky-bookings/availability`: the place, optionally under the project it is of, and the window of days, both ends included. */
 export const BulkyAvailabilityQuery = requiredDayWindow(
-  z
-    .strictObject({
-      projectId: Id.optional(),
-      propertyId: Id.optional(),
-      sharedCollectionPointId: Id.optional(),
-    })
-    .refine(onePlace, { message: ONE_PLACE, path: ["propertyId"] }),
+  z.strictObject({
+    projectId: Id.optional(),
+    propertyId: Id,
+  }),
   { maxDays: { days: BULKY_WINDOW_DAYS_MAX, tooLong: WINDOW_TOO_WIDE } },
 )
 export type BulkyAvailabilityQuery = z.infer<typeof BulkyAvailabilityQuery>

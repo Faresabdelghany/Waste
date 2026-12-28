@@ -4,9 +4,8 @@
 //
 // `application` is current state, moved by command (APPLICATION_MOVES): its
 // kind, how it reached the office and when, the applicant's own words, and
-// its subject — the customer, and the property or the shared collection
-// point and the subscription it concerns where it names them, one place at
-// most. Its `number` is the company's running count, what a letter quotes,
+// its subject — the customer, and the property and the subscription it
+// concerns where it names them. Its `number` is the company's running count, what a letter quotes,
 // taken as the highest plus one under the company's row lock rather than a
 // counter on the company, whose audit trigger would otherwise need writing
 // again. Whether a decision is in force is a reading of its period, never a
@@ -30,7 +29,7 @@ import { userAccount } from "./access"
 import { subscription } from "./agreements"
 import { oneOf } from "./checks"
 import { id, projectScoped, recorded, timestamps } from "./columns"
-import { customer, property, sharedCollectionPoint } from "./customers"
+import { customer, property } from "./customers"
 import { company, project } from "./organisation"
 import { policies } from "./policies"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique } from "./references"
@@ -50,7 +49,6 @@ export const application = wms.table(
     receivedOn: date().notNull(),
     customerId: uuid().notNull(),
     propertyId: uuid(),
-    sharedCollectionPointId: uuid(),
     subscriptionId: uuid(),
     /** What the customer asks, in their own words or the office's note of them. */
     statement: text().notNull(),
@@ -60,19 +58,16 @@ export const application = wms.table(
     tenantReference(t, [t.projectId], project),
     tenantReference(t, [t.customerId], customer),
     projectReference(t, [t.propertyId], property),
-    projectReference(t, [t.sharedCollectionPointId], sharedCollectionPoint),
     projectReference(t, [t.subscriptionId], subscription),
     projectKey(t),
     tenantUnique(t, t.number),
     oneOf(t.kind),
     oneOf(t.status),
     oneOf(t.channel),
-    check(tableObjectName(t.id.table, "one_place", "application"), sql`${t.propertyId} is null or ${t.sharedCollectionPointId} is null`),
     check(tableObjectName(t.id.table, "statement_given", "application"), sql`length(btrim(${t.statement})) > 0`),
     tenantIndex(t, t.projectId),
     tenantIndex(t, t.customerId),
     tenantIndex(t, t.propertyId),
-    tenantIndex(t, t.sharedCollectionPointId),
     tenantIndex(t, t.subscriptionId),
   ],
 )

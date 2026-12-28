@@ -13,17 +13,17 @@
 // from the server's), then the kind the form stamped on a row made this
 // session, before the API has answered (`recordKind`, `ofKind`).
 //
-// The agreement's form is the registry's own (business-form-schemas-customers-
-// resources.ts), trimmed on the API to what the wire takes, its price list
-// picked from the lists of `commercial.price-rows` in the agreement's
-// project and currency (#291). The subscription's is here, the module's
-// second form: an agreement fixed to the row the person chose "Add
-// subscription" on, a product and a place, a quantity and a period, each
-// picked from its switched module (`commercial.products`, slice 10;
-// `customers.properties`, `customers.shared`, slice 9b) among the rows of the
-// agreement's project. A row the store does not hold is still named by an id
-// chip — `product-<uuid>`, or the bare id — and `referencedId` is the one
-// reading of a chip.
+// The agreement's form is the registry's own
+// (business-form-schemas-customers-resources.ts), trimmed on the API to what
+// the wire takes, its price list picked from the lists of
+// `commercial.price-rows` in the agreement's project and currency (#291). The
+// subscription's is here, the module's second form: an agreement fixed to the
+// row the person chose "Add subscription" on, a product and a property, a
+// quantity and a period, each picked from its switched module
+// (`commercial.products`, slice 10; `customers.properties`, slice 9b) among the
+// rows of the agreement's project. A row the store does not hold is still named
+// by an id chip — `product-<uuid>`, or the bare id — and `referencedId` is the
+// one reading of a chip.
 import { moduleAt } from "@/lib/modules/keys"
 import { agreementTakesChanges } from "@waste/domain/registry/lifecycles"
 import { AGREEMENT_STATUSES } from "@waste/domain/registry/vocabulary"
@@ -32,7 +32,7 @@ import { ofKind, statusToken } from "@/lib/records/fields"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormSection, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { isPriceListRecord, PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "./commercial"
-import { NO_SERVED_PROPERTY, NO_SERVING_POINT, SERVED_PROPERTIES, SERVING_POINTS } from "./referable"
+import { NO_SERVED_PROPERTY, SERVED_PROPERTIES } from "./referable"
 
 /** Where the agreements live — the one seam callers resolve the module through. */
 export const AGREEMENTS_MODULE = moduleAt("customers.agreements")
@@ -48,7 +48,6 @@ export const SUBSCRIPTION_RECORD_KIND = "Subscription"
 /** The id prefixes a row of another module carries, and its chip while the store does not hold it: the fixtures' own, so a fixture row and a chip read alike. */
 export const PRODUCT_PREFIX = "product"
 export const PROPERTY_PREFIX = "property"
-export const SHARED_POINT_PREFIX = "shared-point"
 export const PRICE_LIST_PREFIX = "price-list"
 
 export const isSubscriptionRecord: (record: Pick<BusinessRecord, "id" | "recordKind">) => boolean = ofKind(SUBSCRIPTION_PREFIX, [SUBSCRIPTION_RECORD_KIND])
@@ -89,7 +88,7 @@ export function referencedId(value: string | undefined, prefix: string): string 
  * is a row of its own on the API, added under a saved agreement) and the
  * container (a placement's, Resources').
  */
-const FIXTURE_ONLY_AGREEMENT_FIELDS: ReadonlySet<string> = new Set(["source", "agreementTemplate", "propertyId", "propertyGroupId", "sharedPointId", "productId", "containerId"])
+const FIXTURE_ONLY_AGREEMENT_FIELDS: ReadonlySet<string> = new Set(["source", "agreementTemplate", "propertyId", "propertyGroupId", "productId", "containerId"])
 
 /** What the section that held the initial subscription is called once the price list and the notes alone remain. */
 const NOTES_SECTION = "initial-service"
@@ -187,8 +186,8 @@ export function agreementFills(fieldId: string, values: BusinessFormValues, proj
  * The project a subscription form's pickers offer rows of: the subscription
  * form has no project field, so the dialog keeps none of the values it was
  * opened with but its fields, and the project is the picked agreement's, as
- * the API holds it — its product, its property and its point are refused
- * from any other (#748).
+ * the API holds it — its product and its property are refused from any
+ * other (#748).
  */
 export function subscriptionProjectOf(values: BusinessFormValues, agreements: readonly BusinessRecord[]): string | undefined {
   const agreementId = valueOf(values, "agreementId")
@@ -200,25 +199,20 @@ export function subscriptionProductOptions(records: readonly BusinessRecord[], v
   return records.filter((record) => project === undefined || !record.projectIds?.length || record.projectIds.includes(project)).map(optionOf)
 }
 
-const PLACE_KINDS = [
-  { value: "property", label: "A property" },
-  { value: "shared-point", label: "A shared collection point" },
-] as const
-
 /** What a subscription whose last day in force comes before its first is refused with, at the field. */
 export const SUBSCRIPTION_ENDS_BEFORE_IT_STARTS = "Valid to comes on or after Valid from."
 
 /**
  * The create form, opened from an agreement's "Add subscription": the
  * agreement read-only, since it is the row the person chose, and the product
- * and the place picked.
+ * and the property picked.
  */
 export const subscriptionFormSchema: BusinessFormSchema = {
   key: `${AGREEMENTS_MODULE.workspaceId}.${AGREEMENTS_MODULE.moduleId}`,
   mode: "create",
   recordKind: SUBSCRIPTION_RECORD_KIND,
   title: "Add subscription",
-  description: "One product delivered at one place under the agreement, for a period inside the agreement's.",
+  description: "One product delivered at one property under the agreement, for a period inside the agreement's.",
   submitLabel: "Add subscription",
   contextFieldIds: ["agreementId"],
   // A refused create is told by this name, never by the minute it was made (#748).
@@ -230,11 +224,8 @@ export const subscriptionFormSchema: BusinessFormSchema = {
       fields: [
         { id: "agreementId", label: "Agreement", type: "select", required: true, readOnly: true, relation: AGREEMENTS_MODULE },
         { id: "productId", label: "Product", type: "select", required: true, relation: PRODUCTS_MODULE, description: "Only an active product can be subscribed to." },
-        // One place, its kind chosen first: the other kind's picker is hidden, and a hidden field is not submitted, so a pick is taken back by choosing the other kind.
-        { id: "placeKind", label: "Delivered at", type: "select", required: true, defaultValue: "property", options: PLACE_KINDS, description: "A subscription is delivered at one place: a property or a shared collection point." },
-        // The places of the agreement's project the API takes a new subscription at (#748): an active property, an open or restricted point.
-        { id: "propertyId", label: "Property", type: "select", relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, visibleWhen: { fieldId: "placeKind", equals: "property" }, requiredWhen: { fieldId: "placeKind", equals: "property" } },
-        { id: "sharedPointId", label: "Shared collection point", type: "select", relation: SERVING_POINTS, emptyLabel: NO_SERVING_POINT, visibleWhen: { fieldId: "placeKind", equals: "shared-point" }, requiredWhen: { fieldId: "placeKind", equals: "shared-point" } },
+        // The properties of the agreement's project the API takes a new subscription at (#748): the active ones.
+        { id: "propertyId", label: "Property", type: "select", required: true, relation: SERVED_PROPERTIES, emptyLabel: NO_SERVED_PROPERTY, description: "Where the product is delivered." },
         { id: "quantity", label: "Quantity", type: "number", min: 1, defaultValue: "1" },
         { id: "validFrom", label: "Valid from", type: "date", required: true },
         { id: "validTo", label: "Valid to", type: "date", description: "The last day in force; blank while it runs. Inside the agreement's period." },
@@ -270,7 +261,7 @@ export function subscriptionFormSchemaFor(productsViewed: boolean): BusinessForm
 }
 
 /** The fields the edit form shows by name in place of a picker, under the record's key for the name (lib/api/records/agreements.ts). */
-const SHOWN_BY_NAME: Readonly<Record<string, string>> = { productId: "productName", propertyId: "propertyName", sharedPointId: "sharedPointName" }
+const SHOWN_BY_NAME: Readonly<Record<string, string>> = { productId: "productName", propertyId: "propertyName" }
 
 /** A picked row on the edit form: shown by its name, not picked — a read-only picker would still be held to the rows its module offers, and an edit refused while that module is not ready. */
 function shownByName(field: BusinessFormField, id: string): BusinessFormField {
@@ -286,14 +277,14 @@ function shownByName(field: BusinessFormField, id: string): BusinessFormField {
 export const subscriptionEditSchema: BusinessFormSchema = {
   ...subscriptionFormSchema,
   title: "Edit subscription",
-  description: "Change the quantity or the period. The product and the place do not move: end this subscription and add another.",
+  description: "Change the quantity or the period. The product and the property do not move: end this subscription and add another.",
   submitLabel: "Save subscription",
   sections: subscriptionFormSchema.sections.map((section) => ({
     ...section,
     fields: section.fields.map((field) => {
       const shown = SHOWN_BY_NAME[field.id]
       if (shown !== undefined) return shownByName(field, shown)
-      return ["agreementId", "placeKind"].includes(field.id) ? { ...field, readOnly: true } : field
+      return field.id === "agreementId" ? { ...field, readOnly: true } : field
     }),
   })),
 }

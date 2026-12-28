@@ -7,8 +7,7 @@
 // A rule never charges: its ticket names the property alone, no agreement
 // and no stop, so Finance finds nothing to bill on its completion.
 //
-// An emptying is a completed stop whose service is `empty`, at a property (a
-// shared collection point is nobody's property), counted in the period its
+// An emptying is a completed stop whose service is `empty`, at a property, counted in the period its
 // route's service date lies in — the day billing counts it on, so a
 // holiday-shifted collection counts where its invoice line does.
 //

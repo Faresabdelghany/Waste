@@ -213,7 +213,7 @@ describe("a column its form names otherwise (QA of #705)", () => {
       { label: "Verdict", before: "Compliant", after: "Major finding" },
       { label: "Legacy note", before: "Gate on the left", after: "Gate on the right" },
     ])
-    assert.equal(fieldIdOf("shared_collection_point_id"), "sharedCollectionPointId")
+    assert.equal(fieldIdOf("waste_fraction_id"), "wasteFractionId")
   })
 })
 

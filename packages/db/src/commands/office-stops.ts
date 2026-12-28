@@ -1,7 +1,7 @@
 // The office's stop on a route (#111), written once for every door that adds
 // one: Add stop and a move onto the route (apps/api's routes/pickups.ts and
-// routes/stop-moves.ts), the fill-driven emptying (commands/fill-emptying.ts)
-// and a ticket type's plan in a route (commands/ticket-automation.ts). Each
+// routes/stop-moves.ts) and a ticket type's plan in a route
+// (commands/ticket-automation.ts). Each
 // door locks the route, holds it to an open order (`orderIsOpen`), reads the
 // stop's place — for a container, its placement in force on the route's
 // service date (`placementInForce`) — and judges what is its own; then the
@@ -34,7 +34,6 @@ export type OfficeStopDraft = {
   service: PickupService
   containerId: string | null
   propertyId: string | null
-  sharedCollectionPointId: string | null
   location?: FlatPoint | null
   wasteFractionId: string
   note: string | null

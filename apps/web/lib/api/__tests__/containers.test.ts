@@ -64,7 +64,6 @@ const placed: ContainerServicePlacement = {
   projectId: copenhagen.id,
   containerId: bin91007.id,
   subscriptionId,
-  sharedCollectionPointId: null,
   wasteFractionId: residual.id,
   serviceFrequencyId: null,
   effectiveServiceFrequencyId: null,
@@ -209,7 +208,6 @@ describe("a container", () => {
       warehouseId: "",
       placementId: placed.id,
       subscriptionId: `subscription-${subscriptionId}`,
-      sharedPointId: "",
       wasteFraction: masterRecords[0].id,
       serviceFrequencyId: "",
       [PROMISED_RATE_KEY]: "",
@@ -431,7 +429,6 @@ describe("the container's commands", () => {
 
   test("a command's refusal names the field its form asked, the wire's validTo by the last day in service", () => {
     assert.equal(problemSentence(labelled(problem400("validTo", "Ends after it began"), CONTAINER_COMMANDS.return.labels)), "Last day in service: Ends after it began")
-    assert.equal(problemSentence(labelled(problem400("sharedCollectionPointId", "Not open to the public"), CONTAINER_COMMANDS.issue.labels)), "Shared point: Not open to the public")
     assert.equal(problemSentence(labelled(problem400("warehouseId", "No such warehouse"), CONTAINER_COMMANDS.receive.labels)), "Warehouse: No such warehouse")
   })
 

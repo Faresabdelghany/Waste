@@ -44,10 +44,6 @@ type ContainerProfile = {
   serviceFrequency: string
   calendar: string
   routeScheme: string
-  fillLevel: string
-  sensor: string
-  battery: string
-  lastMeasurement: string
   ownership: string
   rfid: string
   group: string
@@ -121,10 +117,6 @@ function profileFor(record: BusinessRecord): ContainerProfile {
       fact(record, "Service frequency", fact(record, "Pickup setting", text("pickupSetting"))),
     calendar: canonicalCalendarName(fact(record, "Collection calendar", text("collectionCalendar"))) ?? "—",
     routeScheme: fact(record, "Route scheme", text("routeScheme")),
-    fillLevel: fact(record, "Fill level", record.value),
-    sensor: fact(record, "Sensor", text("sensorIdentifier") || "None"),
-    battery: fact(record, "Battery"),
-    lastMeasurement: fact(record, "Last measurement", record.updated),
     ownership: fact(record, "Ownership", text("ownership")),
     rfid: fact(record, "RFID", text("rfid")),
     group: fact(record, "Group"),
@@ -247,23 +239,6 @@ export function ContainerDetailsSheet({
                   </DetailSection>
                   <DetailSection title="Route">
                     <FactGrid record={record} labels={["Route scheme", "Vehicle"]} />
-                  </DetailSection>
-                  <DetailSection title="Sensors">
-                    <FactGrid record={record} labels={["Sensor", "Measurement setting", "Battery", "RSSI", "Fill level", "Last measurement", "Full threshold"]} />
-                    {profile.sensor !== "None" && profile.sensor !== "Not fitted" ? (
-                      <div className="rounded-lg border border-border/60 bg-muted/20 p-4">
-                        <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Fill level, last 24 hours</span><span>{profile.lastMeasurement}</span>
-                        </div>
-                        <div className="flex h-24 items-end gap-2">
-                          {[48, 54, 61, 68, 72, 79, Number(profile.fillLevel.match(/\d+/)?.[0] ?? 87)].map((height, index) => (
-                            <div key={`${height}-${index}`} className="flex-1 rounded-t bg-primary/70" style={{ height: `${Math.max(8, height)}%` }} />
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-warning-foreground">No sensor is paired. Fill percentage defaults to 100% in backend calculations.</p>
-                    )}
                   </DetailSection>
                   <DetailSection title="Others">
                     <p className="text-sm text-muted-foreground">{record.description}</p>

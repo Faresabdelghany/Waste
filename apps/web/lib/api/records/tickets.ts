@@ -30,9 +30,9 @@
 // stop's record (M6 of #293) is a command, since it may complete the case:
 // the API answers the ticket with its history, which replaces the row.
 //
-// Relations by web id through the store's resolver, the nine links each
+// Relations by web id through the store's resolver, the eight links each
 // under its module's prefix: a route and a pickup (#179), a container (5b),
-// a property and a shared point (9b), a customer, an agreement (9a), a
+// a property (9b), a customer, an agreement (9a), a
 // driver (5a) and the parent ticket, by name once loaded and as an id chip
 // until then; the assignee is a User Account of Users & roles. The assignee's
 // server id rides beside its web id (`ASSIGNEE_ACCOUNT_KEY`), since what the
@@ -47,7 +47,7 @@ import { isBillableResolution, OFFICE_TICKET_SOURCES, TICKET_COMMANDS, TICKET_KI
 
 import { isAgreementRecord } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { isPropertyRecord, isSharedPointRecord, NO_ONE } from "@/lib/data/properties"
+import { isPropertyRecord, NO_ONE } from "@/lib/data/properties"
 import { TICKET_TEAM_PREFIX, TICKET_TYPE_PREFIX } from "@/lib/modules/configure"
 import { fieldValuesFromForm } from "@/lib/data/ticket-types"
 import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
@@ -84,7 +84,7 @@ export function ticketOpened(record: Pick<BusinessRecord, "name" | "facts" | "st
 }
 
 /** The links the module's "Customer · property" column shows, in its order: whom and where a case is about. */
-const CONTEXT_LINKS: ReadonlyArray<keyof TicketLinks> = ["customerId", "propertyId", "sharedCollectionPointId"]
+const CONTEXT_LINKS: ReadonlyArray<keyof TicketLinks> = ["customerId", "propertyId"]
 
 /** The submitted value a ticket record carries its type's fields' values under (#545 of #544): the wire's object as JSON, which an edit of the fields replaces and the patch reads the change of. */
 export const TICKET_FIELD_VALUES_KEY = "fieldValuesJson"
@@ -109,14 +109,13 @@ export const TICKET_LINKS: ReadonlyArray<readonly [keyof TicketLinks, string, st
   ["pickupId", "pickup", "Pickup", pickupAdapter.owns],
   ["containerId", "asset", "Container", containerAdapter.owns],
   ["propertyId", "property", "Property", isPropertyRecord],
-  ["sharedCollectionPointId", "shared-point", "Shared point", isSharedPointRecord],
   ["customerId", "customer", "Customer", isCustomer],
   ["agreementId", "agreement", "Agreement", isAgreementRecord],
   ["driverId", "driver", "Driver", driverAdapter.owns],
   ["parentTicketId", TICKET_PREFIX, "Parent ticket", isTicketRecord],
 ]
 
-/** The links a ticket's body may name. The office's forms ask for five of them (`TICKET_LINK_KEYS`), the stop among its route's (M6 of #293); the customer, the agreement, a shared collection point and a parent are sent only where a record carries one. */
+/** The links a ticket's body may name. The office's forms ask for five of them (`TICKET_LINK_KEYS`), the stop among its route's (M6 of #293); the customer, the agreement and a parent are sent only where a record carries one. */
 export const OFFICE_TICKET_LINKS = TICKET_LINKS
 
 function projectOf(projectId: string, context: MappingContext): { webId: string; name?: string; timezone?: string } {

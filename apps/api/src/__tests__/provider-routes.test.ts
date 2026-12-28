@@ -17,7 +17,7 @@ import { DriverCommandReceipt } from "@waste/contracts/driver-commands"
 import { Page } from "@waste/contracts/pagination"
 import { WasteFraction } from "@waste/contracts/catalogue"
 import { Container } from "@waste/contracts/containers"
-import { Property, SharedCollectionPoint } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/customers"
 import { PickupDetail, PickupListItem } from "@waste/contracts/pickups"
 import { Plan, PlanDetail } from "@waste/contracts/plans"
 import { ProofObjectLinks } from "@waste/contracts/proof-objects"
@@ -317,10 +317,7 @@ describe("a Service Provider's reach on the routes and the pickups", { skip: dat
       const expected = async (stop: PickupListItem) => ({
         containerLabel: stop.containerId === null ? null : Container.parse(await ok(await olivia(`/containers/${stop.containerId}`))).label,
         wasteFractionName: fractions.find((fraction) => fraction.id === stop.wasteFractionId)?.name,
-        address:
-          stop.propertyId !== null
-            ? Property.parse(await ok(await olivia(`/properties/${stop.propertyId}`))).address
-            : SharedCollectionPoint.parse(await ok(await olivia(`/shared-collection-points/${stop.sharedCollectionPointId}`))).address,
+        address: Property.parse(await ok(await olivia(`/properties/${stop.propertyId}`))).address,
       })
       for (const stop of his) {
         assert.deepEqual({ containerLabel: stop.containerLabel, wasteFractionName: stop.wasteFractionName, address: stop.address }, await expected(stop), stop.id)

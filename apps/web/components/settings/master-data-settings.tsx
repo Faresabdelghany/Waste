@@ -92,8 +92,6 @@ function detailOf(record: BusinessRecord, kind: MasterDataKind): readonly string
       return [record.facts.Fractions ?? "Every fraction", ...(retired === undefined ? [] : [retired])]
     case "decommission-reason":
       return [record.facts.Code ?? "—", ...(retired === undefined ? [] : [retired])]
-    case "commodity-grade":
-      return [record.facts["Sorted from"] ?? "—", ...(retired === undefined ? [] : [retired])]
   }
 }
 
@@ -268,7 +266,7 @@ export function MasterDataSettings({ params }: SettingsPaneProps) {
             <TableHeader>
               <TableRow className="bg-muted/40 hover:bg-muted/40">
                 <TableHead>Name</TableHead>
-                <TableHead>{kind === "waste-fraction" ? "Key" : kind === "container-type" ? "Volume" : kind === "service-frequency" ? "Cadence" : kind === "contaminant-code" ? "Fractions" : kind === "decommission-reason" ? "Code" : kind === "commodity-grade" ? "Sorted from" : "Container types"}</TableHead>
+                <TableHead>{kind === "waste-fraction" ? "Key" : kind === "container-type" ? "Volume" : kind === "service-frequency" ? "Cadence" : kind === "contaminant-code" ? "Fractions" : kind === "decommission-reason" ? "Code" : "Container types"}</TableHead>
                 {kind === "waste-fraction" && <TableHead>Waste code</TableHead>}
                 <TableHead>Scope</TableHead>
                 <TableHead>Updated</TableHead>

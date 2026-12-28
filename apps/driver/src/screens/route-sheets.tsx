@@ -90,7 +90,7 @@ export function AddBody({ stop, actions, onAdd }: { stop: DriverPickup; actions:
   const said = recordedAt(stop)
   const tiles: { what: Addition; label: string; icon: Icon; value: string | undefined }[] = [
     { what: "weight", label: "Weight", icon: Scales, value: said.weight },
-    // A stop with a container is estimated (M23 of #293): what right-sizing reads; an address's sacks have no size to right-size.
+    // A stop with a container is estimated (M23 of #293); an address's sacks have no container to estimate.
     ...(stop.containerId === null ? [] : [{ what: "fill" as const, label: "Fill level", icon: Gauge, value: said.fill }]),
     ...(STOP_PHOTOS ? [{ what: "photo" as const, label: "Photo", icon: Camera, value: said.photo }] : []),
     { what: "note", label: "Note", icon: NotePencil, value: said.note },

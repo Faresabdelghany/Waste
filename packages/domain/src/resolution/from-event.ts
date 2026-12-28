@@ -72,7 +72,6 @@ export type PickupEventFacts = {
   pickupId: string
   containerId: string | null
   propertyId: string | null
-  sharedCollectionPointId: string | null
   /** What the stop was for (O3 of #290): an emptying, whose miss is a missed collection, or a work order, whose miss is the office's task; absent on an event from before the service. */
   service?: PickupService
   /** The pickup's reason on a skip or a failure, the proof's on a problem; null otherwise. */
@@ -167,7 +166,6 @@ export type TicketDraftLinks = {
   pickupId: string | null
   containerId: string | null
   propertyId: string | null
-  sharedCollectionPointId: string | null
   driverId: string | null
   customerId: string | null
   agreementId: string | null
@@ -275,7 +273,6 @@ const pickupLinks = (facts: PickupEventFacts, driverId: string | null): TicketDr
   pickupId: facts.pickupId,
   containerId: facts.containerId,
   propertyId: facts.propertyId,
-  sharedCollectionPointId: facts.sharedCollectionPointId,
   driverId,
   customerId: facts.customerId,
   agreementId: facts.agreementId,
@@ -287,7 +284,6 @@ const routeLinks = (routeId: string | null, driverId: string | null, pickupId: s
   pickupId,
   containerId: null,
   propertyId: null,
-  sharedCollectionPointId: null,
   driverId,
   customerId: null,
   agreementId: null,

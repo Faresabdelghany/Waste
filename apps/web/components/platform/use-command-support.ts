@@ -2,21 +2,21 @@
 // What the command surfaces share (Issue #181): the pickers their dialogs
 // name other modules' rows by — since #184 the customers, the properties and
 // the subscriptions too, their words in lib/data/place-pickers.ts, and since
-// #111 the containers and the shared points a route's added stop collects
+// #111 the containers a route's added stop collects
 // at, and since O5 of #290 the service provider a route's Assign names — whether a surface's own module and its forms'
 // modules have answered, a read of one row's appended history (a container's
 // ledger, an allocation's events) from the API, and opening a row made.
 //
-// A picker reads the module the store loaded: a switched module's rows once
-// the API has answered and nothing before (`useModuleRecords` on the Pilot),
-// a module not switched yet its fixtures, which the adapter then refuses by
-// name since the API holds no such row. A row is listed with its status
-// beside its name; a field whose relation names the statuses the API takes a
-// new reference in (`allowedStatuses`: a warehouse a movement arrives at, a
-// property or a point a subscription or a stop is delivered at) offers those
-// alone, of the form's project (`referableRows`, #746, #748) — a status gates
-// a new reference and never an existing one (#79), so the value a form opens
-// with stays offered, by its name.
+// A picker reads the module the store loaded: a switched module's rows once the
+// API has answered and nothing before (`useModuleRecords` on the Pilot), a
+// module not switched yet its fixtures, which the adapter then refuses by name
+// since the API holds no such row. A row is listed with its status beside its
+// name; a field whose relation names the statuses the API takes a new reference
+// in (`allowedStatuses`: a warehouse a movement arrives at, a property a
+// subscription or a stop is delivered at) offers those alone, of the form's
+// project (`referableRows`, #746, #748) — a status gates a new reference and
+// never an existing one (#79), so the value a form opens with stays offered, by
+// its name.
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
@@ -40,7 +40,7 @@ import { dayInTimezone } from "@waste/domain/clock"
 import { isIsoDate } from "@waste/domain/days"
 import { providerTakesNewWork, SERVICE_PROVIDERS_MODULE } from "@/lib/data/provider-money"
 import { STOP_AT_CONTAINER } from "@/lib/data/routes"
-import { CONTACTS_MODULE, pointTakesNewPlacements, PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { CONTACTS_MODULE, PROPERTIES_MODULE } from "@/lib/data/properties"
 import { moduleParams } from "@/lib/data/workspace-href"
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { NAME_AWAITED, NAME_UNKNOWN } from "@/lib/records/fields"
@@ -113,7 +113,7 @@ export type RelationPickers = {
   readyFor: (schema: BusinessFormSchema) => boolean
   /**
    * The options a relation field offers, by its id; a frequency, a member
-   * property, a container, a shared point, a vehicle, a trailer, a driver or a
+   * property, a container, a vehicle, a trailer, a driver or a
    * depot only of the project the form names (or `projectId`). `opened` is
    * what the dialog opened with, the one value kept offered though no row
    * holds it (`keptValue`): `{}` for a create. `issuing` is the container
@@ -136,7 +136,6 @@ export function useRelationPickers(): RelationPickers {
   const properties = useModuleRecords(PROPERTIES_MODULE.workspaceId, PROPERTIES_MODULE.moduleId)
   const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
   const containers = useModuleRecords(CONTAINERS_MODULE.workspaceId, CONTAINERS_MODULE.moduleId)
-  const points = useModuleRecords(SHARED_POINTS_MODULE.workspaceId, SHARED_POINTS_MODULE.moduleId)
   const providers = useModuleRecords(SERVICE_PROVIDERS_MODULE.workspaceId, SERVICE_PROVIDERS_MODULE.moduleId)
   const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
   // A role that does not view the organisation picks from `/me`'s projects (Issue #217).
@@ -153,7 +152,6 @@ export function useRelationPickers(): RelationPickers {
     [keyOf(PROPERTIES_MODULE), properties],
     [keyOf(AGREEMENTS_MODULE), agreements],
     [keyOf(CONTAINERS_MODULE), containers],
-    [keyOf(SHARED_POINTS_MODULE), points],
     [keyOf(SERVICE_PROVIDERS_MODULE), providers],
   ])
   const live = (records: readonly BusinessRecord[]) => records.filter((record) => !isSoftDeleted(record))
@@ -177,15 +175,10 @@ export function useRelationPickers(): RelationPickers {
     const ofProject = (records: readonly BusinessRecord[]) => referableRows(field, live(records), project)
     // A member property: the form's project's, since a set holds its own project's properties alone; a stop's, an active one (`allowedStatuses`).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(PROPERTIES_MODULE)) return rowOptions(ofProject(properties.records))
-    // A container or a shared point a route's added stop collects at (#111): the route's project's, with its status beside it; Add stop's container one its placement serves (`stopContainerRows`).
+    // A container a route's added stop collects at (#111): the route's project's, with its status beside it; Add stop's container one its placement serves (`stopContainerRows`).
     if (field.relation !== undefined && keyOf(field.relation) === keyOf(CONTAINERS_MODULE)) {
       const rows = ofProject(containers.records)
       return (field.id === "containerId" && values.stopAt === STOP_AT_CONTAINER ? stopContainerRows(rows, values.service) : rows).map((record) => optionOf(record, true))
-    }
-    // A placement's or a subscription's point (`sharedPointId`) is a new reference, which a draft or a closed point refuses, and so is a stop's (`allowedStatuses`); a ticket may name any.
-    if (field.relation !== undefined && keyOf(field.relation) === keyOf(SHARED_POINTS_MODULE)) {
-      const rows = ofProject(points.records)
-      return (field.id === "sharedPointId" ? rows.filter(pointTakesNewPlacements) : rows).map((record) => optionOf(record, true))
     }
     // A crew and a route's ends (#673): the vehicles, trailers, drivers and depots of the form's project, as the API takes them, and the company's unloading stations; a route's in the statuses the API takes (#759).
     const crew = fleetAndPlaceRows(field, fleetAndPlaces, project)

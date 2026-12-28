@@ -52,7 +52,6 @@ const pickupEvent = (kind: PickupEventFacts["kind"], values: Partial<PickupEvent
   placement: placement(),
   liveEvent: null,
   service: "empty",
-  publicService: false,
   job: null,
   exception: null,
   liveException: null,
@@ -512,27 +511,6 @@ describe("billableActionsFor an Unload's weight review (O28 of #290)", () => {
       ],
     )
     assert.deepEqual(weightActionsFor(weightEvent({ approved: false })), [])
-  })
-})
-
-describe("billableActionsFor a stop of public service (M12 of #293)", () => {
-  /** A container under a public placement on the service date: no subscription, so nothing a placement of a payer would price. */
-  const publicStop = (kind: PickupEventFacts["kind"], values: Partial<PickupEventFacts> = {}) => pickupEvent(kind, { publicService: true, placement: null, ...values })
-
-  test("records nothing for a public bin's collection, generated or the office's, completed or corrected to completed: the project's contract pays for public service, so Finance is handed no blocked no-subscription event", () => {
-    assert.deepEqual(billableActionsFor(publicStop("pickup-completed")), [])
-    assert.deepEqual(billableActionsFor(publicStop("pickup-corrected")), [])
-    assert.deepEqual(billableActionsFor(publicStop("pickup-completed", { origin: "office", service: "repair" })), [], "nor a work order at it")
-  })
-
-  test("charges no Pickup Exception at a public bin: there is no payer to charge", () => {
-    const exception: ExceptionFacts = { judgement: { ruleId: "rule", index: 1, free: false, productId: "fee" }, evidenceProofId: "proof", charge: null }
-    assert.deepEqual(billableActionsFor(publicStop("pickup-failed", { outcome: "failed", exception })), [])
-  })
-
-  test("leaves a subscribed stop as it was: the same container, no longer public, is a blocked no-subscription event where no placement was valid", () => {
-    const action = billableFor(pickupEvent("pickup-completed", { placement: null }))
-    assert.equal(action?.action === "record" ? action.draft.blockReason : undefined, "no-subscription")
   })
 })
 

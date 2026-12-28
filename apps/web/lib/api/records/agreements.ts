@@ -19,17 +19,16 @@
 // is a list of `commercial.price-rows`, read before this module (#291): the
 // list's web id on the record, `PROJECT_DEFAULT_LIST` for the wire's null.
 //
-// A subscription names its product and its place — a property or a shared
-// collection point, one of the two — by the rows of their switched modules
-// (slices 10 and 9b), read before this one: the web id on the record, the
-// name beside it for the edit form to show, and on a write the store's
-// resolver first, then a chip's or a bare id (`referencedId`) for a row the
-// store does not hold. No status is on the wire, so every move is refused;
-// the record's status is a reading of its period on the project's day
-// (Pending, Active, Expired), the same day the planning areas are read on.
+// A subscription names its product and its property by the rows of their
+// switched modules (slices 10 and 9b), read before this one: the web id on the
+// record, the name beside it for the edit form to show, and on a write the
+// store's resolver first, then a chip's or a bare id (`referencedId`) for a row
+// the store does not hold. No status is on the wire, so every move is refused;
+// the record's status is a reading of its period on the project's day (Pending,
+// Active, Expired), the same day the planning areas are read on.
 //
-// #79's gates are the API's: an inactive customer or payer on an agreement,
-// a draft product or an unserved place on a subscription come back as the
+// #79's gates are the API's: an inactive customer or payer on an agreement, a
+// draft product or an inactive property on a subscription come back as the
 // API's 409 sentence through the store's toast. The one refusal spelled here
 // beyond the form's own fields: the agreement form's "Initial subscription"
 // names a product the API takes only as a row of its own, so a create that
@@ -58,11 +57,10 @@ import type {
   SubscriptionPausePatch,
 } from "@waste/contracts/agreements"
 import type { SubscriptionMove, SubscriptionMoved } from "@waste/contracts/containers"
-import { ONE_PLACE } from "@waste/domain/registry/agreements"
 import { AGREEMENT_LIFECYCLE } from "@waste/domain/registry/lifecycles"
 import { AGREEMENT_STATUSES as WIRE_AGREEMENT_STATUSES, BILLING_CADENCES } from "@waste/domain/registry/vocabulary"
 
-import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
+import { AGREEMENT_PREFIX, AGREEMENT_RECORD_KIND, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PRICE_LIST_PREFIX, PRODUCT_PREFIX, PROJECT_DEFAULT_LIST, PROPERTY_PREFIX, referencedId, SUBSCRIPTION_PREFIX, SUBSCRIPTION_RECORD_KIND } from "@/lib/data/agreements"
 import { formLabels } from "@/lib/data/business-form-records"
 import { A_CURRENCY, currencyRefusal } from "@/lib/data/field-formats"
 import { type BusinessRecord } from "@/lib/data/business-modules"
@@ -404,9 +402,7 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
     const agreementWebId = agreement?.id ?? webIdOf(AGREEMENT_PREFIX, subscription.agreementId)
     const number = agreement === undefined ? agreementWebId : (typed(agreement, "agreementNumber") ?? agreement.name)
     const product = referenced(context, subscription.productId, PRODUCT_PREFIX)
-    const property = subscription.propertyId === null ? undefined : referenced(context, subscription.propertyId, PROPERTY_PREFIX)
-    const point = subscription.sharedCollectionPointId === null ? undefined : referenced(context, subscription.sharedCollectionPointId, SHARED_POINT_PREFIX)
-    const place = property ?? point
+    const property = referenced(context, subscription.propertyId, PROPERTY_PREFIX)
     const project = context.resolve.byServerId(subscription.projectId)
     const projectWebId = project?.id ?? webIdOf("project", subscription.projectId)
     const day = todayIn(context, project === undefined ? undefined : typed(project, "timezone"))
@@ -424,25 +420,22 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
         ...(agreement?.facts.Customer === undefined ? {} : { Customer: agreement.facts.Customer }),
         ...(agreement?.facts.Payer === undefined ? {} : { Payer: agreement.facts.Payer }),
         Product: product.name,
-        ...(property === undefined ? {} : { Property: property.name }),
-        ...(point === undefined ? {} : { "Shared collection point": point.name }),
+        Property: property.name,
         Quantity: String(subscription.quantity),
         "Valid from": subscription.validFrom,
         ...(lastDay === undefined ? {} : { "Valid to": lastDay }),
       },
-      related: [agreement?.name ?? agreementWebId, product.name, ...(place === undefined ? [] : [place.name])],
+      related: [agreement?.name ?? agreementWebId, product.name, property.name],
       projectIds: [projectWebId],
       recordKind: SUBSCRIPTION_RECORD_KIND,
       submittedValues: {
         agreementId: agreementWebId,
         projectId: projectWebId,
         productId: product.id,
-        // The names the edit form shows the product and the place by, since it picks neither (lib/data/agreements.ts).
+        // The names the edit form shows the product and the property by, since it picks neither (lib/data/agreements.ts).
         productName: product.name,
-        // Which of the form's two place pickers holds the place (lib/data/agreements.ts): the edit shows that one.
-        placeKind: point === undefined ? "property" : "shared-point",
-        ...(property === undefined ? {} : { propertyId: property.id, propertyName: property.name }),
-        ...(point === undefined ? {} : { sharedPointId: point.id, sharedPointName: point.name }),
+        propertyId: property.id,
+        propertyName: property.name,
         quantity: String(subscription.quantity),
         validFrom: subscription.validFrom,
         ...(lastDay === undefined ? {} : { validTo: lastDay }),
@@ -460,13 +453,8 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
     }
     const productId = chipServerId(typed(record, "productId"), PRODUCT_PREFIX, context)
     if (productId === undefined) return refusal("productId", "Pick a product")
-    const propertyText = typed(record, "propertyId")
-    const pointText = typed(record, "sharedPointId")
-    if ((propertyText === undefined) === (pointText === undefined)) return refusal("propertyId", ONE_PLACE)
-    const propertyId = chipServerId(propertyText, PROPERTY_PREFIX, context)
-    if (propertyText !== undefined && propertyId === undefined) return refusal("propertyId", "Pick a property")
-    const sharedCollectionPointId = chipServerId(pointText, SHARED_POINT_PREFIX, context)
-    if (pointText !== undefined && sharedCollectionPointId === undefined) return refusal("sharedPointId", "Pick a shared collection point")
+    const propertyId = chipServerId(typed(record, "propertyId"), PROPERTY_PREFIX, context)
+    if (propertyId === undefined) return refusal("propertyId", "Pick a property")
     const quantity = countOf(typed(record, "quantity"))
     if (Number.isNaN(quantity)) return refusal("quantity", QUANTITY_REFUSAL)
     const validFrom = typed(record, "validFrom")
@@ -476,8 +464,7 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
       agreementId,
       body: {
         productId,
-        ...(propertyId === undefined ? {} : { propertyId }),
-        ...(sharedCollectionPointId === undefined ? {} : { sharedCollectionPointId }),
+        propertyId,
         // A blank quantity leaves the API's default, one of the product at the place.
         ...(quantity === undefined ? {} : { quantity }),
         validFrom,
@@ -493,8 +480,8 @@ export const subscriptionAdapter: ResourceAdapter<Subscription, SubscriptionWrit
     const names = (record: BusinessRecord, key: string, prefix: string) => chipServerId(typed(record, key), prefix, context) ?? typed(record, key)
     if (names(before, "agreementId", AGREEMENT_PREFIX) !== names(after, "agreementId", AGREEMENT_PREFIX)) return refusal("agreementId", "A subscription stays under its agreement")
     if (names(before, "productId", PRODUCT_PREFIX) !== names(after, "productId", PRODUCT_PREFIX)) return refusal("productId", "A subscription keeps its product: end this one and add another")
-    if (names(before, "propertyId", PROPERTY_PREFIX) !== names(after, "propertyId", PROPERTY_PREFIX) || names(before, "sharedPointId", SHARED_POINT_PREFIX) !== names(after, "sharedPointId", SHARED_POINT_PREFIX)) {
-      return refusal("propertyId", "A subscription keeps its place: end this one and add another")
+    if (names(before, "propertyId", PROPERTY_PREFIX) !== names(after, "propertyId", PROPERTY_PREFIX)) {
+      return refusal("propertyId", "A subscription keeps its property: end this one and add another")
     }
     if (Number.isNaN(countOf(typed(after, "quantity")))) return refusal("quantity", QUANTITY_REFUSAL)
     return patchOf(before, after, (record) => {

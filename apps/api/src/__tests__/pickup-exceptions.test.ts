@@ -268,9 +268,7 @@ describe("the Pickup Exceptions (M5 of #293)", { skip: database.skip || owner.sk
       assert.ok(!read.items.some((item) => item.pickupId === ex.routes.completed.pickupIds[0]), "a plain collection is no exception")
     })
 
-    test("a shared collection point is a history of its own, and either read is the family's 404 elsewhere and a 403 without both grants", async () => {
-      const point = await olivia(`/shared-collection-points/${testId()}/pickup-exceptions`)
-      await refused(point, 404)
+    test("the read is the family's 404 elsewhere and a 403 without both grants", async () => {
       await refused(await other(`/properties/${ex.properties.parkvej.id}/pickup-exceptions`), 404)
       assert.match((await refused(await ungranted(`/properties/${ex.properties.parkvej.id}/pickup-exceptions`), 403)).detail ?? "", /customers\.properties/)
     })

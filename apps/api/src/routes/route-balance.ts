@@ -25,7 +25,7 @@ import type { Tx } from "@waste/db/client"
 import { routeTiming } from "@waste/db/commands/stop-timing"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { plan, planStop } from "@waste/db/schema/routing"
 import { stopLoadKg } from "@waste/domain/execution/workload"
@@ -96,13 +96,11 @@ async function weighDay(tx: Tx, principal: Principal, routes: readonly RouteRow[
             wasteFractionId: pickup.wasteFractionId,
             containerTypeId: container.containerTypeId,
             property: property.location,
-            point: sharedCollectionPoint.location,
             volumeLitres: containerType.volumeLitres,
             densityKgPerCubicMetre: wasteFraction.densityKgPerCubicMetre,
           })
           .from(pickup)
           .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
-          .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
           .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
           .leftJoin(containerType, and(eq(containerType.companyId, container.companyId), eq(containerType.id, container.containerTypeId)))
           .leftJoin(wasteFraction, and(eq(wasteFraction.companyId, pickup.companyId), eq(wasteFraction.id, pickup.wasteFractionId)))
@@ -160,7 +158,7 @@ async function weighDay(tx: Tx, principal: Principal, routes: readonly RouteRow[
           status: stop.status,
           containerId: stop.containerId,
           service: stop.service,
-          at: positionOf(stop.property) ?? positionOf(stop.point),
+          at: positionOf(stop.property),
           kg: stopLoadKg({ service: stop.service, volumeLitres: stop.volumeLitres, densityKgPerCubicMetre: stop.densityKgPerCubicMetre }) ?? 0,
           serviceSeconds: timed?.serviceSeconds ?? 0,
           wasteFractionId: stop.wasteFractionId,

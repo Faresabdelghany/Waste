@@ -30,9 +30,8 @@
 //   pair and is left out, as is its facility contract FAC-2026-12, which has
 //   no column. Prøvestenen Transfer Station is no fixture's: it is the demo's
 //   one Transfer Station (M17 of #293), the company's own, weighing what is
-//   tipped and holding the recyclables a bale is pressed from — paper,
-//   cardboard, plastic and metal — so the office has a station to press
-//   Bales at (M25); seed-only content, as WH-T12's plate is. The projects a
+//   tipped and holding the recyclables it sends on — paper, cardboard,
+//   plastic and metal; seed-only content, as WH-T12's plate is. The projects a
 //   station serves (#759) are no fixture's either: ARC Amager names none and
 //   so serves every project, Cairo's included, as it did before the link;
 //   Prøvestenen, a Copenhagen yard, serves Copenhagen Central and Harbor
@@ -139,7 +138,7 @@ const WAREHOUSES: readonly WarehouseSpec[] = [
 type StationSpec = { key: string; name: string; address: string; location: Point; ownership: UnloadingStationOwnership; weighbridge: boolean; transfer: boolean; fractions: readonly string[]; projects: readonly (keyof typeof DEMO_PROJECT_IDS)[] }
 const STATIONS: readonly StationSpec[] = [
   { key: "station-arc", name: "ARC Amager", address: "Kraftværksvej 31", location: at(12.6186, 55.6903), ownership: "external", weighbridge: true, transfer: false, fractions: ["residual", "mixed"], projects: [] },
-  // Invented: the demo's transfer station, where bales are pressed.
+  // Invented: the demo's transfer station.
   { key: "station-provestenen", name: "Prøvestenen Transfer Station", address: "Prøvestensbroen 1, 2300 København S", location: at(12.6233, 55.6873), ownership: "company", weighbridge: true, transfer: true, fractions: ["paper", "cardboard", "plastic", "metal"], projects: ["copenhagen", "harbor"] },
 ]
 

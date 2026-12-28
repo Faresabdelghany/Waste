@@ -9,21 +9,19 @@ const PROJECT = "01a0d3a5-e5e0-7000-8000-0000000000a1"
 const OTHER_PROJECT = "01a0d3a5-e5e0-7000-8000-0000000000a2"
 const PROPERTY = "01a0d3a5-e5e0-7000-8000-0000000000b1"
 const OTHER_PROPERTY = "01a0d3a5-e5e0-7000-8000-0000000000b2"
-const POINT = "01a0d3a5-e5e0-7000-8000-0000000000c1"
 const OLD = "01a0d3a5-e5e0-7000-8000-0000000000d1"
 const NEW = "01a0d3a5-e5e0-7000-8000-0000000000d2"
 
-const atProperty = { propertyId: PROPERTY, sharedCollectionPointId: null }
+const atProperty = { propertyId: PROPERTY }
 const from: MoveSource = { projectId: PROJECT, place: atProperty, subscriptionId: OLD }
 const target = (over: Partial<MoveTarget> = {}): MoveTarget => ({ id: NEW, projectId: PROJECT, ...atProperty, validFrom: "2026-12-14", validTo: null, ...over })
 
 describe("samePlace", () => {
-  test("the same property, or the same point, and never two rows that name no place", () => {
-    assert.equal(samePlace(atProperty, { propertyId: PROPERTY, sharedCollectionPointId: null }), true)
-    assert.equal(samePlace(atProperty, { propertyId: OTHER_PROPERTY, sharedCollectionPointId: null }), false)
-    assert.equal(samePlace(atProperty, { propertyId: null, sharedCollectionPointId: POINT }), false)
-    assert.equal(samePlace({ propertyId: null, sharedCollectionPointId: POINT }, { propertyId: null, sharedCollectionPointId: POINT }), true)
-    assert.equal(samePlace({ propertyId: null, sharedCollectionPointId: null }, { propertyId: null, sharedCollectionPointId: null }), false)
+  test("the same property, and never two rows that name no place", () => {
+    assert.equal(samePlace(atProperty, { propertyId: PROPERTY }), true)
+    assert.equal(samePlace(atProperty, { propertyId: OTHER_PROPERTY }), false)
+    assert.equal(samePlace(atProperty, { propertyId: null }), false)
+    assert.equal(samePlace({ propertyId: null }, { propertyId: null }), false)
   })
 })
 
@@ -42,11 +40,6 @@ describe("movableTo", () => {
     assert.equal(movableTo(target(), from, "2026-12-13"), false)
     assert.equal(movableTo(target({ validTo: "2027-01-01" }), from, "2026-12-31"), true)
     assert.equal(movableTo(target({ validTo: "2027-01-01" }), from, "2027-01-01"), false)
-  })
-
-  test("a public placement moves to a subscription at its point", () => {
-    const publicly: MoveSource = { projectId: PROJECT, place: { propertyId: null, sharedCollectionPointId: POINT }, subscriptionId: null }
-    assert.equal(movableTo(target({ propertyId: null, sharedCollectionPointId: POINT }), publicly, "2026-12-14"), true)
   })
 })
 

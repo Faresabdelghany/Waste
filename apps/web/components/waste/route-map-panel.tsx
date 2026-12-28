@@ -2,7 +2,7 @@
 
 // The Map panel of a route's page on the Pilot: the route drawn on a real map
 // (route-map-canvas.tsx) from what the API answered — each stop where its
-// container, property or shared point stands, the depot and the unloading
+// container or property stands, the depot and the unloading
 // station where they stand, and the road of its active Plan once that Plan is
 // measured (`GET /plans/:id`, the one route's alone), else the places joined
 // straight. Under the map, what the line is and which stops it could not
@@ -25,7 +25,7 @@ import type { RouteMapPoint, RouteMapStopState } from "@/components/waste/route-
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
 import { planDetail } from "@/lib/api/routing"
 import type { BusinessRecord } from "@/lib/data/business-modules"
-import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "@/lib/data/properties"
+import { PROPERTIES_MODULE } from "@/lib/data/properties"
 import { FIXTURE_GAZETTEER } from "@waste/fixtures/gazetteer"
 import { defaultBaseMapForTheme } from "@/lib/map-planning/base-maps"
 import { activePlanOf, planReading, routePlanOf } from "@/lib/map-planning/plan-readings"
@@ -53,7 +53,6 @@ const STATE_OF: Record<Pickup["status"], RouteMapStopState> = {
 function useRoutePlaces(record: BusinessRecord, pickups: readonly Pickup[] | undefined, stopName: (pickup: Pickup) => string) {
   const containerOf = useRecordsByServerId(CONTAINERS_MODULE)
   const propertyOf = useRecordsByServerId(PROPERTIES_MODULE)
-  const sharedPointOf = useRecordsByServerId(SHARED_POINTS_MODULE)
   const places = useServerModuleState(PLACES_MODULE.workspaceId, PLACES_MODULE.moduleId)?.records ?? []
   const placeOf = (webId: unknown) => (typeof webId === "string" && webId !== "" ? places.find((place) => place.id === webId) : undefined)
 
@@ -64,7 +63,7 @@ function useRoutePlaces(record: BusinessRecord, pickups: readonly Pickup[] | und
       const container = containerOf(pickup.containerId)
       return container === undefined ? null : containerLocation(container, FIXTURE_GAZETTEER)
     }
-    const place = pickup.propertyId !== null ? propertyOf(pickup.propertyId) : pickup.sharedCollectionPointId !== null ? sharedPointOf(pickup.sharedCollectionPointId) : undefined
+    const place = pickup.propertyId === null ? undefined : propertyOf(pickup.propertyId)
     return place === undefined ? null : placeLocation(place, FIXTURE_GAZETTEER)
   }
 

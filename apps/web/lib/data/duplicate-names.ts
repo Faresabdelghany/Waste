@@ -16,9 +16,7 @@ export const NAMED_KINDS: Readonly<Record<string, { kind: string; scope: "compan
   "customers.contacts": { kind: "customer", scope: "company" },
   "fleet.drivers": { kind: "driver", scope: "project" },
   "service-providers.service-providers": { kind: "service provider", scope: "company" },
-  // A lead entered twice for one prospect is the classic duplicate; its New lead and Edit lead forms. An agreement is known by its number, and one customer rightly has several: never judged.
-  "customers.sales.lead": { kind: "lead", scope: "project" },
-  "customers.sales.lead.edit": { kind: "lead", scope: "project" },
+  // An agreement is known by its number, and one customer rightly has several: never judged.
 }
 
 /** Two names are the same ignoring case and the spaces around them. */
@@ -47,7 +45,7 @@ export function duplicateNameNotice(
   if (!options.onApi || named === undefined || fieldId === undefined || serverHoldsUnique(schema.key, fieldId)) return undefined
   const typed = values[fieldId]
   if (typeof typed !== "string" || typed.trim() === "") return undefined
-  // The form's project, else the one the caller names (an edit that asks none: a lead's).
+  // The form's project, else the one the caller names (an edit that asks none).
   const projectId = typeof values.projectId === "string" && values.projectId !== "" ? values.projectId : options.projectId
   const except = new Set(options.except.filter((id): id is string => Boolean(id)))
   const namesake = records.find((record) => {
@@ -59,7 +57,7 @@ export function duplicateNameNotice(
   })
   if (namesake === undefined) return undefined
   const article = /^[aeiou]/i.test(named.kind) ? "An" : "A"
-  // Named as its name field holds it, where the record's own name carries more (a lead's "L-0012 · Hansen ApS").
+  // Named as its name field holds it, where the record's own name carries more (a number before it).
   const given = namesake.submittedValues?.[fieldId]
   const name = typeof given === "string" && given.trim() !== "" ? given.trim() : namesake.name
   return { fieldId, text: `${article} ${named.kind} named ${name} already exists.`, recordId: namesake.id }

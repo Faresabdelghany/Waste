@@ -119,11 +119,11 @@ describe("judgeException", () => {
     assert.deepEqual(judgeException(notOut("c", "2026-10-05"), rules, history), { ruleId: "not-out", index: 0, free: true, productId: null })
   })
 
-  test("a shared collection point is its own place: its stops count against each other, never against a property's", () => {
+  test("a property is its own place: its stops count against each other, never against another property's", () => {
     const rules = [rule("contamination", { freeCount: 0 })]
-    const point = (id: string, serviceDate: string) => stop(id, { place: "point-rosenvej", serviceDate })
-    const history = [point("p1", "2026-09-01"), stop("parkvej", { serviceDate: "2026-09-02" })]
-    assert.deepEqual(judgeException(point("p2", "2026-10-05"), rules, history)?.index, 1)
+    const elsewhere = (id: string, serviceDate: string) => stop(id, { place: "rosenvej", serviceDate })
+    const history = [elsewhere("p1", "2026-09-01"), stop("parkvej", { serviceDate: "2026-09-02" })]
+    assert.deepEqual(judgeException(elsewhere("p2", "2026-10-05"), rules, history)?.index, 1)
   })
 })
 

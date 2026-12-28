@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { ENDS_AFTER_IT_STARTS } from "@waste/domain/periods"
-import { APPEAL_TEXT_NEEDED, GRANT_STARTS, ONE_PLACE, REFUSAL_HAS_NO_PERIOD } from "@waste/domain/registry/applications"
+import { APPEAL_TEXT_NEEDED, GRANT_STARTS, REFUSAL_HAS_NO_PERIOD } from "@waste/domain/registry/applications"
 
 import { Application, ApplicationCreate, ApplicationDecide, ApplicationListQuery, ApplicationPatch } from "../applications"
 
@@ -16,10 +16,9 @@ const CREATE = { projectId: ID, kind: "home-composting", channel: "email", recei
 const issues = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) => (result.error?.issues ?? []).map((issue) => [issue.path.join("."), issue.message])
 
 describe("a create", () => {
-  test("names its project, kind, channel, day received, customer and statement, and one place at most", () => {
+  test("names its project, kind, channel, day received, customer and statement, and a property and a subscription where it is about them", () => {
     assert.deepEqual(ApplicationCreate.parse(CREATE), CREATE)
-    assert.equal(ApplicationCreate.safeParse({ ...CREATE, propertyId: undefined, sharedCollectionPointId: OTHER, subscriptionId: ID }).success, true)
-    assert.deepEqual(issues(ApplicationCreate.safeParse({ ...CREATE, sharedCollectionPointId: ID })), [["sharedCollectionPointId", ONE_PLACE]])
+    assert.equal(ApplicationCreate.safeParse({ ...CREATE, propertyId: undefined, subscriptionId: ID }).success, true)
   })
 
   test("refuses what the server owns: the number, the status, a decision", () => {
@@ -31,10 +30,9 @@ describe("a create", () => {
 describe("a patch", () => {
   test("corrects the undecided fields, never the project or the customer", () => {
     assert.equal(ApplicationPatch.safeParse({ kind: "pause", statement: "Away for the winter." }).success, true)
-    assert.equal(ApplicationPatch.safeParse({ propertyId: null, sharedCollectionPointId: ID }).success, true)
+    assert.equal(ApplicationPatch.safeParse({ propertyId: null, subscriptionId: ID }).success, true)
     for (const member of [{ customerId: OTHER }, { projectId: OTHER }, { status: "decided" }]) assert.equal(ApplicationPatch.safeParse(member).success, false, JSON.stringify(member))
     assert.equal(ApplicationPatch.safeParse({}).success, false)
-    assert.deepEqual(issues(ApplicationPatch.safeParse({ propertyId: ID, sharedCollectionPointId: OTHER })), [["sharedCollectionPointId", ONE_PLACE]])
   })
 })
 
@@ -61,7 +59,7 @@ describe("a decision", () => {
 describe("the resource and its list", () => {
   test("an Application reads with its latest decision, null until decided", () => {
     const stamps = { id: ID, createdAt: "2026-11-02T08:00:00.000Z", updatedAt: "2026-11-02T08:00:00.000Z" }
-    const read = { ...stamps, ...CREATE, number: 12, status: "received", sharedCollectionPointId: null, subscriptionId: null, decision: null }
+    const read = { ...stamps, ...CREATE, number: 12, status: "received", subscriptionId: null, decision: null }
     assert.equal(Application.safeParse(read).success, true)
     const decided = { ...read, status: "decided", decision: { id: OTHER, applicationId: ID, outcome: "granted", conditions: null, validFrom: "2026-11-09", validTo: null, appealText: null, decidedBy: ID, decidedAt: "2026-11-05T10:00:00.000Z" } }
     assert.equal(Application.safeParse(decided).success, true)

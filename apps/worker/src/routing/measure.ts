@@ -27,7 +27,7 @@ import type { Position2D } from "@waste/contracts/geojson"
 import type { Tx } from "@waste/db/client"
 import { ROUTING_MEASURE_QUEUE } from "@waste/db/commands/plans"
 import { quotaRows } from "@waste/db/commands/routing-quota"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { depot, unloadingStation } from "@waste/db/schema/places"
 import { plan, planLeg, planStop } from "@waste/db/schema/routing"
@@ -60,17 +60,16 @@ async function gather(tx: Tx, keys: { planId: string; companyId: string; provide
   // The Plan's stops in its order: its pickups at their places and its unload visits on the way at their station (O15 of #290).
   const visitStation = alias(unloadingStation, "visit_station")
   const stops = await tx
-    .select({ position: planStop.position, kind: planStop.kind, property: property.location, point: sharedCollectionPoint.location, station: visitStation.location })
+    .select({ position: planStop.position, kind: planStop.kind, property: property.location, station: visitStation.location })
     .from(planStop)
     .leftJoin(pickup, eq(planStop.pickupId, pickup.id))
     .leftJoin(property, eq(pickup.propertyId, property.id))
-    .leftJoin(sharedCollectionPoint, eq(pickup.sharedCollectionPointId, sharedCollectionPoint.id))
     .leftJoin(visitStation, eq(planStop.unloadingStationId, visitStation.id))
     .where(eq(planStop.planId, planId))
     .orderBy(asc(planStop.position))
   const points: Position2D[] = []
   for (const stop of stops) {
-    const at = stop.kind === "unload" ? positionOf(stop.station) : (positionOf(stop.property) ?? positionOf(stop.point))
+    const at = stop.kind === "unload" ? positionOf(stop.station) : positionOf(stop.property)
     if (!at) return { kind: "refused", sentence: `stop ${stop.position} has no location to route` }
     points.push(at)
   }

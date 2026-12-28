@@ -83,7 +83,6 @@ const partTypeNames = [
   "Pedal",
   "RFID tag",
   "Seal",
-  "Sensor mount",
   "Wheel",
   "Other",
 ]

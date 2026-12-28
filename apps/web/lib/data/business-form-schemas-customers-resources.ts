@@ -2,9 +2,7 @@ import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
 import { CHANNEL_OPTIONS as APPLICATION_CHANNEL_OPTIONS, KIND_OPTIONS as APPLICATION_KIND_OPTIONS } from "@/lib/data/applications"
 import { DROP_OFF_KIND_OPTIONS } from "@/lib/data/drop-off-points"
-import { SALES_SCHEMA } from "@/lib/data/sales"
 import { WAREHOUSE_STATUS_OPTIONS } from "@/lib/data/resources-vocabulary"
-import { BALE_STATION_FIELD, NO_TRANSFER_STATION, TRANSFER_STATION_WHERE } from "@/lib/data/commodities"
 import { SERVICE_FREQUENCIES } from "@waste/fixtures/service-frequencies"
 
 const projectRelation = moduleAt("configure.organization")
@@ -303,204 +301,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     ],
   },
   {
-    key: "customers.shared",
-    mode: "create",
-    recordKind: "Shared Collection Point",
-    title: "Create shared collection point",
-    description:
-      "Create a physical service location shared by multiple properties or organizations, with explicit membership, access, eligibility, and billing responsibility.",
-    submitLabel: "Create draft shared point",
-    nameField: "name",
-    contextFieldIds: ["projectId", "pointType", "operatingModel"],
-    sections: [
-      {
-        id: "scope-source",
-        title: "Scope and source",
-        fields: [
-          {
-            id: "projectId",
-            label: "Operating project",
-            type: "select",
-            required: true,
-            relation: projectRelation,
-          },
-          {
-            id: "source",
-            label: "Record source",
-            type: "select",
-            required: true,
-            defaultValue: "manual",
-            options: sourceOptions,
-          },
-        ],
-      },
-      {
-        id: "identity-location",
-        title: "Identity and location",
-        description:
-          "Required validation: name/code and normalized coordinates must not duplicate another active point in the project.",
-        fields: [
-          {
-            id: "name",
-            label: "Shared-point name",
-            type: "text",
-            required: true,
-          },
-          {
-            id: "pointType",
-            label: "Collection-point type",
-            type: "select",
-            required: true,
-            options: [
-              { value: "surface", label: "Surface containers" },
-              { value: "underground", label: "Underground system" },
-              { value: "recycling-station", label: "Shared recycling station" },
-              { value: "commercial", label: "Commercial shared service" },
-              { value: "other", label: "Other" },
-            ],
-          },
-          {
-            id: "address",
-            label: "Location address",
-            type: "textarea",
-            required: true,
-          },
-          {
-            id: "latitude",
-            label: "Latitude",
-            type: "number",
-            required: true,
-            min: -90,
-            max: 90,
-          },
-          {
-            id: "longitude",
-            label: "Longitude",
-            type: "number",
-            required: true,
-            min: -180,
-            max: 180,
-          },
-          {
-            id: "eligibilityDistance",
-            label: "Default eligibility distance",
-            type: "number",
-            min: 0,
-            unit: "m",
-            description:
-              "Membership outside this distance creates a warning; it never silently rejects or approves the relationship.",
-          },
-        ],
-      },
-      {
-        id: "operation-access",
-        title: "Operating and access model",
-        fields: [
-          {
-            id: "operatingModel",
-            label: "Operating model",
-            type: "select",
-            required: true,
-            options: [
-              { value: "municipal", label: "Municipal shared service" },
-              { value: "member-funded", label: "Member-funded service" },
-              { value: "company-operated", label: "Shared-service company" },
-              { value: "service-provider-operated", label: "Service provider operated" },
-            ],
-          },
-          {
-            id: "availability",
-            label: "Availability",
-            type: "text",
-            required: true,
-            placeholder: "24/7 or Mon–Fri 06:00–20:00",
-          },
-          {
-            id: "accessMode",
-            label: "Access mode",
-            type: "select",
-            required: true,
-            options: [
-              { value: "open", label: "Open access" },
-              { value: "member", label: "Members only" },
-              { value: "credential", label: "Card, key, or code" },
-              { value: "restricted", label: "Restricted by schedule or role" },
-            ],
-          },
-          {
-            id: "accessConditions",
-            label: "Access conditions",
-            type: "textarea",
-          },
-          {
-            id: "billingMode",
-            label: "Billing responsibility",
-            type: "select",
-            required: true,
-            options: [
-              { value: "municipal", label: "Project or municipality" },
-              { value: "single-payer", label: "One responsible payer" },
-              { value: "member-share", label: "Allocated across members" },
-              { value: "usage", label: "Usage based" },
-            ],
-          },
-          {
-            id: "responsibleCompanyId",
-            label: "Responsible company or payer",
-            type: "select",
-            description:
-              "Required for Single payer and Company-operated models.",
-            relation: customerOrCompanyRelation,
-          },
-          {
-            id: "responsibleContactId",
-            label: "Responsible contact",
-            type: "select",
-            relation: customerOrCompanyRelation,
-          },
-        ],
-      },
-      {
-        id: "membership-effective",
-        title: "Initial membership and effective period",
-        description:
-          "The member selector is repeatable. Each association keeps its role, notifications, eligibility result, and effective history.",
-        fields: [
-          {
-            id: "memberPropertyId",
-            label: "Participating property",
-            type: "select",
-            description: "Optional in Draft; at least one member is required to open.",
-            relation: propertyRelation,
-          },
-          {
-            id: "memberRole",
-            label: "Membership role",
-            type: "select",
-            options: [
-              { value: "service-member", label: "Service member" },
-              { value: "administrator", label: "Administrator" },
-              { value: "payer", label: "Payer" },
-              { value: "notification-contact", label: "Notification contact" },
-            ],
-          },
-          {
-            id: "effectiveFrom",
-            label: "Open from",
-            type: "date",
-            required: true,
-          },
-          {
-            id: "effectiveTo",
-            label: "Close after",
-            type: "date",
-            description: "Optional; must follow Open from.",
-          },
-        ],
-      },
-    ],
-  },
-  {
     key: "customers.contacts",
     mode: "create",
     recordKind: "Customer",
@@ -688,8 +488,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
           { id: "channel", label: "Received by", type: "select", required: true, defaultValue: "email", options: APPLICATION_CHANNEL_OPTIONS },
           { id: "receivedOn", label: "Received on", type: "date", required: true },
           { id: "customerId", label: "Customer", type: "select", required: true, relation: moduleAt("customers.contacts") },
-          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties"), description: "The address it concerns, or a shared point below; not both." },
-          { id: "sharedCollectionPointId", label: "Shared point", type: "select", relation: moduleAt("customers.shared") },
+          { id: "propertyId", label: "Property", type: "select", relation: moduleAt("customers.properties"), description: "The address it concerns." },
           { id: "subscriptionId", label: "Subscription", type: "select", relation: moduleAt("customers.agreements") },
           { id: "statement", label: "What the customer asks", type: "textarea", required: true },
         ],
@@ -736,7 +535,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
         id: "identity-parties",
         title: "Agreement identity and parties",
         description:
-          "Customer and payer are required before activation and may be different. At least one Property, Property Group, or Shared Point must receive service.",
+          "Customer and payer are required before activation and may be different. At least one Property or Property Group must receive service.",
         fields: [
           {
             id: "agreementNumber",
@@ -776,12 +575,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             label: "Service property group",
             type: "select",
             relation: moduleAt("customers.groups"),
-          },
-          {
-            id: "sharedPointId",
-            label: "Shared collection point",
-            type: "select",
-            relation: moduleAt("customers.shared"),
           },
         ],
       },
@@ -976,7 +769,7 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     recordKind: "Container",
     title: "Add container",
     description:
-      "Create one physical container in the selected project, configure its fractions and collection inputs, and optionally pair a fill-level sensor.",
+      "Create one physical container in the selected project, and configure its fractions and collection inputs.",
     submitLabel: "Add container",
     nameField: "containerId",
     contextFieldIds: ["projectId", "containerType", "serviceAddress"],
@@ -1259,66 +1052,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
             label: "Prioritize at route start",
             type: "checkbox",
             defaultValue: false,
-          },
-        ],
-      },
-      {
-        id: "sensor",
-        title: "Optional fill-level sensor",
-        description:
-          "Pairing prevents overlapping active DeviceToContainer periods. Devices can use LoRaWAN, Sigfox, or NB-IoT/LTE-M/GSM networks.",
-        fields: [
-          {
-            id: "sensorIdentifier",
-            label: "Sensor identifier",
-            type: "text",
-          },
-          {
-            id: "sensorNetwork",
-            label: "Sensor network",
-            type: "select",
-            options: [
-              { value: "lorawan", label: "LoRaWAN" },
-              { value: "sigfox", label: "Sigfox" },
-              { value: "nb-iot", label: "NB-IoT / LTE-M / GSM" },
-            ],
-          },
-          {
-            id: "fullThreshold",
-            label: "Full threshold",
-            type: "number",
-            min: 0,
-            max: 100,
-            defaultValue: "95",
-            unit: "%",
-          },
-          {
-            id: "sensorOffset",
-            label: "Sensor offset",
-            type: "number",
-            min: 0,
-            defaultValue: "0.0405",
-            unit: "m",
-          },
-          {
-            id: "lidGeometry",
-            label: "Lid geometry",
-            type: "select",
-            options: [
-              { value: "flat", label: "Flat" },
-              { value: "domed", label: "Domed" },
-              { value: "sloped", label: "Sloped" },
-            ],
-          },
-          {
-            id: "measurementSetting",
-            label: "Measurement setting",
-            type: "select",
-            options: [
-              { value: "standard-4h", label: "Standard · every 4 hours" },
-              { value: "dynamic-1h", label: "Dynamic · every hour" },
-              { value: "low-power-12h", label: "Low power · every 12 hours" },
-            ],
           },
         ],
       },
@@ -1794,70 +1527,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
     ],
   },
   {
-    // The fill-level Sensors (O26 of #290): a sensor registered by its
-    // network identifier; its pairing with a container is its own command.
-    key: "resources.sensors",
-    mode: "create",
-    recordKind: "Sensor",
-    title: "New sensor",
-    description: "A fill-level sensor the company owns, by the identifier its network knows it by: the key a vendor's integration sends its readings under.",
-    submitLabel: "Add sensor",
-    nameField: "identifier",
-    contextFieldIds: ["projectId", "network"],
-    sections: [
-      {
-        id: "identity",
-        title: "Identity",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: "identifier", label: "Identifier", type: "text", required: true, description: "The device's identifier on its network, such as a LoRaWAN DevEUI. Unique across the company." },
-          {
-            id: "network",
-            label: "Network",
-            type: "select",
-            required: true,
-            defaultValue: "lorawan",
-            options: [
-              { value: "lorawan", label: "LoRaWAN" },
-              { value: "sigfox", label: "Sigfox" },
-              { value: "nb-iot", label: "NB-IoT" },
-            ],
-          },
-          { id: "notes", label: "Notes", type: "textarea" },
-        ],
-      },
-    ],
-  },
-  {
-    // The Bales a sorting facility presses (M25 of #293): at a transfer
-    // station, of a grade of the company's master data, on the project's clock.
-    key: "resources.bales",
-    mode: "create",
-    recordKind: "Bale",
-    title: "Press bale",
-    description: "A bale pressed at a transfer station from its sorted material. Its kilograms leave the station's loose stock of the fraction its grade is sorted from.",
-    submitLabel: "Press bale",
-    nameField: "location",
-    // Its number is the server's; a bale with no place typed is the new bale until then.
-    pendingName: "The new bale",
-    contextFieldIds: ["gradeId", BALE_STATION_FIELD],
-    sections: [
-      {
-        id: "bale",
-        title: "Bale",
-        fields: [
-          { id: "projectId", label: "Project", type: "select", required: true, relation: projectRelation },
-          { id: BALE_STATION_FIELD, label: "Transfer station", type: "select", required: true, relation: moduleAt("resources.depots"), emptyLabel: NO_TRANSFER_STATION, description: TRANSFER_STATION_WHERE },
-          { id: "gradeId", label: "Grade", type: "select", required: true, relation: moduleAt("configure.master"), description: "An active grade of Settings › Master data." },
-          { id: "netKg", label: "Net", type: "number", required: true, min: 1, unit: "kg" },
-          { id: "baledAt", label: "Pressed", type: "datetime", required: true, description: "On the project's clock." },
-          { id: "location", label: "Where it stands", type: "text", placeholder: "Bay 3" },
-          { id: "note", label: "Note", type: "textarea" },
-        ],
-      },
-    ],
-  },
-  {
     // The Drop-off Points (#293 M3c): a project's recycling centres and bring
     // banks, on the API. The weekly hours and the exceptions are typed as text
     // and read by lib/data/drop-off-points.ts in the domain's words.
@@ -1935,8 +1604,6 @@ export const customerResourceBusinessFormSchemas: readonly BusinessFormSchema[] 
       },
     ],
   },
-  // The leads and their quotations (M9 of #293): each kind is recorded by its own dialog, beside its words.
-  SALES_SCHEMA,
 ]
 
 export function getCustomerResourceBusinessFormSchema(

@@ -21,7 +21,6 @@ import { Parts, partsOf } from "@/components/ui/parts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
 import type { RowSurfaceProps } from "@/components/platform/surface-props"
-import { StationBalesSection } from "@/components/waste/commands/commodity-surfaces"
 import { useModuleReady, useProjectTimezoneOf, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
 import { PanelRows } from "@/components/platform/record-panel"
 import { projectWebIdOf } from "@/lib/api/records/me-projects"
@@ -140,7 +139,6 @@ export function TransferStationSurface({ record }: RowSurfaceProps) {
           </div>
         )}
       />
-      <StationBalesSection record={record} version={version} />
       <PanelRows
         title="Outbound loads"
         read={loads}

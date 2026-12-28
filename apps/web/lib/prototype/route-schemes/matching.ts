@@ -58,7 +58,7 @@ export type ServingPeriod = {
   place?: string
   /** The placement the record shows, whose place the map's marker stands at. */
   shown?: true
-  /** The subscription it serves under, by its web id; none for a public placement (#754). */
+  /** The subscription it serves under, by its web id (#754). */
   subscriptionId?: string
 }
 

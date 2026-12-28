@@ -52,7 +52,7 @@ import { activateSolved, ROUTING_OPTIMISE_QUEUE } from "@waste/db/commands/plans
 import { quotaRows } from "@waste/db/commands/routing-quota"
 import { reloadOver, routeLoad } from "@waste/db/commands/route-load"
 import { routeTiming } from "@waste/db/commands/stop-timing"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { depot, unloadingStation } from "@waste/db/schema/places"
 import { plan, planLeg, planStop } from "@waste/db/schema/routing"
@@ -102,10 +102,9 @@ async function gather(tx: Tx, keys: { planId: string; companyId: string; provide
   if (found.trip === "full" && !station) return { kind: "refused", sentence: "a full trip needs the route's unloading station, and it has none" }
   // The route's open stops as they are now: the optimiser's request is a set, and the solver reads it when it runs (#170).
   const stops = await tx
-    .select({ id: pickup.id, position: pickup.position, property: property.location, point: sharedCollectionPoint.location })
+    .select({ id: pickup.id, position: pickup.position, property: property.location })
     .from(pickup)
     .leftJoin(property, eq(pickup.propertyId, property.id))
-    .leftJoin(sharedCollectionPoint, eq(pickup.sharedCollectionPointId, sharedCollectionPoint.id))
     .where(and(eq(pickup.routeId, found.routeId), eq(pickup.status, "planned")))
     .orderBy(asc(pickup.position), asc(pickup.id))
   if (stops.length === 0) return { kind: "refused", sentence: "the route has no open pickups to order" }
@@ -114,7 +113,7 @@ async function gather(tx: Tx, keys: { planId: string; companyId: string; provide
   if (stops.length > most) return { kind: "refused", sentence: `the route has ${stops.length} open pickups, and the optimiser takes at most ${most} in ${OPTIMISER_MAX_PARTS} requests` }
   const points: Position2D[] = []
   for (const stop of stops) {
-    const at = positionOf(stop.property) ?? positionOf(stop.point)
+    const at = positionOf(stop.property)
     if (!at) return { kind: "refused", sentence: `stop ${stop.position} has no location to route` }
     points.push(at)
   }

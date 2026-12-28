@@ -946,6 +946,34 @@
       "when": 1798387971029,
       "tag": "0134_company_language_and_bookings_without_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798388468174,
+      "tag": "0135_sensors_bales_sales_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798389616234,
+      "tag": "0136_commodity_sales_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1798452124403,
+      "tag": "0137_right_sizing_removed",
+      "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1798453077778,
+      "tag": "0138_shared_collection_points_removed",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,7 @@ import type { ActivePlan, Plan, PlanLeg } from "@waste/contracts/plans"
 import type { Tx } from "@waste/db/client"
 import { ensurePlan as ensureCompanyPlan, type EnsuredPlan, type PlanRoute } from "@waste/db/commands/plans"
 import type { JobSender } from "@waste/db/jobs"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { unloadingStation } from "@waste/db/schema/places"
 import { plan, planLeg, planStop } from "@waste/db/schema/routing"
@@ -107,18 +107,17 @@ export async function roadOfPlan(tx: Tx, companyId: string, planId: string | nul
       .limit(1),
     legsOfPlan(tx, companyId, planId),
     tx
-      .select({ kind: planStop.kind, pickupId: planStop.pickupId, own: pickup.location, property: property.location, point: sharedCollectionPoint.location, station: unloadingStation.location })
+      .select({ kind: planStop.kind, pickupId: planStop.pickupId, own: pickup.location, property: property.location, station: unloadingStation.location })
       .from(planStop)
       .leftJoin(pickup, and(eq(pickup.companyId, planStop.companyId), eq(pickup.id, planStop.pickupId)))
       .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
-      .leftJoin(sharedCollectionPoint, and(eq(sharedCollectionPoint.companyId, pickup.companyId), eq(sharedCollectionPoint.id, pickup.sharedCollectionPointId)))
       .leftJoin(unloadingStation, and(eq(unloadingStation.companyId, planStop.companyId), eq(unloadingStation.id, planStop.unloadingStationId)))
       .where(and(eq(planStop.companyId, companyId), eq(planStop.planId, planId)))
       .orderBy(asc(planStop.position)),
   ])
   if (row === undefined) return { planId: null, legs: [] }
-  const at = ({ own, property: placed, point, station }: (typeof visits)[number]): [number, number] | null => {
-    const location = own ?? placed ?? point ?? station
+  const at = ({ own, property: placed, station }: (typeof visits)[number]): [number, number] | null => {
+    const location = own ?? placed ?? station
     return location === null ? null : [location.coordinates[0], location.coordinates[1]]
   }
   const ends = legEnds(

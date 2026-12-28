@@ -34,7 +34,7 @@ import type { Scope } from "./references"
 /** What a ticket the body names is told when it is no ticket of the route's project. */
 export const NOT_A_TICKET = "Not a ticket of this project"
 
-type StopAt = { service: PickupService; containerId: string | null; propertyId: string | null; sharedCollectionPointId: string | null }
+type StopAt = { service: PickupService; containerId: string | null; propertyId: string | null }
 
 /**
  * The ticket a stop is booked to answer, judged as the body's own field
@@ -54,7 +54,7 @@ export async function requireTicketForStop(tx: Tx, principal: Principal, scope: 
   if (row === undefined) throw invalidRequest("body", [{ path: "ticketId", message: NOT_A_TICKET }])
   const kind = row.kind
   if (!(servicesAnswering(kind) as readonly PickupService[]).includes(stop.service)) throw invalidRequest("body", [{ path: "service", message: notAnsweredBy(kind, stop.service) }])
-  const onItsContainer = stopMismatch({ containerId: row.containerId, propertyId: null, sharedCollectionPointId: null }, { ...stop, propertyId: null, sharedCollectionPointId: null })
+  const onItsContainer = stopMismatch({ containerId: row.containerId, propertyId: null }, { ...stop, propertyId: null })
   if (onItsContainer !== undefined) throw invalidRequest("body", [onItsContainer])
   return row
 }
@@ -76,7 +76,7 @@ export function pointToClear(row: TicketRow): FlatPoint {
  * planned (409, naming it).
  */
 export async function requireBookableTicket(tx: Tx, scope: Scope, row: TicketRow, stop: StopAt): Promise<TicketRow> {
-  const mismatch = stopMismatch({ containerId: row.containerId, propertyId: row.propertyId, sharedCollectionPointId: row.sharedCollectionPointId }, stop)
+  const mismatch = stopMismatch({ containerId: row.containerId, propertyId: row.propertyId }, stop)
   if (mismatch !== undefined) throw invalidRequest("body", [mismatch])
   if (!(OPEN_TICKET_STATUSES as readonly string[]).includes(row.status)) throw problem(409, { detail: onlyAnOpenTicket(ticketLabelOf(row), row.status) })
   const answering = await plannedStopAnswering(tx, scope.companyId, row)

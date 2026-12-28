@@ -102,10 +102,6 @@ export const features: Feature[] = [
         heading: "Unloads and the weighbridge",
         body: "An Unload records what the vehicle tipped and where. A Weighbridge Ticket from the station is matched to the Route its vehicle was out on, or waits for the office to match it by hand.",
       },
-      {
-        heading: "Fill Estimates that pay back",
-        body: "The driver notes how full each container was. Over time that becomes a Right-sizing Proposal: a smaller bin or fewer collections, changed only when the office approves it.",
-      },
     ],
     terms: [
       { term: "Dispatch", meaning: "The office's release of a planned Route to execution." },
@@ -131,15 +127,11 @@ export const features: Feature[] = [
       },
       {
         heading: "One placement at a time",
-        body: "A Container Service Placement says where a container serves: the property or Shared Collection Point, the Agreement, the product and the waste fraction. Putting a container into service and creating its placement are one action.",
+        body: "A Container Service Placement says where a container serves: the property, the Agreement, the product and the waste fraction. Putting a container into service and creating its placement are one action.",
       },
       {
         heading: "Warehouse stock you can trust",
         body: "Stock is counted from the movements against each Warehouse. Set a Stock Minimum per container type and the list shows what is below it.",
-      },
-      {
-        heading: "Sensors on the bins that need them",
-        body: "Pair a Sensor with a container and its Fill Readings arrive on a ledger of their own. Past the threshold you set, the container raises an Alert.",
       },
       {
         heading: "Vehicles with compartments",

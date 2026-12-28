@@ -15,10 +15,8 @@
 // it: `assetStatus`, and `warehouseId` for the containers standing in a
 // warehouse, in stock or in maintenance.
 //
-// A placement says which subscription the container serves — or, a public
-// placement (M12 of #293), at which Shared Collection Point it stands with no
-// subscription — which fraction it takes and, where it differs from the
-// product's, at which frequency. The
+// A placement says which subscription the container serves, which fraction
+// it takes and, where it differs from the product's, at which frequency. The
 // override is `serviceFrequencyId` and the answer is
 // `effectiveServiceFrequencyId`: the coalesce of the placement's and the
 // product's, read on every request and never written, which is why it is on
@@ -38,7 +36,7 @@
 // what makes that the honest way to say it. Whether a corrected end still lies
 // inside the subscription's period is the route's question, since this schema
 // cannot see the stored row.
-import { A_DAY_FOR_A_PLACE, SERVED_BY_ONE } from "@waste/domain/registry/containers"
+import { A_DAY_FOR_A_PLACE } from "@waste/domain/registry/containers"
 import { CONTAINER_IDENTIFIERS, CONTAINER_OWNERSHIPS } from "@waste/domain/registry/vocabulary"
 import * as z from "zod"
 
@@ -100,10 +98,8 @@ export const ContainerServicePlacement = effectiveDated(
     ...stamped,
     projectId: Id,
     containerId: Id,
-    /** The subscription the container serves; null for a public placement. */
-    subscriptionId: Id.nullable(),
-    /** Where a public placement stands (M12 of #293): a litter or dog bin the project serves at its Shared Collection Point, with no subscription and so no payer; null for every subscribed placement, whose place is its subscription's. */
-    sharedCollectionPointId: Id.nullable(),
+    /** The subscription the container serves, whose place is the placement's. */
+    subscriptionId: Id,
     wasteFractionId: Id,
     /** The override; null means the Product's cadence. */
     serviceFrequencyId: Id.nullable(),
@@ -113,11 +109,6 @@ export const ContainerServicePlacement = effectiveDated(
 )
 export type ContainerServicePlacement = z.infer<typeof ContainerServicePlacement>
 
-const servedByOne = { message: SERVED_BY_ONE, path: ["subscriptionId"] }
-/** A null counts as not given, as a form with both fields sends it. */
-const servedOnce = (body: { subscriptionId?: string | null; sharedCollectionPointId?: string | null }) =>
-  [body.subscriptionId, body.sharedCollectionPointId].filter((served) => served != null).length === 1
-
 /**
  * The container is the path's and the project is the container's, so neither
  * is here; the effective frequency is read, not written. The create is the
@@ -125,8 +116,7 @@ const servedOnce = (body: { subscriptionId?: string | null; sharedCollectionPoin
  * action, one command), so it also says what the movement it appends may:
  * when the container was issued (`occurredAt`, on the person's word, the
  * request's clock when absent) and what paper it quotes (`reference`, a
- * delivery note or a ticket). Neither is a column of the placement. A public
- * placement gives its point in place of a subscription (M12 of #293).
+ * delivery note or a ticket). Neither is a column of the placement.
  *
  * There is no `validTo` on a create: a placement ends only through the
  * container's `return` or `decommission`, which end it and append the
@@ -141,18 +131,17 @@ const servedOnce = (body: { subscriptionId?: string | null; sharedCollectionPoin
  */
 const placementBodies = resourceBodies(
   {
-    subscriptionId: Id.nullable().optional(),
-    sharedCollectionPointId: Id.nullable().optional(),
+    subscriptionId: Id,
     wasteFractionId: Id,
     serviceFrequencyId: Id.nullable().optional(),
     validFrom: IsoDate,
     occurredAt: IsoDateTime.optional(),
     reference: Label.optional(),
   },
-  { createOnly: { subscriptionId: true, sharedCollectionPointId: true, validFrom: true, occurredAt: true, reference: true }, patch: { validTo: IsoDate.optional() } },
+  { createOnly: { subscriptionId: true, validFrom: true, occurredAt: true, reference: true }, patch: { validTo: IsoDate.optional() } },
 )
 
-export const ContainerServicePlacementCreate = placementBodies.create.refine(servedOnce, servedByOne)
+export const ContainerServicePlacementCreate = placementBodies.create
 export type ContainerServicePlacementCreate = z.infer<typeof ContainerServicePlacementCreate>
 
 export const ContainerServicePlacementPatch = placementBodies.patch
@@ -161,7 +150,7 @@ export type ContainerServicePlacementPatch = z.infer<typeof ContainerServicePlac
 /**
  * A move to another subscription where the container stands (#771): the
  * placement it serves ends on `on` and the same container's placement under
- * `subscriptionId` begins there, at the same property or shared point, with
+ * `subscriptionId` begins there, at the same property, with
  * no stock movement, since nothing moved. The body of one container's move
  * (`POST /containers/:id/subscription-move`) and of a bulk move of every
  * container serving a subscription or an agreement on the day before
@@ -193,8 +182,7 @@ export const ContainerListQuery = ProjectScopedListQuery.extend({
 export type ContainerListQuery = z.infer<typeof ContainerListQuery>
 
 const dayForAPlace = { message: A_DAY_FOR_A_PLACE, path: ["validOn"] }
-const placeAsksForADay = (query: { propertyId?: string; sharedCollectionPointId?: string; validOn?: string }) =>
-  (query.propertyId === undefined && query.sharedCollectionPointId === undefined) || query.validOn !== undefined
+const placeAsksForADay = (query: { propertyId?: string; validOn?: string }) => query.propertyId === undefined || query.validOn !== undefined
 
 /**
  * A page of placements, asked for by the container, the subscription or the
@@ -206,7 +194,6 @@ export const PlacementListQuery = ProjectScopedListQuery.extend({
   containerId: Id.optional(),
   subscriptionId: Id.optional(),
   propertyId: Id.optional(),
-  sharedCollectionPointId: Id.optional(),
   validOn: IsoDate.optional(),
 }).refine(placeAsksForADay, dayForAPlace)
 export type PlacementListQuery = z.infer<typeof PlacementListQuery>

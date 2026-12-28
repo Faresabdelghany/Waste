@@ -16,7 +16,7 @@ import { Container } from "@waste/contracts/containers"
 import { Driver, Vehicle } from "@waste/contracts/fleet"
 import { Depot } from "@waste/contracts/places"
 import { PlanningAreaBoundary } from "@waste/contracts/planning-areas"
-import { Customer, Property, SharedCollectionPoint } from "@waste/contracts/customers"
+import { Customer, Property } from "@waste/contracts/customers"
 import { ImportBatchResult, ImportPreview, ImportRun, ImportRunRow, type ImportKind, type ImportRowResult } from "@waste/contracts/imports"
 import { Page } from "@waste/contracts/pagination"
 import { PriceList } from "@waste/contracts/price-lists"
@@ -30,7 +30,6 @@ import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { readProblem } from "./read-problem"
-import { pointBody } from "./registry"
 import { dropTenant, grantRole, seedTenant, type Tenant } from "./tenant"
 import { signingKeys, type SigningKeys } from "./tokens"
 
@@ -80,7 +79,7 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
   let parkvej: Property
   let bin: ContainerType
   let residual: Product
-  let bank: SharedCollectionPoint
+  let nextDoor: Property
   let tariff: PriceList
 
   const create = async <T extends { id: string }>(call: Call, path: string, values: unknown, schema: Schema<T>): Promise<T> =>
@@ -115,7 +114,7 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
     parkvej = await create(olivia, "/properties", { projectId: copenhagen, name: "Parkvej 18", address: "Parkvej 18, 2100 København Ø", kind: "residential" }, Property)
     bin = await create(olivia, "/container-types", { name: "240 L bin", volumeLitres: 240 }, ContainerType)
     residual = await create(olivia, "/products", { projectId: copenhagen, name: "Residual collection", kind: "container-collection", unit: "pickup", status: "active" }, Product)
-    bank = await create(olivia, "/shared-collection-points", pointBody(copenhagen, "Parkvej bank", "open"), SharedCollectionPoint)
+    nextDoor = await create(olivia, "/properties", { projectId: copenhagen, name: "Parkvej 20", address: "Parkvej 20, 2100 København Ø", kind: "residential" }, Property)
     tariff = await create(olivia, "/price-lists", { projectId: copenhagen, code: "cph-2026", name: "Copenhagen 2026", validFrom: JANUARY }, PriceList)
   })
   after(async () => {
@@ -526,35 +525,35 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
         "agreements",
         rowsOf(
           { number: "IMP-1", customer: "11111111", payer: "admin@boligforening.example", "billing cadence": "Monthly", "valid from": JANUARY, "price list": "CPH-2026", product: "Residual collection", property: "Parkvej 18, 2100 København Ø", quantity: "2" },
-          { number: "IMP-1", customer: "11111111", payer: "admin@boligforening.example", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", "shared collection point": "Parkvej bank" },
+          { number: "IMP-1", customer: "11111111", payer: "admin@boligforening.example", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø" },
           { number: "IMP-1", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "parkvej 18, 2100 København Ø", quantity: "2" },
           { number: "IMP-1", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Residual collection", property: "Parkvej 18, 2100 København Ø", quantity: "3" },
           { number: "IMP-2", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, product: "Garden waste", property: "Parkvej 18, 2100 København Ø" },
           { number: "IMP-3", customer: "11111111", "billing cadence": "monthly", "valid from": JANUARY, quantity: "1" },
           { number: "IMP-4", customer: "11111111", "billing cadence": "monthly", "valid from": "1 January", product: "Residual collection" },
-          { number: "IMP-5", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, "subscription from": JANUARY, product: "Residual collection", "shared collection point": "Parkvej bank" },
+          { number: "IMP-5", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, "subscription from": JANUARY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø" },
           { number: "IMP-6", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, status: "active" },
           // IMP-6's payer is its customer, its cell empty: a new customer takes the payer with it.
           { number: "IMP-6", customer: "admin@boligforening.example", "billing cadence": "monthly", "valid from": JULY },
           // IMP-1's payer was named apart, and stays when the customer moves with the payer's cell empty.
           { number: "IMP-1", customer: "44444444", "billing cadence": "monthly", "valid from": JANUARY },
-          { number: "IMP-7", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, product: "Residual collection", "shared collection point": "Parkvej bank", quantity: "99999999999" },
+          { number: "IMP-7", customer: "11111111", "billing cadence": "monthly", "valid from": JULY, product: "Residual collection", property: "Parkvej 20, 2100 København Ø", quantity: "99999999999" },
         ),
         copenhagen,
       )
       assert.deepEqual(result.rows.map(outcome), [
         { row: 2, outcome: "created", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 18, 2100 København Ø", detail: null },
-        { row: 3, outcome: "created", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej bank", detail: null },
+        { row: 3, outcome: "created", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 20, 2100 København Ø", detail: null },
         { row: 4, outcome: "unchanged", key: "number IMP-1 from 2026-01-01, Residual collection at parkvej 18, 2100 København Ø", detail: null },
         { row: 5, outcome: "updated", key: "number IMP-1 from 2026-01-01, Residual collection at Parkvej 18, 2100 København Ø", detail: null },
         { row: 6, outcome: "refused", key: "number IMP-2 from 2026-01-01, Garden waste at Parkvej 18, 2100 København Ø", detail: "product: No product of this project is named Garden waste" },
         { row: 7, outcome: "refused", key: "number IMP-3 from 2026-01-01", detail: "product: a subscription names its product: give it, or leave quantity empty" },
         { row: 8, outcome: "refused", key: "number IMP-4 from 1 January, Residual collection", detail: "valid from: a day as YYYY-MM-DD" },
-        { row: 9, outcome: "refused", key: "number IMP-5 from 2026-07-01, Residual collection at Parkvej bank from 2026-01-01", detail: "subscription from: Outside the agreement's period" },
+        { row: 9, outcome: "refused", key: "number IMP-5 from 2026-07-01, Residual collection at Parkvej 20, 2100 København Ø from 2026-01-01", detail: "subscription from: Outside the agreement's period" },
         { row: 10, outcome: "created", key: "number IMP-6 from 2026-07-01", detail: null },
         { row: 11, outcome: "updated", key: "number IMP-6 from 2026-07-01", detail: null },
         { row: 12, outcome: "updated", key: "number IMP-1 from 2026-01-01", detail: null },
-        { row: 13, outcome: "refused", key: "number IMP-7 from 2026-07-01, Residual collection at Parkvej bank", detail: "quantity: a whole number no larger than 2147483647" },
+        { row: 13, outcome: "refused", key: "number IMP-7 from 2026-07-01, Residual collection at Parkvej 20, 2100 København Ø", detail: "quantity: a whole number no larger than 2147483647" },
       ])
       const agreements = AgreementPage.parse(await (await olivia(`/agreements?projectId=${copenhagen}&limit=200`)).json()).items
       const imp1 = agreements.find((agreement) => agreement.number === "IMP-1")!
@@ -567,10 +566,10 @@ describe("the import endpoints", { skip: database.skip || owner.skip }, () => {
       assert.equal(agreements.some((agreement) => agreement.number === "IMP-5"), false, "a refused subscription takes its agreement with it")
       const lines = SubscriptionPage.parse(await (await olivia(`/agreements/${imp1.id}/subscriptions`)).json()).items
       assert.deepEqual(
-        lines.map((line) => [line.productId, line.propertyId, line.sharedCollectionPointId, line.quantity, line.validFrom]),
+        lines.map((line) => [line.productId, line.propertyId, line.quantity, line.validFrom]),
         [
-          [residual.id, parkvej.id, null, 3, JANUARY],
-          [residual.id, null, bank.id, 1, JANUARY],
+          [residual.id, parkvej.id, 3, JANUARY],
+          [residual.id, nextDoor.id, 1, JANUARY],
         ],
       )
     })

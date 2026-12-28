@@ -32,7 +32,7 @@ import { API_ROLE } from "../roles"
 import { role, userAccount } from "../schema/access"
 import { containerType, wasteFraction } from "../schema/catalogue"
 import { container } from "../schema/containers"
-import { property, sharedCollectionPoint } from "../schema/customers"
+import { property } from "../schema/customers"
 import { driverCommand, outboxEvent, pickup, proofOfService, route, session, unload } from "../schema/execution"
 import { driver, vehicle } from "../schema/fleet"
 import { vehicleType } from "../schema/fleet-types"
@@ -58,7 +58,6 @@ const ids = (n: "a" | "b") => ({
   secondContainer: `018f7c32-${n}000-7000-8000-000000000008`,
   serviceProvider: `018f7c32-${n}000-7000-8000-000000000009`,
   property: `018f7c32-${n}000-7000-8000-00000000000a`,
-  point: `018f7c32-${n}000-7000-8000-00000000000b`,
   vehicleType: `018f7c32-${n}000-7000-8000-00000000000c`,
   depot: `018f7c32-${n}000-7000-8000-00000000000d`,
   station: `018f7c32-${n}000-7000-8000-00000000000e`,
@@ -125,7 +124,6 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   ])
   await tx.insert(serviceProvider).values({ id: own.serviceProvider, ...tenant, legalName: "NordRen ApS", registrationNumber: `4000000${n}`, country: "DK", contactName: "Lars Mikkelsen", contactEmail: `lars@${n}.example` })
   await tx.insert(property).values({ id: own.property, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active", location: NORDHAVN })
-  await tx.insert(sharedCollectionPoint).values({ id: own.point, ...scoped, name: "Miljøstation Nord", kind: "surface", address: "Parkvej 20", location: NORDHAVN, operatingModel: "municipal", accessMode: "open", billingMode: "municipal", status: "open" })
   await tx.insert(vehicleType).values({ id: own.vehicleType, ...tenant, key: "rear-loader", name: "Rear loader" })
   await tx.insert(depot).values({ id: own.depot, ...scoped, code: "DEP-NORD", name: "Nordhavn", address: "Sundkrogsgade 1", location: NORDHAVN, ownership: "company", status: "active" })
   await tx.insert(unloadingStation).values({ id: own.station, ...tenant, code: "ARC", name: "ARC Amager", address: "Vindmøllevej 6", location: AMAGER, ownership: "external", status: "active", weighbridge: true })
@@ -163,7 +161,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   ])
   await tx.insert(pickup).values([
     { id: own.pickup, ...scoped, routeId: own.route, containerId: own.container, position: 1, propertyId: own.property, wasteFractionId: own.wasteFraction },
-    { id: own.secondPickup, ...scoped, routeId: own.secondRoute, containerId: own.container, position: 1, sharedCollectionPointId: own.point, wasteFractionId: own.wasteFraction },
+    { id: own.secondPickup, ...scoped, routeId: own.secondRoute, containerId: own.container, position: 1, propertyId: own.property, wasteFractionId: own.wasteFraction },
   ])
   await tx.insert(session).values({ id: own.session, ...scoped, routeId: own.route, driverId: own.driver, vehicleId: own.vehicle, deviceId: `device-${n}`, appVersion: "1.4.0", startedAt: at(6), lastSeenAt: at(6, 5) })
   await tx.insert(proofOfService).values({ id: own.proof, ...scoped, routeId: own.route, pickupId: own.pickup, sessionId: own.session, kind: "arrival", source: "driver-app", occurredAt: at(6, 20), recordedBy: own.account, deviceId: `device-${n}`, location: NORDHAVN, locationAccuracyM: 8 })
@@ -509,11 +507,10 @@ describe("the Execution tables against a fresh database", { skip: database.skip 
       await refuse({ reason: "route-ended" }, /pickup_reason_shape/, "planned with a reason")
       await refuse({ status: "skipped", outcomeAt: at(7), reason: outside("lunch") }, /pickup_reason_one_of/, "a reason outside the vocabulary")
       await refuse({ propertyId: null }, /pickup_place_exactly_one/, "no place")
-      await refuse({ sharedCollectionPointId: a.point }, /pickup_place_exactly_one/, "two places")
       await refuse({ position: 0 }, /pickup_position_positive/, "the first stop is number one")
       await tx.insert(pickup).values([
         stop({ status: "skipped", outcomeAt: at(7), reason: "route-ended" }),
-        stop({ id: a.other, containerId: a.secondContainer, routeId: a.secondRoute, propertyId: null, sharedCollectionPointId: a.point, position: 2 }),
+        stop({ id: a.other, containerId: a.secondContainer, routeId: a.secondRoute, position: 2 }),
       ])
       // One container is one stop on a route (23505).
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(pickup).values(stop({ id: a.third, containerId: a.container }))), refusedWith("23505", /pickup_route_id_container_id_key/))
@@ -536,7 +533,7 @@ describe("the Execution tables against a fresh database", { skip: database.skip 
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(pickup).values(stop({ id: a.third, routeId: a.spare, containerId: null, origin: "office", propertyId: null }))), refusedWith("23514", /pickup_place_exactly_one/), "an address-only stop still names its address")
       await tx.insert(pickup).values([
         stop({ id: a.third, routeId: a.spare, containerId: null, origin: "office", position: 2 }),
-        stop({ id: a.fourth, routeId: a.spare, containerId: null, origin: "office", position: 3, propertyId: null, sharedCollectionPointId: a.point }),
+        stop({ id: a.fourth, routeId: a.spare, containerId: null, origin: "office", position: 3 }),
       ])
     }))
 

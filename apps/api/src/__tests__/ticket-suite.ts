@@ -5,7 +5,7 @@ import { Page } from "@waste/contracts/pagination"
 import { Ticket, TicketDetail, TicketEvent } from "@waste/contracts/tickets"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { agreement } from "@waste/db/schema/agreements"
-import { customer, property, propertyParty, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { customer, property, propertyParty } from "@waste/db/schema/customers"
 import { outboxEvent } from "@waste/db/schema/execution"
 import { alert } from "@waste/db/schema/resolution"
 import { withCompany } from "@waste/db/tenant"
@@ -61,8 +61,8 @@ export type TicketBase = {
   harborRoute: SeededRoute
   /** The portal's ground: two customers, two Copenhagen properties, and who is a party to which. */
   portal: { anna: string; bo: string; annas: string; bos: string }
-  /** An agreement and a shared collection point of Copenhagen Central, for the links a body names. */
-  registry: { agreement: string; point: string }
+  /** An agreement of Copenhagen Central, for the links a body names. */
+  registry: { agreement: string }
 }
 
 export type TicketSuite = TicketBase & {
@@ -97,7 +97,7 @@ export function ticketSuite(): { readonly current: TicketSuite } {
     const harborRoute = await seedRoute(pool, a, fleet, ex, { project: "harbor", pickups: [{ containerId: ex.containers.harborBin.id, propertyId: ex.properties.harbor.id }] })
 
     const portal = { anna: testId(), bo: testId(), annas: testId(), bos: testId() }
-    const registry = { agreement: testId(), point: testId() }
+    const registry = { agreement: testId() }
     const copenhagen = a.projects.copenhagen.id
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
       await tx.insert(customer).values([
@@ -114,19 +114,6 @@ export function ticketSuite(): { readonly current: TicketSuite } {
         { id: testId(), companyId: a.companyId, projectId: copenhagen, propertyId: portal.bos, customerId: portal.bo, role: "owner", validFrom: "2026-01-01" },
       ])
       await tx.insert(agreement).values({ id: registry.agreement, companyId: a.companyId, projectId: copenhagen, number: "AGR-1", customerId: portal.anna, payerCustomerId: portal.anna, status: "active", billingCadence: "monthly", currency: "DKK", validFrom: "2026-01-01" })
-      await tx.insert(sharedCollectionPoint).values({
-        id: registry.point,
-        companyId: a.companyId,
-        projectId: copenhagen,
-        name: "Rosenvej point",
-        kind: "surface",
-        address: "Rosenvej 2, 2100 København Ø",
-        location: TOWN_HALL,
-        operatingModel: "municipal",
-        accessMode: "open",
-        billingMode: "municipal",
-        status: "open",
-      })
     })
     held.base = { pool, ownerPool, keys, a, b, fleet, ex, app, olivia, viewer, lars, other, ungranted, harborRoute, portal, registry }
     const harbors = await opened({ projectId: a.projects.harbor.id, subject: "Harbor complaint", links: { routeId: harborRoute.id } })

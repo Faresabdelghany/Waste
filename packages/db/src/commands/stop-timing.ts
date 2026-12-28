@@ -8,8 +8,7 @@
 // promise overlap (`stopWindow`, @waste/domain/execution/shift). The
 // agreement is the one its subscription runs under: a delivery's own
 // subscription, or the subscription of the container's placement in force on
-// the operating date. A shared collection point keeps no hours, so its stops
-// are bounded by their agreement alone. Every time is seconds from the
+// the operating date. Every time is seconds from the
 // operating date's midnight on the project's clock.
 import { departureOf, secondsOfDay, stopWindow, windowSeconds, type DriverShift, type TimeWindow } from "@waste/domain/execution/shift"
 import { serviceSecondsOf } from "@waste/domain/execution/workload"

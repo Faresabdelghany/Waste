@@ -22,13 +22,9 @@
 // the API's register answers too), else the register's word for one before
 // the platform — read once for the run's tanks after the statement.
 //
-// A public placement (M12 of #293) is a candidate too: a litter or dog bin
-// standing for the project at one of its Shared Collection Points, with no
-// subscription and so no agreement to be valid. The placement in force is
-// the one reading every reader asks (`inForceOn`, @waste/db/query/
-// placement-in-force): the subscription and the agreement left joins on the
-// day, a row standing when its placement is public or its agreement was
-// found. A public placement's point is its own, and it is never paused.
+// The placement in force is the one reading every reader asks (`inForceOn`,
+// @waste/db/query/placement-in-force): the placement, its subscription and
+// its agreement each valid on the day.
 //
 // One statement for every day of the walk, `unnest` over the dates, so a
 // year's run is one round trip and not three hundred; the domain's
@@ -54,7 +50,7 @@ import { lastEmptyings } from "@waste/db/query/tank-emptyings"
 import { validOn } from "@waste/db/query/valid-on"
 import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { property, sharedCollectionPoint } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/customers"
 import { planningAreaBoundary } from "@waste/db/schema/planning-areas"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import type { StopCandidate } from "@waste/domain/planning/generation"
@@ -67,7 +63,6 @@ type Row = {
   container_type_id: string
   waste_fraction_id: string
   property_id: string | null
-  shared_collection_point_id: string | null
   located: boolean
   contained_in: string[]
   paused: boolean
@@ -87,7 +82,7 @@ const later = (a: string | null, b: string | null): string | null => (a === null
 export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; projectId: string }, planningAreaIds: readonly string[], days: readonly string[]): Promise<Map<string, StopCandidate[]>> {
   const byDay = new Map<string, StopCandidate[]>(days.map((day) => [day, []]))
   if (days.length === 0) return byDay
-  const place = sql`coalesce(${property.location}, ${sharedCollectionPoint.location})`
+  const place = sql`${property.location}`
   const inForce = inForceOn(sql`d.day`)
   const rows = await tx.execute<Row>(sql`
     select d.day::text as service_date,
@@ -96,7 +91,6 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
       ${container.containerTypeId} as container_type_id,
       ${containerServicePlacement.wasteFractionId} as waste_fraction_id,
       ${subscription.propertyId} as property_id,
-      coalesce(${subscription.sharedCollectionPointId}, ${containerServicePlacement.sharedCollectionPointId}) as shared_collection_point_id,
       (${place} is not null) as located,
       array(
         select ${planningAreaBoundary.planningAreaId}::text from ${planningAreaBoundary}
@@ -116,17 +110,13 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
     join ${containerServicePlacement}
       on ${containerServicePlacement.companyId} = ${container.companyId} and ${containerServicePlacement.projectId} = ${container.projectId} and ${containerServicePlacement.containerId} = ${container.id}
       and ${inForce.placement}
-    left join ${subscription} on ${inForce.subscription}
-    left join ${agreement} on ${inForce.agreement}
-    left join ${property} on ${property.companyId} = ${subscription.companyId} and ${property.id} = ${subscription.propertyId}
-    left join ${sharedCollectionPoint}
-      on ${sharedCollectionPoint.companyId} = ${containerServicePlacement.companyId}
-      and ${sharedCollectionPoint.id} = coalesce(${subscription.sharedCollectionPointId}, ${containerServicePlacement.sharedCollectionPointId})
+    join ${subscription} on ${inForce.subscription}
+    join ${agreement} on ${inForce.agreement}
+    join ${property} on ${property.companyId} = ${subscription.companyId} and ${property.id} = ${subscription.propertyId}
     left join lateral (
       select ${tankInstallation.emptyingIntervalMonths} as emptying_interval_months, ${tankInstallation.lastEmptiedOn} as last_emptied_on from ${tankInstallation}
       where ${tankInstallation.companyId} = ${container.companyId} and ${tankInstallation.containerId} = ${container.id} and ${validOn(tankInstallation, sql`d.day`)}
     ) as tank on true
-    where ${inForce.stands}
     order by d.day, ${container.label}, ${container.id}
   `)
   const emptyings = await lastEmptyings(tx, scope.companyId, [...new Set(rows.filter((row) => row.tank_interval_months !== null).map((row) => row.container_id))])
@@ -137,7 +127,6 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
       containerTypeId: row.container_type_id,
       wasteFractionId: row.waste_fraction_id,
       propertyId: row.property_id,
-      sharedCollectionPointId: row.shared_collection_point_id,
       located: row.located,
       containedIn: row.contained_in,
       paused: row.paused,

@@ -37,7 +37,7 @@ describe("findOwnValues", () => {
 
   test("leaves the shape of a body alone: a field's name, a union's tag, a token, a type", () => {
     const source = [
-      'export const P = { message: SENTENCE, path: ["sharedCollectionPointId"] }',
+      'export const P = { message: SENTENCE, path: ["propertyId"] }',
       'export const N = { message: SENTENCE, path: ["links", "pickupId"] }',
       'export const U = z.object({ outcome: z.literal("refused"), status: z.union([z.literal(404), z.literal(409)]) })',
       'export const C = ctx.addIssue({ code: "custom", message: SENTENCE })',

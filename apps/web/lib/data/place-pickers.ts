@@ -6,8 +6,8 @@
 // status beside its name. A subscription is named with the place it is
 // delivered at, since a container put into service under it serves there.
 // The fleet and the places a route or an allocation names are its project's
-// (#673), as the API judges them, and so are the warehouses, properties and
-// shared points a new reference names (#746, #748), in the statuses the API
+// (#673), as the API judges them, and so are the warehouses and
+// properties a new reference names (#746, #748), in the statuses the API
 // takes a new one in (`referableRows`), and so are a route's crew and
 // station (#759).
 import { servesProject } from "@waste/domain/resources/places"
@@ -56,7 +56,7 @@ export function statusOffered(relation: Pick<BusinessRelationTarget, "allowedSta
  * project's and the company-wide ones (`recordsForProject`), in a status the
  * field's relation allows (`statusOffered`). The API refuses any other —
  * another project's warehouse or property with "Not a … of this project"
- * (400), a draft or a closed warehouse or point, an inactive property (409) —
+ * (400), a draft or a closed warehouse, an inactive property (409) —
  * so offering one is offering a refusal. Every row before a project is known;
  * the value a form opens with is kept apart (`keptOptions`).
  */
@@ -74,7 +74,7 @@ const subscriptionsOf = (records: readonly BusinessRecord[], projectId: string |
     .filter((record) => projectId === undefined || record.projectIds === undefined || record.projectIds.length === 0 || record.projectIds.includes(projectId))
 
 function subscriptionLabel(record: BusinessRecord): string {
-  const place = record.facts.Property ?? record.facts["Shared collection point"]
+  const place = record.facts.Property
   return place === undefined ? record.name : `${record.name} · ${place}`
 }
 

@@ -29,9 +29,9 @@ type Named = { id: string; name: string }
 type Property = Named & { address: string }
 type Container = { id: string; label: string }
 type Placement = { containerId: string; projectId: string; wasteFractionId: string }
-type AddedPickup = { id: string; routeId: string; position: number; sequence?: number; status: string; origin: string; service: string; containerId: string | null; propertyId: string | null; sharedCollectionPointId: string | null; wasteFractionId: string; note: string | null }
+type AddedPickup = { id: string; routeId: string; position: number; sequence?: number; status: string; origin: string; service: string; containerId: string | null; propertyId: string | null; wasteFractionId: string; note: string | null }
 type Ledgered = Container & { projectId: string; containerTypeId: string; assetState: { status: string; warehouseId: string | null; placementId: string | null } | null }
-type PlacementRead = { id: string; subscriptionId: string; propertyId: string | null; sharedCollectionPointId: string | null; wasteFractionId: string }
+type PlacementRead = { id: string; subscriptionId: string; propertyId: string; wasteFractionId: string }
 type ApiTicket = { id: string; label: string; status: string; resolution: string | null; recollectionRouteId: string | null; recollectionPickupId: string | null; bookedRouteId: string | null; bookedPickupId: string | null }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -335,7 +335,7 @@ test("a swap is booked through Add stop with its replacement from stock and its 
   const serving = await containerRead(replacement.id)
   expect(serving.assetState?.status).toBe("in-service")
   const placed = await placementRead(serving.assetState?.placementId)
-  const where = ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId }: PlacementRead) => ({ subscriptionId, propertyId, sharedCollectionPointId, wasteFractionId })
+  const where = ({ subscriptionId, propertyId, wasteFractionId }: PlacementRead) => ({ subscriptionId, propertyId, wasteFractionId })
   // The replacement serves where the one taken did, for the fraction that one was issued for.
   expect(where(placed)).toEqual({ ...where(servedUnder), wasteFractionId: sold.wasteFractionId ?? servedUnder.wasteFractionId })
 })

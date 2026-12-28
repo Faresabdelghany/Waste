@@ -65,10 +65,8 @@ const PaymentCommandsSurface = lazyComponent(() => import("./payment-surfaces").
 const PaymentsPrimarySurface = lazyComponent(() => import("./payment-surfaces").then((surfaces) => surfaces.PaymentsPrimarySurface))
 const AddPropertyGroupSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddPropertyGroupSurface))
 const AddPropertySurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddPropertySurface))
-const AddSharedPointSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.AddSharedPointSurface))
 const PropertyCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.PropertyCommandsSurface))
 const PropertyGroupCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.PropertyGroupCommandsSurface))
-const SharedPointCommandsSurface = lazyComponent(() => import("./place-surfaces").then((surfaces) => surfaces.SharedPointCommandsSurface))
 const PriceRowCommandsSurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.PriceRowCommandsSurface))
 const PriceRowsPrimarySurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.PriceRowsPrimarySurface))
 const ProductCommandsSurface = lazyComponent(() => import("./pricing-surfaces").then((surfaces) => surfaces.ProductCommandsSurface))
@@ -83,21 +81,14 @@ const ServiceAreasRead = lazyComponent(() => import("./provider-money-surfaces")
 const SettlementSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.SettlementSurface))
 const WeightReviewSurface = lazyComponent(() => import("./provider-money-surfaces").then((surfaces) => surfaces.WeightReviewSurface))
 const InspectionSurface = lazyComponent(() => import("./inspection-surfaces").then((surfaces) => surfaces.InspectionSurface))
-const ProposeRightSizingSurface = lazyComponent(() => import("./right-sizing-surfaces").then((surfaces) => surfaces.ProposeRightSizingSurface))
-const RightSizingSurface = lazyComponent(() => import("./right-sizing-surfaces").then((surfaces) => surfaces.RightSizingSurface))
-const SalesPrimarySurface = lazyComponent(() => import("./sales-surfaces").then((surfaces) => surfaces.SalesPrimarySurface))
-const SalesRowSurface = lazyComponent(() => import("./sales-surfaces").then((surfaces) => surfaces.SalesRowSurface))
 const ScaleHousePrimarySurface = lazyComponent(() => import("./scale-house-surfaces").then((surfaces) => surfaces.ScaleHousePrimarySurface))
 const ScaleHouseRowSurface = lazyComponent(() => import("./scale-house-surfaces").then((surfaces) => surfaces.ScaleHouseRowSurface))
-const SensorPairingSurface = lazyComponent(() => import("./sensor-surfaces").then((surfaces) => surfaces.SensorPairingSurface))
 const InviteTeamMemberSurface = lazyComponent(() => import("./team-surfaces").then((surfaces) => surfaces.InviteTeamMemberSurface))
 const TeamMemberCommandsSurface = lazyComponent(() => import("./team-surfaces").then((surfaces) => surfaces.TeamMemberCommandsSurface))
 const PickupCommandsSurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.PickupCommandsSurface))
 const RouteCommandsSurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.RouteCommandsSurface))
 const RoutesPrimarySurface = lazyComponent(() => import("./route-surfaces").then((surfaces) => surfaces.RoutesPrimarySurface))
 const WarehouseStockSurface = lazyComponent(() => import("./stock-surfaces").then((surfaces) => surfaces.WarehouseStockSurface))
-const BaleSurface = lazyComponent(() => import("./commodity-surfaces").then((surfaces) => surfaces.BaleSurface))
-const SalesContractSurface = lazyComponent(() => import("./commodity-surfaces").then((surfaces) => surfaces.SalesContractSurface))
 const TransferStationSurface = lazyComponent(() => import("./haul-out-surfaces").then((surfaces) => surfaces.TransferStationSurface))
 const WeighbridgeTicketSurface = lazyComponent(() => import("./weighbridge-surfaces").then((surfaces) => surfaces.WeighbridgeTicketSurface))
 
@@ -204,14 +195,6 @@ export function initialFiltersOf(surface: CommandSurface | undefined): BusinessF
   return { ...emptyBusinessFilters, ...surface?.list?.initial }
 }
 
-const fact = (key: string) => (record: BusinessRecord) => singleFilterValue(record.facts[key])
-
-/** The leads and the quotations in one list: filtered by their kind, their status, and a lead's source. */
-const SALES_LIST: ModuleList = {
-  readers: (): FilterValueReaders => ({ kinds: fact("Kind"), statuses: (record) => [record.status], sources: fact("Source") }),
-  initial: {},
-}
-
 const TEAM_LIST: ModuleList = {
   shows: isTeamMember,
   readers: (): FilterValueReaders => ({ statuses: (record) => [record.status], roles: (record) => singleFilterValue(record.facts.Roles) }),
@@ -230,12 +213,8 @@ export const COMMAND_SURFACES = surfacesOf({
   "resources.inventory": { primary: null },
   // O30 of #290: a warehouse by its own form as before, and its stock against its minimums in its details.
   "resources.warehouses": { primary: "form", rowActions: WarehouseStockSurface, genericEdit: true },
-  // O26 of #290: a sensor by its own form, corrected and retired by Edit, its pairings and readings in its details.
-  "resources.sensors": { primary: "form", rowActions: SensorPairingSurface, genericEdit: true },
   // A transfer station's stock and loads (M17 of #293); a depot and any other station show none.
   "resources.depots": { primary: "form", rowActions: TransferStationSurface, genericEdit: true },
-  // M25 of #293: a bale pressed by its own form, re-weighed and moved by Edit while it stands, voided in its details.
-  "resources.bales": { primary: "form", rowActions: BaleSurface, genericEdit: (record) => record.submittedValues?.status === "in-stock" },
   "fleet.vehicle-planning": { primary: AllocateSurface, rowActions: AllocationCommandsSurface },
   // O6 of #290: a driver's absences and a vehicle's periods out of use, in the row's details; the row itself by its own form as before.
   "fleet.drivers": { primary: "form", rowActions: DriverAbsenceSurface, genericEdit: true },
@@ -243,7 +222,6 @@ export const COMMAND_SURFACES = surfacesOf({
   // Slice 9b (#184): each place by its own form, its set replaced whole by its Edit; the status by the lifecycle's actions.
   "customers.properties": { primary: AddPropertySurface, rowActions: PropertyCommandsSurface },
   "customers.groups": { primary: AddPropertyGroupSurface, rowActions: PropertyGroupCommandsSurface },
-  "customers.shared": { primary: AddSharedPointSurface, rowActions: SharedPointCommandsSurface },
   // Slice 10 of #291: an agreement and a subscription by their forms, as ever; their lifecycle — a termination, a change of service, a pause — by command.
   "customers.agreements": { primary: "form", rowActions: AgreementCommandsSurface },
   // M7 of #293: an Application recorded and corrected by its own form while undecided, moved by its commands, its Decisions and letter in its details.
@@ -262,10 +240,6 @@ export const COMMAND_SURFACES = surfacesOf({
   "operate.bulky-bookings": { primary: BookBulkySurface, rowActions: BulkyBookingCommandsSurface },
   // M23 of #293: an inspection recorded by the module's form, its photos added and Close in its details; corrected by the generic Edit while open.
   "operate.inspections": { primary: "form", rowActions: InspectionSurface, genericEdit: inspectionOpen },
-  // M23b of #293: proposals the run makes, Propose now the primary; approved or dismissed in their details.
-  "customers.right-sizing": { primary: ProposeRightSizingSurface, rowActions: RightSizingSurface },
-  // M9 of #293: a lead and a quotation each by its own dialog — New lead the primary, New quotation beside it — and moved, corrected and quoted in their details; the list filters the two kinds by their Kind.
-  "customers.sales": { primary: SalesPrimarySurface, rowActions: SalesRowSurface, list: SALES_LIST },
   // Slice 8 (#182, #147): a ticket opened by the office's own form and worked
   // in its own details (LiveTicketDetailsDialog), the list opening on the open
   // ones; an alert raised by hand and moved by its commands, the queue
@@ -299,7 +273,6 @@ export const COMMAND_SURFACES = surfacesOf({
   "route-studio.weights": { primary: RecordUnloadSurface, rowActions: WeightReviewSurface, list: WEIGHTS_LIST },
   // A weighbridge's tickets (O27 of #290): sent by the weighbridge, never made by the office; an unmatched one matched or dismissed in its details, the queue first.
   // M25 of #293: a contract by its own form, its kilograms, terms and end by Edit while open, its price change and cancel in its details.
-  "commercial.sales-contracts": { primary: "form", rowActions: SalesContractSurface, genericEdit: (record) => record.submittedValues?.status === "open" },
   "route-studio.weighbridge": { primary: null, rowActions: WeighbridgeTicketSurface, list: WEIGHBRIDGE_LIST },
   // The scale house (M16a of #293): Weigh in and Register tare at the window; a ticket weighed out or voided, a tare re-weighed or retired, in its details.
   "operate.scale-house": { primary: ScaleHousePrimarySurface, rowActions: ScaleHouseRowSurface, list: SCALE_HOUSE_LIST },

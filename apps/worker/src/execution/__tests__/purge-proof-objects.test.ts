@@ -152,7 +152,7 @@ describe("execution.purge-proof-objects", { skip: roles.skip }, () => {
           occurredAt: daysAgo(RETENTION_DAYS + 2),
           dueAt: null,
           assigneeUserAccountId: null,
-          links: { routeId: disputedRoute.id, pickupId: second, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+          links: { routeId: disputedRoute.id, pickupId: second, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
           alertId: null,
         },
         createdBy: tenant.officeUserId,

@@ -126,7 +126,7 @@ describe("a ticket's type and its values", () => {
       assigneeUserAccountId: null,
       createdBy: OTHER,
       sourceEventId: null,
-      links: { routeId: null, pickupId: null, containerId: null, propertyId: null, sharedCollectionPointId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+      links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
       resolution: null,
       recollectionRouteId: null,
       closedAt: null,

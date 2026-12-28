@@ -5,8 +5,6 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
-import { SubscriptionCreate } from "@waste/contracts/agreements"
-import { ONE_PLACE } from "@waste/domain/registry/agreements"
 
 import { agreementFills, agreementFormSchemaOnApi, agreementPriceListOptions, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, projectCurrencyOf, PROJECT_DEFAULT_LIST, referencedId, SUBSCRIPTION_ENDS_BEFORE_IT_STARTS, SUBSCRIPTION_RECORD_KIND, subscriptionEditSchema, subscriptionFormSchema, subscriptionFormSchemaFor, subscriptionInitialValues, subscriptionProductOptions } from "../agreements"
 import { dateOrderBreaks } from "../business-form-records"
@@ -45,7 +43,7 @@ describe("the agreements module", () => {
     assert.equal(referencedId("", "product"), undefined)
   })
 
-  test("the subscription form is the module's own: its agreement fixed, its product and its place picked from their switched modules, its period and quantity", () => {
+  test("the subscription form is the module's own: its agreement fixed, its product and its property picked from their switched modules, its period and quantity", () => {
     const schema = subscriptionFormSchema
     assert.equal(schema.key, "customers.agreements")
     assert.equal(schema.recordKind, SUBSCRIPTION_RECORD_KIND)
@@ -55,7 +53,7 @@ describe("the agreements module", () => {
     const fields = schema.sections.flatMap((section) => section.fields)
     assert.deepEqual(
       fields.map((field) => field.id),
-      ["agreementId", "productId", "placeKind", "propertyId", "sharedPointId", "quantity", "validFrom", "validTo"],
+      ["agreementId", "productId", "propertyId", "quantity", "validFrom", "validTo"],
     )
     const byId = new Map(fields.map((field) => [field.id, field]))
     assert.deepEqual(byId.get("agreementId")?.relation, AGREEMENTS_MODULE)
@@ -65,16 +63,9 @@ describe("the agreements module", () => {
     assert.deepEqual(byId.get("productId")?.relation, PRODUCTS_MODULE, "a picker over the switched products (#185), never a typed id (#291)")
     assert.equal(byId.get("productId")?.required, true)
     assert.equal(byId.get("productId")?.placeholder, undefined)
-    // One place, chosen first: the picker of the other kind is hidden, and a hidden field is not submitted, so a pick can be taken back (#184).
-    assert.deepEqual(byId.get("placeKind")?.options?.map((option) => option.value), ["property", "shared-point"])
-    assert.equal(byId.get("placeKind")?.defaultValue, "property")
     assert.equal(byId.get("propertyId")?.type, "select")
     assert.deepEqual(byId.get("propertyId")?.relation, { workspaceId: "customers", moduleId: "properties", allowedStatuses: ["active"] }, "a picker over the switched properties (#184), an active one alone (#748)")
-    assert.deepEqual(byId.get("propertyId")?.visibleWhen, { fieldId: "placeKind", equals: "property" })
-    assert.deepEqual(byId.get("propertyId")?.requiredWhen, { fieldId: "placeKind", equals: "property" })
-    assert.equal(byId.get("sharedPointId")?.type, "select")
-    assert.deepEqual(byId.get("sharedPointId")?.relation, { workspaceId: "customers", moduleId: "shared", allowedStatuses: ["open", "restricted"] })
-    assert.deepEqual(byId.get("sharedPointId")?.visibleWhen, { fieldId: "placeKind", equals: "shared-point" })
+    assert.equal(byId.get("propertyId")?.required, true)
     assert.equal(byId.get("quantity")?.type, "number")
     assert.equal(byId.get("quantity")?.min, 1)
     assert.equal(byId.get("quantity")?.defaultValue, "1")
@@ -95,27 +86,25 @@ describe("the agreements module", () => {
     }
   })
 
-  test("the edit form holds the agreement, the product and the place read-only, the product and the place by name: what moves is the quantity and the period", () => {
+  test("the edit form holds the agreement, the product and the property read-only, the product and the property by name: what moves is the quantity and the period", () => {
     const schema = subscriptionEditSchema
     assert.equal(schema.title, "Edit subscription")
     assert.equal(schema.submitLabel, "Save subscription")
     const fields = schema.sections.flatMap((section) => section.fields)
     const readOnly = fields.filter((field) => field.readOnly).map((field) => field.id)
-    assert.deepEqual(readOnly, ["agreementId", "productName", "placeKind", "propertyName", "sharedPointName"])
+    assert.deepEqual(readOnly, ["agreementId", "productName", "propertyName"])
     assert.deepEqual(
       fields.filter((field) => !field.readOnly).map((field) => field.id),
       ["quantity", "validFrom", "validTo"],
     )
-    // The product and the place are shown, not picked: a read-only picker would be held to the rows its module offers, and an edit refused while that module is not ready.
+    // The product and the property are shown, not picked: a read-only picker would be held to the rows its module offers, and an edit refused while that module is not ready.
     const byId = new Map(fields.map((field) => [field.id, field]))
-    for (const [id, label] of [["productName", "Product"], ["propertyName", "Property"], ["sharedPointName", "Shared collection point"]] as const) {
+    for (const [id, label] of [["productName", "Product"], ["propertyName", "Property"]] as const) {
       assert.equal(byId.get(id)?.type, "text", id)
       assert.equal(byId.get(id)?.label, label, id)
       assert.equal(byId.get(id)?.relation, undefined, id)
       assert.equal(byId.get(id)?.required, undefined, id)
     }
-    assert.deepEqual(byId.get("propertyName")?.visibleWhen, { fieldId: "placeKind", equals: "property" })
-    assert.deepEqual(byId.get("sharedPointName")?.visibleWhen, { fieldId: "placeKind", equals: "shared-point" })
   })
 
   test("a new subscription opens under its agreement, in the agreement's project, for the agreement's own period", () => {
@@ -257,11 +246,5 @@ describe("the agreements module", () => {
     assert.equal(product?.required, true)
     assert.equal(product?.placeholder, "The product's id on the API")
     assert.equal(product?.description, "Your role reads no products here: give the product's id. Only an active product can be subscribed to.")
-  })
-
-  test("the one-place sentence is the contract's own", () => {
-    const parsed = SubscriptionCreate.safeParse({ productId: PRODUCT, quantity: 1, validFrom: "2026-10-01" })
-    assert.ok(!parsed.success)
-    assert.equal(parsed.error.issues[0]?.message, ONE_PLACE)
   })
 })

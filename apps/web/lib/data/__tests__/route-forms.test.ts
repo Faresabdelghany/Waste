@@ -26,7 +26,7 @@ import { type BusinessRecord } from "../business-modules"
 import type { BusinessFormSchema } from "../business-form-types"
 import { ORGANISATION_MODULE, WAREHOUSES_MODULE } from "../containers"
 import { MASTER_DATA_MODULE } from "../master-data"
-import { PROPERTIES_MODULE, SHARED_POINTS_MODULE } from "../properties"
+import { PROPERTIES_MODULE } from "../properties"
 import { SERVICE_PROVIDERS_MODULE } from "../provider-money"
 import { createRouteRecord, DISPATCH_DAY_FORM, dispatchDayRows, PICKUP_COMMAND_FORMS, ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM, moveTargets, routeCommandValues, routesToJoin, SAME_DAY_LABEL } from "../routes"
 
@@ -152,18 +152,17 @@ describe("the route's dialogs", () => {
     assert.ok(routeAdapter.owns(createRouteRecord({ operatingDate: "2026-10-06" }, { now: 1 })), "the routes adapter owns what New route makes; routes.test.ts holds its body to the contract")
   })
 
-  test("Add stop asks what it collects at, then the container, or the property or the shared point with its fraction, each shown only for its choice, and a note (#111)", () => {
+  test("Add stop asks what it collects at, then the container, or the property with its fraction, each shown only for its choice, and a note (#111)", () => {
     const form = ROUTE_COMMAND_FORMS["add-stop"]
-    assert.deepEqual(fieldIdsOf(form), ["service", "stopAt", "bulkyBookingId", "containerId", "subscriptionId", "deliveryFractionId", "replacementContainerId", "warehouseId", "propertyId", "sharedCollectionPointId", "wasteFractionId", "note"])
+    assert.deepEqual(fieldIdsOf(form), ["service", "stopAt", "bulkyBookingId", "containerId", "subscriptionId", "deliveryFractionId", "replacementContainerId", "warehouseId", "propertyId", "wasteFractionId", "note"])
     assert.deepEqual(requiredOf(form), ["stopAt"])
     assert.deepEqual(fieldOf(form, "service")?.requiredWhen, { fieldId: "stopAt", notIn: ["bulky-booking"] }, "a bulky booking's stop is a bulky collection")
     assert.deepEqual(fieldOf(form, "bulkyBookingId")?.requiredWhen, { fieldId: "stopAt", equals: "bulky-booking" })
     assert.equal(fieldOf(form, "stopAt")?.defaultValue, "container")
     assert.deepEqual(fieldOf(form, "containerId")?.relation, CONTAINERS_MODULE)
     assert.deepEqual(fieldOf(form, "propertyId")?.relation, { ...PROPERTIES_MODULE, allowedStatuses: ["active"] }, "an active property alone (#748)")
-    assert.deepEqual(fieldOf(form, "sharedCollectionPointId")?.relation, { ...SHARED_POINTS_MODULE, allowedStatuses: ["open", "restricted"] })
     assert.deepEqual(fieldOf(form, "wasteFractionId")?.relation, MASTER_DATA_MODULE)
-    assert.deepEqual(fieldOf(form, "wasteFractionId")?.requiredWhen, { fieldId: "stopAt", oneOf: ["property", "shared-point"] })
+    assert.deepEqual(fieldOf(form, "wasteFractionId")?.requiredWhen, { fieldId: "stopAt", equals: "property" })
     const atAProperty = routeAdapter.commands?.[ADD_STOP]?.toBody?.({ stopAt: "property", propertyId: "property-01a0d2a4-a280-7011-8000-000000000001", wasteFractionId: "fraction-01a0d2a4-a280-7005-8000-000000000001", note: "Re-collection" }, record, context)
     assert.ok(PickupAdd.safeParse(atAProperty).success, JSON.stringify(atAProperty))
     // It opens empty but for its choice's default: nothing of the route's own values belongs in it.
@@ -288,7 +287,7 @@ describe("the routes a route's stops may join (O23 of #290)", () => {
 })
 
 describe("the stop's dialogs", () => {
-  const pickup: Pickup = { id: "01a0d2a4-a280-7033-8000-000000000001", ...STAMPS, projectId: route.projectId, routeId: route.id, containerId: "01a0d2a4-a280-7014-8000-000000000009", position: 1, status: "completed", origin: "generation", service: "empty", reason: null, contaminantCodeId: null, note: null, propertyId: null, sharedCollectionPointId: "01a0d2a4-a280-7019-8000-000000000001", location: null, wasteFractionId: "01a0d2a4-a280-7005-8000-000000000001", subscriptionId: null, warehouseId: null, replacementContainerId: null, bulkyBookingId: null, movedFromPickupId: null, fill: null, arrivedAt: null, outcomeAt: "2026-10-01T05:00:00.000Z" }
+  const pickup: Pickup = { id: "01a0d2a4-a280-7033-8000-000000000001", ...STAMPS, projectId: route.projectId, routeId: route.id, containerId: "01a0d2a4-a280-7014-8000-000000000009", position: 1, status: "completed", origin: "generation", service: "empty", reason: null, contaminantCodeId: null, note: null, propertyId: "01a0d2a4-a280-7011-8000-000000000001", location: null, wasteFractionId: "01a0d2a4-a280-7005-8000-000000000001", subscriptionId: null, warehouseId: null, replacementContainerId: null, bulkyBookingId: null, movedFromPickupId: null, fill: null, arrivedAt: null, outcomeAt: "2026-10-01T05:00:00.000Z" }
   const stop = recordFrom(pickupAdapter, pickup, context)
 
   test("remove asks why", () => {

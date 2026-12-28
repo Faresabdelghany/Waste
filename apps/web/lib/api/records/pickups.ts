@@ -16,15 +16,15 @@
 // stop may take is the API's to say, and its 409 speaks.
 //
 // Relations by web id through the store's resolver: the route (loaded just
-// before, so a stop reads its label, its scheme and its dates), the
-// container (5b's, by its label) and the fraction (the master data), each an
-// id chip where its module has not loaded. The office pickup carries no
-// place: the map puts a stop where its container stands — on the Pilot where
-// its placement in force delivers (#184) — linking the two by the container's
-// id and by its label (`Container ID`), which the stop carries as a fact; an
-// address-only stop has neither, and is named by the property or the shared
-// point it is collected at (customers.properties and .shared, an id chip until
-// they load). The time a stop was decided is shown on its project's clock.
+// before, so a stop reads its label, its scheme and its dates), the container
+// (5b's, by its label) and the fraction (the master data), each an id chip
+// where its module has not loaded. The office pickup carries no place: the map
+// puts a stop where its container stands — on the Pilot where its placement in
+// force delivers (#184) — linking the two by the container's id and by its
+// label (`Container ID`), which the stop carries as a fact; an address-only
+// stop has neither, and is named by the property it is collected at
+// (customers.properties, an id chip until it loads). The time a stop was
+// decided is shown on its project's clock.
 import type { NamedPickup, Pickup, PickupDetail, PickupListItem } from "@waste/contracts/pickups"
 import type { ProofObjectLink, ProofObjectLinks } from "@waste/contracts/proof-objects"
 import type { ProofOfService } from "@waste/contracts/proofs"
@@ -44,7 +44,7 @@ import { said, type Client, type MappingContext, type RecordCommand, type Record
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { NAME_UNKNOWN, ofKind, statusLabel, typed, webIdOf } from "@/lib/records/fields"
 import { shownOn, wallClockIn } from "@/lib/format/clock"
-import { PROPERTY_PREFIX, SHARED_POINT_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
+import { PROPERTY_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 
 import { referenced, refusal } from "./places"
 import { nameVia, webIdVia } from "./references"
@@ -75,16 +75,12 @@ export const ADDED_BY_THE_OFFICE = "The office"
  */
 export type WireStop = Pickup & Partial<Pick<NamedPickup, "containerLabel" | "wasteFractionName" | "address">>
 
-/** The place a stop is collected at, by web id, name and street address: the property's or the shared collection point's, whichever it names; the address is its record's, once its module is loaded, else the wire's (#700). `named` is what the reader may call it — its name, else the wire's address — never its id. */
-function placeOf(pickup: WireStop, context: MappingContext): { key: "propertyId" | "sharedCollectionPointId"; webId: string; name: string; named: string | undefined; address: string | undefined } | undefined {
-  const of = (key: "propertyId" | "sharedCollectionPointId", prefix: string, serverId: string) => {
-    const { webId, name, label } = referenced(context, prefix, serverId)
-    const address = context.resolve.byServerId(serverId)?.facts.Address ?? pickup.address
-    return { key, webId, name: name ?? address ?? label, named: name ?? address, address }
-  }
-  if (pickup.propertyId !== null) return of("propertyId", PROPERTY_PREFIX, pickup.propertyId)
-  if (pickup.sharedCollectionPointId !== null) return of("sharedCollectionPointId", SHARED_POINT_PREFIX, pickup.sharedCollectionPointId)
-  return undefined
+/** The property a stop is collected at, by web id, name and street address; the address is its record's, once its module is loaded, else the wire's (#700). `named` is what the reader may call it — its name, else the wire's address — never its id. */
+function propertyOf(pickup: WireStop, context: MappingContext): { webId: string; name: string; named: string | undefined; address: string | undefined } | undefined {
+  if (pickup.propertyId === null) return undefined
+  const { webId, name, label } = referenced(context, PROPERTY_PREFIX, pickup.propertyId)
+  const address = context.resolve.byServerId(pickup.propertyId)?.facts.Address ?? pickup.address
+  return { webId, name: name ?? address ?? label, named: name ?? address, address }
 }
 
 /**
@@ -96,7 +92,6 @@ function placeOf(pickup: WireStop, context: MappingContext): { key: "propertyId"
 export function stopCalled(pickup: WireStop, held: (serverId: string) => string | undefined): string {
   if (pickup.containerId !== null) return held(pickup.containerId) ?? pickup.containerLabel ?? NAME_UNKNOWN
   if (pickup.propertyId !== null) return held(pickup.propertyId) ?? pickup.address ?? NAME_UNKNOWN
-  if (pickup.sharedCollectionPointId !== null) return held(pickup.sharedCollectionPointId) ?? pickup.address ?? NAME_UNKNOWN
   return "A stop with no place"
 }
 
@@ -111,7 +106,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   const containerRecord = pickup.containerId === null ? undefined : context.resolve.byServerId(pickup.containerId)
   const fraction = referenced(context, "fraction", pickup.wasteFractionId)
   const fractionName = fraction.name ?? pickup.wasteFractionName ?? fraction.label
-  const place = placeOf(pickup, context)
+  const property = propertyOf(pickup, context)
   const byTheOffice = pickup.origin === "office"
   // An API from before the service sends none: every stop then emptied its container.
   const service = pickup.service ?? "empty"
@@ -136,7 +131,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   const driver = route?.facts.Driver
   if (driver !== undefined) facts.Driver = driver
   // Where a container stop is: its container's record says it where the store holds one, the wire's address where it does not (#700).
-  if (place !== undefined && (container === undefined || containerRecord === undefined)) facts.Address = place.address ?? place.name
+  if (property !== undefined && (container === undefined || containerRecord === undefined)) facts.Address = property.address ?? property.name
   // A clearance stands at its ticket's point (M12 of #293), which names it and addresses it.
   const point = pickup.location == null ? undefined : pointText(pickup.location)
   if (point !== undefined) {
@@ -168,13 +163,13 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   }
   return {
     // A container the reader does not read is named by its label, its place, then its fraction (the wire's where the store holds none, #700), before its id; a clearance by its point (M12 of #293).
-    name: `Stop ${stop} · ${container !== undefined ? (label ?? place?.named ?? fraction.name ?? pickup.wasteFractionName ?? container.label) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (place?.name ?? fractionName)}`,
+    name: `Stop ${stop} · ${container !== undefined ? (label ?? property?.named ?? fraction.name ?? pickup.wasteFractionName ?? container.label) : point !== undefined ? `${PICKUP_SERVICE_LABELS[service]} at ${point}` : (property?.name ?? fractionName)}`,
     // The Pickups table's "Route and waste fraction" and "Service" (#675), the service as the route's own stop table says it; what the reader does not read is left out, never its id.
     context: [route?.name, fraction.name ?? pickup.wasteFractionName].filter(Boolean).join(" · "),
     status,
     value: PICKUP_SERVICE_LABELS[service],
     // Where the stop is, under its name in the Pickups table: its point, its place's address, else its container's (the wire's where the store holds none, #700); a stop the office added says so beside it.
-    description: [point ?? place?.address ?? containerRecord?.facts.Address ?? pickup.address ?? undefined, byTheOffice ? "Added by the office" : undefined].filter(Boolean).join(" · "),
+    description: [point ?? property?.address ?? containerRecord?.facts.Address ?? pickup.address ?? undefined, byTheOffice ? "Added by the office" : undefined].filter(Boolean).join(" · "),
     facts,
     deepLink: workspaceHref(ROUTES_MODULE, routeWebId),
     projectIds: [project.webId],
@@ -183,7 +178,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
       routeId: routeWebId,
       ...(codeWebId === undefined ? {} : { contaminantCodeId: codeWebId }),
       ...(container === undefined ? {} : { containerId: container.webId }),
-      ...(place === undefined ? {} : { [place.key]: place.webId }),
+      ...(property === undefined ? {} : { propertyId: property.webId }),
       origin: pickup.origin,
       service,
       wasteFractionId: fraction.webId,

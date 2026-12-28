@@ -19,7 +19,6 @@ const everything: ShownOptions = {
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
-  showFillLevel: true,
   showNextCollection: true,
   showProject: true,
   hiddenColumns: [],
@@ -101,12 +100,11 @@ describe("shownColumns", () => {
     assert.deepEqual(headers({ ...shown, options: { ...everything, showArea: false, showDescription: false } }), ["Route", "Project", "Service days", "Status", "Recurrence", "Waste fraction", "Updated"])
   })
 
-  test("the containers' asset view: the container's own columns, the sensor read as the cell reads it", () => {
-    const bin = record({ name: "C-1", description: "Front of the house", status: "In service", value: "62%", facts: { "Container ID": "BIN-1", "Container type": "240 L bin", "Waste fractions": "Residual", Address: "Parkvej 18", "Curb location": "By the gate", Sensor: "LoRa 4411", "Next collection": "Mon 5 Oct", Project: "Copenhagen Central" } })
+  test("the containers' asset view: the container's own columns", () => {
+    const bin = record({ name: "C-1", description: "Front of the house", status: "In service", facts: { "Container ID": "BIN-1", "Container type": "240 L bin", "Waste fractions": "Residual", Address: "Parkvej 18", "Curb location": "By the gate", "Next collection": "Mon 5 Oct", Project: "Copenhagen Central" } })
     const shown = table({ view: "containers" })
-    assert.deepEqual(headers(shown), ["Container ID", "Description", "Status", "Container type", "Waste fraction", "Address / location", "Fill level / sensor", "Next collection", "Project"])
-    assert.deepEqual(cells(shown, bin), ["BIN-1", "Front of the house", "In service", "240 L bin", "Residual", "Parkvej 18 · By the gate", "62% · LoRa 4411", "Mon 5 Oct", "Copenhagen Central"])
-    assert.equal(cells(shown, { ...bin, facts: { ...bin.facts, Sensor: "Not fitted" } })[6], "No sensor")
+    assert.deepEqual(headers(shown), ["Container ID", "Description", "Status", "Container type", "Waste fraction", "Address / location", "Next collection", "Project"])
+    assert.deepEqual(cells(shown, bin), ["BIN-1", "Front of the house", "In service", "240 L bin", "Residual", "Parkvej 18 · By the gate", "Mon 5 Oct", "Copenhagen Central"])
     assert.deepEqual(headers(table({ view: "containers", options: nothing })), ["Container ID", "Status"])
   })
 })

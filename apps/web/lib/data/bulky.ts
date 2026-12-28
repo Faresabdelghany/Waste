@@ -59,13 +59,12 @@ export function dayOption(day: BulkyAvailableDay): { value: string; label: strin
 /** The window an availability read asks for: from the project's today, as far ahead as the API answers in one read. */
 export const availabilityWindow = (today: string): { from: string; to: string } => ({ from: today, to: addDays(today, BULKY_WINDOW_DAYS_MAX - 1) })
 
-/** What the booking dialog holds once filled in: every id the web's, the place one of the two. */
+/** What the booking dialog holds once filled in: every id the web's. */
 export type BookingDraft = {
   projectId: string
   customerId: string
   agreementId: string
   propertyId: string
-  sharedCollectionPointId: string
   wasteFractionId: string
   day: string
   items: readonly { description: string; quantity: number }[]
@@ -73,10 +72,10 @@ export type BookingDraft = {
 }
 
 /** The row the booking dialog makes, minted for the session: the adapter's `toCreateBody` reads its values (lib/api/records/bulky-bookings.ts). */
-export function bookingRecordOf(draft: BookingDraft, placeName: string, now: number): BusinessRecord {
+export function bookingRecordOf(draft: BookingDraft, propertyName: string, now: number = Date.now()): BusinessRecord {
   return mintedRecord({
     id: `bulky-bookings-bulky-booking-${now}`,
-    name: `Bulky collection · ${placeName} · ${formatShortDay(draft.day)}`,
+    name: `Bulky collection · ${propertyName} · ${formatShortDay(draft.day)}`,
     status: BULKY_STATUS_LABELS.booked,
     recordKind: "Bulky booking",
     values: {
@@ -84,7 +83,6 @@ export function bookingRecordOf(draft: BookingDraft, placeName: string, now: num
       customerId: draft.customerId,
       agreementId: draft.agreementId,
       propertyId: draft.propertyId,
-      sharedCollectionPointId: draft.sharedCollectionPointId,
       wasteFractionId: draft.wasteFractionId,
       [BULKY_DAY_KEY]: draft.day,
       [BULKY_ITEMS_KEY]: JSON.stringify(draft.items),
@@ -109,15 +107,15 @@ export function agreementsOfCustomer<T extends BusinessRecord>(agreements: reado
   })
 }
 
-/** The places a booking under an agreement may be at: those its subscriptions serve, not ended — the property's or the shared point's web id. The API judges the day. */
-export function placesOfAgreement(subscriptions: readonly BusinessRecord[], agreementId: string): ReadonlySet<string> {
-  const places = new Set<string>()
+/** The properties a booking under an agreement may be at, by web id: those its subscriptions serve, not ended. The API judges the day. */
+export function propertiesOfAgreement(subscriptions: readonly BusinessRecord[], agreementId: string): ReadonlySet<string> {
+  const properties = new Set<string>()
   for (const subscription of subscriptions) {
     if (agreementId === "" || valueOf(subscription, "agreementId") !== agreementId || subscription.status === "Expired") continue
-    const place = valueOf(subscription, "propertyId") || valueOf(subscription, "sharedPointId")
-    if (place !== "") places.add(place)
+    const property = valueOf(subscription, "propertyId")
+    if (property !== "") properties.add(property)
   }
-  return places
+  return properties
 }
 
 export function routesForBooking<T extends BusinessRecord>(routes: readonly T[], booking: BusinessRecord): T[] {
@@ -132,13 +130,8 @@ export function bookingsForRoute(bookings: readonly BusinessRecord[], route: Bus
   return bookings.filter((booking) => bookingMoves(booking) && valueOf(booking, "projectId") === projectId && valueOf(booking, BULKY_DAY_KEY) === day).map((booking) => ({ value: booking.id, label: `${booking.context} · ${booking.description}` }))
 }
 
-/** A booking's place by web id, and which of the two it is; undefined where the row names none. */
-export function bookingPlaceOf(booking: BusinessRecord): { kind: "property" | "point"; webId: string } | undefined {
-  const property = valueOf(booking, "propertyId")
-  if (property !== "") return { kind: "property", webId: property }
-  const point = valueOf(booking, "sharedCollectionPointId")
-  return point === "" ? undefined : { kind: "point", webId: point }
-}
+/** A booking's property by web id; undefined where the row names none. */
+export const bookingPropertyOf = (booking: BusinessRecord): string | undefined => valueOf(booking, "propertyId") || undefined
 
 export const withBookingDay = (booking: BusinessRecord, day: string): BusinessRecord => ({ ...booking, value: day, submittedValues: { ...booking.submittedValues, [BULKY_DAY_KEY]: day } })
 

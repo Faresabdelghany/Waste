@@ -16,9 +16,7 @@
 // container types their types lift — and the stops' one; names are read only
 // once a sentence needs them.
 //
-// The statements live here since O26 of #290, so the worker's fill-driven
-// emptying judges a route's vehicle as Add stop does; apps/api's
-// routes/fleet-fit.ts turns a misfit into its 409.
+// apps/api's routes/fleet-fit.ts turns a misfit into its 409.
 import type { Tx } from "@waste/db/client"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
@@ -135,8 +133,7 @@ async function sentenceOf(tx: Tx, companyId: string, fit: FitRow, misfit: Misfit
  * The first rule the vehicle breaks serving the stops (`firstMisfit`), in its
  * sentence, `of` naming whose stops they are (`route RC-1042`; absent, the
  * stops alone); undefined where it serves them all, or is not there to ask.
- * The API answers a sentence as a 409 (`refuseMisfit`); the worker's
- * fill-driven emptying (O26 of #290) books nothing on such a route.
+ * The API answers a sentence as a 409 (`refuseMisfit`).
  */
 export async function misfitOf(tx: Tx, companyId: string, vehicleId: string, stops: readonly FitStop[], of?: string): Promise<string | undefined> {
   if (stops.length === 0) return undefined

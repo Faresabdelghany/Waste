@@ -62,7 +62,6 @@ export type BusinessViewOptions = {
   showContainerType: boolean
   showWasteFraction: boolean
   showAddress: boolean
-  showFillLevel: boolean
   showNextCollection: boolean
   showProject: boolean
 }
@@ -83,7 +82,6 @@ export const defaultBusinessViewOptions: BusinessViewOptions = {
   showContainerType: true,
   showWasteFraction: true,
   showAddress: true,
-  showFillLevel: true,
   showNextCollection: true,
   showProject: true,
 }
@@ -147,7 +145,6 @@ const containerFields: readonly BusinessColumnChip[] = [
   { key: "showContainerType", label: "Container type" },
   { key: "showWasteFraction", label: "Waste fraction" },
   { key: "showAddress", label: "Address / location" },
-  { key: "showFillLevel", label: "Fill level / sensor state" },
   { key: "showNextCollection", label: "Next collection" },
   { key: "showProject", label: "Project" },
 ]

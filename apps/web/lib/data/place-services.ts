@@ -1,8 +1,8 @@
-// What a property or a shared collection point is served with (#753): the
+// What a property is served with (#753): the
 // subscriptions delivered there, read from the agreements module, and the
 // containers whose placement serves there today, read from the containers
 // module. A subscription names its place by the place's web id
-// (`propertyId`, `sharedPointId`); a container carries the place its
+// (`propertyId`); a container carries the place its
 // placement serves today under `SERVES_AT_KEY` (lib/api/records/
 // container-places.ts). The Properties list's Services column and a place's
 // details both read from here.
@@ -14,8 +14,8 @@ import type { BusinessRecord } from "./business-modules"
 /** The typed value a container's record names the place its placement serves today by, as that place's web id; absent while it serves nowhere today. */
 export const SERVES_AT_KEY = "servesAtPlaceId"
 
-/** The place a subscription is delivered at, as the web id its record names: a property's or a shared collection point's. */
-export const subscriptionPlaceOf = (record: BusinessRecord): string | undefined => typed(record, "propertyId") ?? typed(record, "sharedPointId")
+/** The place a subscription is delivered at, as the web id its record names: a property's. */
+export const subscriptionPlaceOf = (record: BusinessRecord): string | undefined => typed(record, "propertyId")
 
 /** The subscriptions of a module's rows delivered at the place, in their order. */
 export function subscriptionsAt(records: readonly BusinessRecord[], placeId: string): BusinessRecord[] {

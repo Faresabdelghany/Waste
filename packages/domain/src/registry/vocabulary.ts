@@ -39,18 +39,6 @@ export const PROPERTY_GROUP_STATUSES = ["draft", "active", "inactive"] as const
 /** What a Property is to its Group. */
 export const PROPERTY_GROUP_MEMBER_ROLES = ["member", "administrator", "payer", "reporting"] as const
 
-/** How the Shared Collection Point is built. */
-export const SHARED_COLLECTION_POINT_KINDS = ["surface", "underground", "recycling-station", "commercial", "other"] as const
-/** Who runs the Shared Collection Point. */
-export const SHARED_COLLECTION_POINT_OPERATING_MODELS = ["municipal", "member-funded", "company-operated", "service-provider-operated"] as const
-/** Who may use the Shared Collection Point, and how they prove it. */
-export const SHARED_COLLECTION_POINT_ACCESS_MODES = ["open", "member", "credential", "restricted"] as const
-/** Who pays for the Shared Collection Point. */
-export const SHARED_COLLECTION_POINT_BILLING_MODES = ["municipal", "single-payer", "member-share", "usage"] as const
-/** Whether the Shared Collection Point takes waste, and from whom. */
-export const SHARED_COLLECTION_POINT_STATUSES = ["draft", "open", "restricted", "closed"] as const
-/** What a Property is to the Shared Collection Point it is a member of. */
-export const SHARED_COLLECTION_POINT_MEMBER_ROLES = ["service-member", "administrator", "payer", "notification-contact"] as const
 
 /** How a Waste Fraction is treated once collected (M13 of #293), the waste hierarchy's steps: composting and digestion count as recycling, as the EU's municipal recycling target counts them; a fraction with none set is reported as not recycled. */
 export const WASTE_TREATMENTS = ["reuse", "recycling", "energy-recovery", "disposal"] as const
@@ -94,12 +82,6 @@ export type PropertyPartyRole = (typeof PROPERTY_PARTY_ROLES)[number]
 export type PropertyGroupPurpose = (typeof PROPERTY_GROUP_PURPOSES)[number]
 export type PropertyGroupStatus = (typeof PROPERTY_GROUP_STATUSES)[number]
 export type PropertyGroupMemberRole = (typeof PROPERTY_GROUP_MEMBER_ROLES)[number]
-export type SharedCollectionPointKind = (typeof SHARED_COLLECTION_POINT_KINDS)[number]
-export type SharedCollectionPointOperatingModel = (typeof SHARED_COLLECTION_POINT_OPERATING_MODELS)[number]
-export type SharedCollectionPointAccessMode = (typeof SHARED_COLLECTION_POINT_ACCESS_MODES)[number]
-export type SharedCollectionPointBillingMode = (typeof SHARED_COLLECTION_POINT_BILLING_MODES)[number]
-export type SharedCollectionPointStatus = (typeof SHARED_COLLECTION_POINT_STATUSES)[number]
-export type SharedCollectionPointMemberRole = (typeof SHARED_COLLECTION_POINT_MEMBER_ROLES)[number]
 export type ProductKind = (typeof PRODUCT_KINDS)[number]
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]
 export type ProductUnit = (typeof PRODUCT_UNITS)[number]
@@ -120,8 +102,8 @@ export type WasteTreatment = (typeof WASTE_TREATMENTS)[number]
 // customer holds and is billed for an agreement while active, a contact is
 // written to while active, a product is subscribed to while offered, and a
 // place is served — a subscription made, a container placed, a stop added, a
-// booking made at it — while a property is active or a point open or
-// restricted (`@waste/domain/registry/served-places`).
+// booking made at it — while its property is active
+// (`@waste/domain/registry/served-places`).
 
 /** A Customer an agreement names as its holder or its payer. */
 export const ACTIVE_CUSTOMER_STATUSES = ["active"] as const satisfies readonly CustomerStatus[]
@@ -131,8 +113,6 @@ export const ACTIVE_CONTACT_STATUSES = ["active"] as const satisfies readonly Co
 export const OFFERED_PRODUCT_STATUSES = ["active"] as const satisfies readonly ProductStatus[]
 /** A Property served. */
 export const SERVED_PROPERTY_STATUSES = ["active"] as const satisfies readonly PropertyStatus[]
-/** A Shared Collection Point served: from anybody when open, from its members when restricted. */
-export const SERVING_POINT_STATUSES = ["open", "restricted"] as const satisfies readonly SharedCollectionPointStatus[]
 /** An Application not yet decided or withdrawn: the office corrects, decides or withdraws one. */
 export const UNDECIDED_APPLICATION_STATUSES = ["received", "in-review"] as const satisfies readonly ApplicationStatus[]
 
@@ -149,12 +129,6 @@ export const REGISTRY_VOCABULARIES = {
   PROPERTY_GROUP_PURPOSES,
   PROPERTY_GROUP_STATUSES,
   PROPERTY_GROUP_MEMBER_ROLES,
-  SHARED_COLLECTION_POINT_KINDS,
-  SHARED_COLLECTION_POINT_OPERATING_MODELS,
-  SHARED_COLLECTION_POINT_ACCESS_MODES,
-  SHARED_COLLECTION_POINT_BILLING_MODES,
-  SHARED_COLLECTION_POINT_STATUSES,
-  SHARED_COLLECTION_POINT_MEMBER_ROLES,
   PRODUCT_KINDS,
   PRODUCT_STATUSES,
   PRODUCT_UNITS,

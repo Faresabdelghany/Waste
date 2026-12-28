@@ -48,12 +48,10 @@ import { intervalCollectionsPerWeek } from "@waste/domain/planning/frequency-rec
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 import { PROMISED_RATE_KEY } from "@/lib/prototype/service-frequencies"
 
-import { SHARED_POINT_PREFIX } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { formLabels } from "@/lib/data/business-form-records"
-import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, OWNERSHIP_LABELS, SERVED_PUBLICLY, type OfferedContainerCommand } from "@/lib/data/containers"
+import { CONTAINER_COMMAND_FORMS, CONTAINERS_MODULE, NO_STOCK_RECORD, OWNERSHIP_LABELS, type OfferedContainerCommand } from "@/lib/data/containers"
 import { masterDataKindOf } from "@/lib/data/master-data"
-import { isSharedPointRecord } from "@/lib/data/properties"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
 
 import { command, create, get, listAll, patch } from "../client"
@@ -83,7 +81,6 @@ const KIND = {
   decommissionReason: { owns: (record: BusinessRecord) => masterDataKindOf(record) === "decommission-reason" },
   movement: { owns: (record: BusinessRecord) => record.recordKind === "Stock movement", bare: true },
   subscription: { bare: true },
-  sharedPoint: { owns: isSharedPointRecord },
 } satisfies Record<string, ReferenceRule>
 
 const isOwnership = (value: string): value is ContainerOwnership => (CONTAINER_OWNERSHIPS as readonly string[]).includes(value)
@@ -252,7 +249,7 @@ async function readBack(client: Client, serverId: string): Promise<ContainerReso
 }
 
 /** The wire's paths a command's refusal names, by the form field each is sent from; the rest share the field's id. */
-const WIRE_FIELDS = { validTo: "lastDay", sharedCollectionPointId: "sharedPointId" }
+const WIRE_FIELDS = { validTo: "lastDay" }
 
 /** A command's labels: its form's, so a refusal names the field the person filled in. */
 const labelsOf = (name: OfferedContainerCommand) => formLabels(CONTAINER_COMMAND_FORMS[name], WIRE_FIELDS)
@@ -308,10 +305,8 @@ export const CONTAINER_COMMANDS = {
   }, labelsOf("adjust")),
   // The Registry's one door into service: the placement and the issue movement together.
   issue: lifecycle("placements", "issued into service", (input, record, context) => {
-    // Under a subscription, or a public placement at one of the project's shared points (M12 of #293).
-    const publicly = said(input, "servedBy") === SERVED_PUBLICLY
-    const served = publicly ? inputReference(input, "sharedPointId", SHARED_POINT_PREFIX, context, KIND.sharedPoint) : inputReference(input, "subscriptionId", "subscription", context, KIND.subscription)
-    if (served === undefined) return publicly ? refusal("sharedPointId", "Pick a shared collection point") : refusal("subscriptionId", "Give the subscription's id")
+    const subscriptionId = inputReference(input, "subscriptionId", "subscription", context, KIND.subscription)
+    if (subscriptionId === undefined) return refusal("subscriptionId", "Give the subscription's id")
     const wasteFractionId = inputReference(input, "wasteFractionId", "fraction", context, KIND.fraction)
     if (wasteFractionId === undefined) return refusal("wasteFractionId", PICK_FRACTION)
     const frequencyNamed = said(input, "serviceFrequencyId") !== undefined
@@ -319,7 +314,7 @@ export const CONTAINER_COMMANDS = {
     if (frequencyNamed && serviceFrequencyId === undefined) return refusal("serviceFrequencyId", PICK_FREQUENCY)
     const validFrom = said(input, "validFrom")
     if (validFrom === undefined || !ISO_DAY.test(validFrom)) return refusal("validFrom", "Give the first day it serves")
-    return bodyOf(publicly ? { sharedCollectionPointId: served } : { subscriptionId: served }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
+    return bodyOf({ subscriptionId }, { wasteFractionId }, serviceFrequencyId === undefined ? {} : { serviceFrequencyId }, { validFrom }, occurredOf(input, record, context), wordsOf(input, ["reference"]))
   }, labelsOf("issue")),
   // On under another subscription where it stands (#771): its placement ends on the day and goes on under the new one, with no
   // movement, so the ledger is not read again.
@@ -388,9 +383,7 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
     if (placement !== undefined) {
       facts["Waste fractions"] = nameVia(context, "fraction", placement.wasteFractionId)
       facts.Placement = periodOf(placement)
-      if (placement.subscriptionId !== null) facts.Subscription = nameVia(context, "subscription", placement.subscriptionId)
-      // A public placement (M12 of #293): the project's own bin at its point, served under no subscription and charged to nobody.
-      if (placement.sharedCollectionPointId !== null) facts["Public placement"] = nameVia(context, SHARED_POINT_PREFIX, placement.sharedCollectionPointId)
+      facts.Subscription = nameVia(context, "subscription", placement.subscriptionId)
       if (placement.effectiveServiceFrequencyId !== null) facts["Service frequency"] = nameVia(context, "frequency", placement.effectiveServiceFrequencyId)
     }
     if (resource.notes !== null) facts.Notes = resource.notes
@@ -419,7 +412,6 @@ export const containerAdapter: ResourceAdapter<ContainerResource, unknown, Conta
         warehouseId: state?.warehouseId ? webIdVia(context, "warehouse", state.warehouseId) : "",
         placementId: placement?.id ?? "",
         subscriptionId: placement?.subscriptionId ? webIdVia(context, "subscription", placement.subscriptionId) : "",
-        sharedPointId: placement?.sharedCollectionPointId ? webIdVia(context, SHARED_POINT_PREFIX, placement.sharedCollectionPointId) : "",
         wasteFraction: placement ? webIdVia(context, "fraction", placement.wasteFractionId) : "",
         serviceFrequencyId: placement?.serviceFrequencyId ? webIdVia(context, "frequency", placement.serviceFrequencyId) : "",
         [PROMISED_RATE_KEY]: placement === undefined ? "" : promisedRateOf(context, placement.effectiveServiceFrequencyId),
@@ -513,14 +505,14 @@ function placeOf(kind: StockMovement["fromKind"], warehouseId: string | null, co
 }
 
 /**
- * A movement's placement as a person reads it: the property or shared point
+ * A movement's placement as a person reads it: the property
  * it serves at where its container's record shows that placement, else the
  * placement of its container by the container's name ("…" while it loads).
  */
 function placementLabel(containerId: string, placementId: string, context: MappingContext): string {
   const container = context.resolve.byServerId(containerId, CONTAINER_PREFIX)
   if (container === undefined) return nameVia(context, CONTAINER_PREFIX, containerId)
-  const place = typed(container, "placementId") === placementId ? (container.facts?.Property ?? container.facts?.["Shared collection point"]) : undefined
+  const place = typed(container, "placementId") === placementId ? container.facts?.Property : undefined
   return place ?? `Placement of ${container.name}`
 }
 

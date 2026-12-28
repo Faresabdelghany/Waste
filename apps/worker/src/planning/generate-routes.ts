@@ -169,7 +169,6 @@ const pickupColumnsOf = (stop: PlannedStop) => ({
   containerId: stop.containerId,
   position: stop.position,
   propertyId: stop.propertyId,
-  sharedCollectionPointId: stop.sharedCollectionPointId,
   wasteFractionId: stop.wasteFractionId,
 })
 
@@ -342,7 +341,6 @@ async function generate(tx: Tx, runId: string, companyId: string, at: Date): Pro
         status: row.status,
         reason: row.reason,
         propertyId: row.propertyId,
-        sharedCollectionPointId: row.sharedCollectionPointId,
         wasteFractionId: row.wasteFractionId,
       }))
   const existingRouteOf = new Map(existingRoutes.map((row) => [row.id, row]))

@@ -17,7 +17,7 @@ const STAMPS = { createdAt: "2026-10-05T06:30:00.000Z", updatedAt: "2026-10-05T0
 const WHEN = "2026-10-05T06:25:00.000Z"
 const KEY = `${OTHER}/${ID}/${THIRD}.pdf`
 
-const links = { routeId: OTHER, pickupId: THIRD, containerId: ID, propertyId: OTHER, sharedCollectionPointId: null, customerId: THIRD, agreementId: null, driverId: OTHER, parentTicketId: null }
+const links = { routeId: OTHER, pickupId: THIRD, containerId: ID, propertyId: OTHER, customerId: THIRD, agreementId: null, driverId: OTHER, parentTicketId: null }
 
 const ticket = {
   id: ID,

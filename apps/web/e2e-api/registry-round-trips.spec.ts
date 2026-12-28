@@ -21,22 +21,21 @@ import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 // agreements' refusal is #79's gate: a picker hides no customer by status,
 // and the API's 409 says why the inactive one cannot take a new agreement.
 //
-// Since slice 9b (Issue #184), Properties, Property Groups and Shared Points
+// Since slice 9b (Issue #184), Properties and Property Groups
 // too, through their own forms (components/waste/commands/place-surfaces.tsx):
-// each set — a property's parties, a group's or a point's members — is
-// replaced whole by its one PUT, and #79's gates on a place are shown as they
-// come: a subscription at an inactive property, a placement at a closed point.
+// each set — a property's parties, a group's members — is replaced
+// whole by its one PUT, and #79's gate on a place is shown as it comes: a
+// subscription at an inactive property.
 type ServiceProvider = { id: string; legalName: string; registrationNumber: string; country: string; contactName: string; contactEmail: string }
 type Customer = { id: string; kind: "person" | "organisation"; name: string; registrationNumber: string | null; email: string | null; status: string }
 type Agreement = { id: string; projectId: string; number: string; customerId: string; payerCustomerId: string; status: string; billingCadence: string; currency: string; notes: string | null; priceListId: string | null; validFrom: string; validTo: string | null }
 type PriceList = { id: string; name: string; currency: string }
-type Subscription = { id: string; agreementId: string; productId: string; propertyId: string | null; sharedCollectionPointId: string | null; quantity: number; validFrom: string; validTo: string | null }
+type Subscription = { id: string; agreementId: string; productId: string; propertyId: string; quantity: number; validFrom: string; validTo: string | null }
 type Product = { id: string; name: string; status: string }
 type Party = { customerId: string; role: string }
 type Member = { propertyId: string; role: string }
 type Property = { id: string; projectId: string; name: string; address: string; kind: string; status: string; location: { type: "Point"; coordinates: [number, number] } | null; parties: Party[] }
 type PropertyGroup = { id: string; projectId: string; name: string; purpose: string; status: string; members: Member[] }
-type SharedCollectionPoint = { id: string; projectId: string; name: string; kind: string; status: string; location: { type: "Point"; coordinates: [number, number] }; members: Member[] }
 type Container = { id: string; label: string }
 
 /**
@@ -451,7 +450,7 @@ test("Agreements: created in the browser with Location, signed, its subscription
   expect(subscribed.status()).toBe(201)
   const subscription = (await subscribed.json()) as Subscription
   expect(subscribed.headers()["location"]).toBe(`/subscriptions/${subscription.id}`)
-  expect(subscription).toMatchObject({ agreementId: agreement.id, productId: product.id, propertyId: property.id, sharedCollectionPointId: null, quantity: 2, validFrom: "2026-10-01", validTo: "2027-01-01" })
+  expect(subscription).toMatchObject({ agreementId: agreement.id, productId: product.id, propertyId: property.id, quantity: 2, validFrom: "2026-10-01", validTo: "2027-01-01" })
 
   // The sheet moved to the subscription, named by its product; its edit changes the quantity alone, the product and the place held read-only and shown by name.
   await expect(page.getByRole("dialog").getByRole("heading", { name: `${number} · ${product.name}` })).toBeVisible()
@@ -742,104 +741,4 @@ test("Property groups: gathered in the browser with a member, read back, and a m
   expect(JSON.parse(replaced.request().postData() ?? "{}")).toEqual({ members: [{ propertyId: first.id, role: "member" }, { propertyId: second.id, role: "payer" }] })
   const read = (await (await api.get(`/property-groups/${group.id}`)).json()) as PropertyGroup
   expect([...read.members].sort(byProperty)).toEqual([{ propertyId: first.id, role: "member" }, { propertyId: second.id, role: "payer" }].sort(byProperty))
-})
-
-test("Shared points: planned in the browser open with its members, read back, its members replaced whole, closed, and a placement there refused in #79's sentence", async ({ page, api }) => {
-  const project = await projectNamed(api, TESTER_PROJECT)
-  const first = await propertyThroughApi(api, project.id)
-  const second = await propertyThroughApi(api, project.id)
-  const customer = await customerThroughApi(api, uniqueName("E2E Point customer"))
-  const product = await productThroughApi(api, project.id, "active")
-  const agreement = await agreementThroughApi(api, project.id, customer.id)
-  const container = await receivedContainerThroughApi(api, project.id)
-  const name = uniqueName("E2E Point")
-  await openLoaded(page, "/customers?module=shared", "/shared-collection-points")
-
-  await page.getByRole("main").getByRole("button", { name: "New shared point" }).click()
-  const dialog = page.getByRole("dialog")
-  await expect(dialog.getByRole("heading", { name: "Create shared collection point" })).toBeVisible()
-  await pickOne(page, dialog, "Operating project", /^Copenhagen Central/)
-  await dialog.getByLabel("Shared-point name").fill(name)
-  await pickOne(page, dialog, "Collection-point type", /^Underground system/)
-  await pickOne(page, dialog, "Initial state", /^Open$/)
-  await dialog.getByLabel("Location address").fill("Kongens Nytorv, 1050 København K")
-  await dialog.getByLabel("Latitude").fill("55.6806")
-  await dialog.getByLabel("Longitude").fill("12.5857")
-  await pickOne(page, dialog, "Operating model", /^Municipal shared service/)
-  await pickOne(page, dialog, "Access mode", /^Open access/)
-  await pickOne(page, dialog, "Billing responsibility", /^Project or municipality/)
-  await pickMany(page, dialog, "Participating properties", [first.name, second.name])
-  const [created] = await Promise.all([answerOf(page, "POST", "/shared-collection-points"), dialog.getByRole("button", { name: "Create shared point" }).click()])
-  expect(created.status()).toBe(201)
-  const point = (await created.json()) as SharedCollectionPoint
-  expect(created.headers()["location"]).toBe(`/shared-collection-points/${point.id}`)
-  expect(point).toMatchObject({ projectId: project.id, name, kind: "underground", status: "open", location: { type: "Point", coordinates: [12.5857, 55.6806] } })
-  expect([...point.members].sort(byProperty)).toEqual([{ propertyId: first.id, role: "service-member" }, { propertyId: second.id, role: "service-member" }].sort(byProperty))
-  expect(await (await api.get(`/shared-collection-points/${point.id}`)).json()).toEqual(point)
-
-  // The edit replaces the members whole: the second property unticked, one member left.
-  const sheet = page.getByRole("dialog").filter({ has: page.getByTestId("place-commands") })
-  await expect(sheet.getByRole("heading", { name })).toBeVisible()
-  await sheet.getByRole("button", { name: "Edit shared point" }).click()
-  const edit = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Edit shared collection point" }) })
-  await expect(edit).toBeVisible()
-  await pickMany(page, edit, "Participating properties", [second.name])
-  const [replaced] = await Promise.all([setReplaced(page, `/shared-collection-points/${point.id}/members`), edit.getByRole("button", { name: "Save shared collection point" }).click()])
-  expect(replaced.status()).toBe(200)
-  expect(JSON.parse(replaced.request().postData() ?? "{}")).toEqual({ members: [{ propertyId: first.id, role: "service-member" }] })
-
-  // A subscription at the point, made through the API while it is open, which #79 lets it take; then Closed, the lifecycle's move.
-  const subscribed = await api.post(`/agreements/${agreement.id}/subscriptions`, { data: { productId: product.id, sharedCollectionPointId: point.id, validFrom: "2026-10-01", validTo: "2027-01-01" } })
-  expect(subscribed.status(), "POST /agreements/:id/subscriptions").toBe(201)
-  await sheet.getByRole("button", { name: /^Close shared / }).click()
-  const governed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Closed" }) })
-  const [closed] = await Promise.all([answerOf(page, "PATCH", `/shared-collection-points/${point.id}`), governed.getByRole("button", { name: "Confirm closed" }).click()])
-  expect(closed.status()).toBe(200)
-  expect(await closed.json()).toMatchObject({ id: point.id, status: "closed" })
-
-  // #79 on a placement: the container is issued under the subscription, picked by the place it is delivered at, and the API refuses a placement at a closed point in its own sentence.
-  await openLoaded(page, "/resources?module=containers", "/containers")
-  await (await rowNamed(page, container.label)).click()
-  await page.getByTestId("container-commands").getByRole("button", { name: "Issue into service", exact: true }).click()
-  const issue = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Issue into service" }) })
-  await expect(issue).toBeVisible()
-  await pickOne(page, issue, "Waste fraction", /^Residual/)
-  await pickOne(page, issue, "Subscription", new RegExp(escapeRegExp(name)))
-  await issue.getByLabel("First day in service").fill("2026-10-01")
-  const [refused] = await Promise.all([answerOf(page, "POST", `/containers/${container.id}/placements`), issue.getByRole("button", { name: "Issue into service", exact: true }).click()])
-  expect(refused.status()).toBe(409)
-  await expect(page.getByText(`${container.label} was not issued into service`)).toBeVisible()
-  await expect(page.getByText("The subscription's shared collection point is closed; a placement needs an open or restricted point")).toBeVisible()
-})
-
-test("a litter bin issued publicly at one of the project's shared points (M12 of #293): no subscription named, read back in service at its point, its record naming the point", async ({ page, api }) => {
-  const project = await projectNamed(api, TESTER_PROJECT)
-  const name = uniqueName("E2E Torvet")
-  const madePoint = await api.post("/shared-collection-points", {
-    data: { projectId: project.id, name, kind: "surface", address: "Torvet 1, 2100 København Ø", location: { type: "Point", coordinates: [12.5717, 55.7012] }, operatingModel: "municipal", accessMode: "open", billingMode: "municipal", status: "open" },
-  })
-  expect(madePoint.status(), "POST /shared-collection-points").toBe(201)
-  const point = (await madePoint.json()) as SharedCollectionPoint
-  const container = await receivedContainerThroughApi(api, project.id)
-
-  await openLoaded(page, "/resources?module=containers", "/containers")
-  await (await rowNamed(page, container.label)).click()
-  await page.getByTestId("container-commands").getByRole("button", { name: "Issue into service", exact: true }).click()
-  const issue = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Issue into service" }) })
-  await expect(issue).toBeVisible()
-  await pickOne(page, issue, "Serves", /^Publicly, at a shared point/)
-  await expect(issue.getByRole("combobox", { name: /^Subscription/ })).toHaveCount(0)
-  await pickOne(page, issue, "Shared point", new RegExp(escapeRegExp(name)))
-  await pickOne(page, issue, "Waste fraction", /^Residual/)
-  await issue.getByLabel("First day in service").fill("2026-10-01")
-  const [issued] = await Promise.all([answerOf(page, "POST", `/containers/${container.id}/placements`), issue.getByRole("button", { name: "Issue into service", exact: true }).click()])
-  expect(issued.status(), await issued.text()).toBe(201)
-  expect(JSON.parse(issued.request().postData() ?? "{}")).toMatchObject({ sharedCollectionPointId: point.id, validFrom: "2026-10-01" })
-  expect(JSON.parse(issued.request().postData() ?? "{}")).not.toHaveProperty("subscriptionId")
-  expect(await issued.json()).toMatchObject({ containerId: container.id, subscriptionId: null, sharedCollectionPointId: point.id })
-
-  const placements = await listAll<{ subscriptionId: string | null; sharedCollectionPointId: string | null }>(api, "/placements", { sharedCollectionPointId: point.id, validOn: "2026-10-05" })
-  expect(placements).toEqual([expect.objectContaining({ subscriptionId: null, sharedCollectionPointId: point.id })])
-  await expect(page.getByRole("dialog").getByText(name).first()).toBeVisible()
-  await expect(page.getByRole("dialog").getByText("Public placement")).toBeVisible()
 })

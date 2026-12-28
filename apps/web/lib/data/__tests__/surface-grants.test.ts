@@ -30,7 +30,7 @@ const RULES = {
   slaAccessOf,
   ticketTeamsAccessOf,
   ticketTypesAccessOf,
-  historyReadable: (grants: Parameters<typeof zonesReadable>[0]) => ({ property: historyReadable(grants, "property"), shared: historyReadable(grants, "shared-point") }),
+  historyReadable: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: historyReadable(grants) }),
   zonesReadable: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: zonesReadable(grants) }),
   tanks: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: tanksReadable(grants), editable: tanksEditable(grants) }),
   moveOffered: (grants: Parameters<typeof zonesReadable>[0]) => ({ offered: moveOffered(grants) }),

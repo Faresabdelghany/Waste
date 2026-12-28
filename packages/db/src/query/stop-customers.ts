@@ -22,7 +22,7 @@ import type { Tx } from "../client"
 import { agreement, subscription } from "../schema/agreements"
 import { bulkyBooking } from "../schema/bulky"
 import { containerServicePlacement } from "../schema/containers"
-import { customer, property, sharedCollectionPoint } from "../schema/customers"
+import { customer, property } from "../schema/customers"
 import { pickup, route } from "../schema/execution"
 import { message } from "../schema/messaging"
 import { planningAreaBoundary } from "../schema/planning-areas"
@@ -33,7 +33,7 @@ import { validOn } from "./valid-on"
 export type StopScope = { companyId: string; projectId: string }
 
 const owed = sql`(${pickup.status} = 'planned' or (${pickup.status} = 'skipped' and ${pickup.reason} = 'route-cancelled'))`
-const place = sql`coalesce(${property.location}, ${sharedCollectionPoint.location})`
+const place = sql`${property.location}`
 
 /** `(customer_id, place)` of each owed stop of the project's routes `where` picks, the containers' and the bookings'. */
 function servedStops(scope: StopScope, where: SQL, areaIds: readonly string[]): SQL {
@@ -58,7 +58,6 @@ function servedStops(scope: StopScope, where: SQL, areaIds: readonly string[]): 
     join ${subscription} on ${inForce.subscription}
     join ${agreement} on ${inForce.agreement}
     left join ${property} on ${property.companyId} = ${subscription.companyId} and ${property.id} = ${subscription.propertyId}
-    left join ${sharedCollectionPoint} on ${sharedCollectionPoint.companyId} = ${subscription.companyId} and ${sharedCollectionPoint.id} = ${subscription.sharedCollectionPointId}
     where ${pickup.companyId} = ${scope.companyId} and ${route.projectId} = ${scope.projectId} and ${pickup.bulkyBookingId} is null and ${owed} and ${where} and ${inAreas}
     union
     select ${bulkyBooking.customerId} as customer_id
@@ -66,7 +65,6 @@ function servedStops(scope: StopScope, where: SQL, areaIds: readonly string[]): 
     join ${route} on ${route.companyId} = ${pickup.companyId} and ${route.id} = ${pickup.routeId}
     join ${bulkyBooking} on ${bulkyBooking.companyId} = ${pickup.companyId} and ${bulkyBooking.id} = ${pickup.bulkyBookingId}
     left join ${property} on ${property.companyId} = ${bulkyBooking.companyId} and ${property.id} = ${bulkyBooking.propertyId}
-    left join ${sharedCollectionPoint} on ${sharedCollectionPoint.companyId} = ${bulkyBooking.companyId} and ${sharedCollectionPoint.id} = ${bulkyBooking.sharedCollectionPointId}
     where ${pickup.companyId} = ${scope.companyId} and ${route.projectId} = ${scope.projectId} and ${owed} and ${where} and ${inAreas}
   `
 }

@@ -1,6 +1,6 @@
 // The sets that travel with a Registry record (Issue #78): a Property's
-// parties, a Property Group's members, a Shared Collection Point's members.
-// All three are the same sentence said three times — a record, the rows it
+// parties, a Property Group's members.
+// Both are the same sentence said twice — a record, the rows it
 // names, and what each one is to it — so the mechanics are here once and each
 // route module says only which table, which columns, and which sentence.
 //
@@ -34,7 +34,7 @@
 //
 // Two checks live here beside the mechanics, because each is one rule a whole
 // set has to pass at once: every party of a Property is a Customer of this
-// company, and every member of a Group or a Point is a Property of that
+// company, and every member of a Group is a Property of that
 // record's project. The entry found missing is handed to the singular of the
 // same check in routes/references.ts, which refuses it with the family's
 // sentence at the entry's path, so a body naming one bad id and a body naming
@@ -54,7 +54,7 @@ import { stamp } from "./shared"
 /**
  * One entry, as the mechanics see it: the row it names and what it is to the
  * record. The wire spells that id `customerId` or `propertyId` and the route
- * module translates, so this can be written once for all three.
+ * module translates, so this can be written once for both.
  */
 export type Entry<Role extends string = string> = { id: string; role: Role }
 
@@ -92,7 +92,7 @@ export async function requirePartyCustomers(tx: Tx, parent: Parent, entries: rea
 }
 
 /**
- * A Group's or a Point's members: every entry names a Property of that
+ * A Group's members: every entry names a Property of that
  * record's own project, checked in one statement, the one that is not handed
  * to `requireProperty`. The composite key says the same thing and would
  * answer 23503, which is a 500 saying nothing, where this is a 400 naming the

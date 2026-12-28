@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test"
 import { Agreement, AgreementTerminated, Subscription } from "@waste/contracts/agreements"
 import { ContainerType, Product, WasteFraction } from "@waste/contracts/catalogue"
 import { ContainerServicePlacement } from "@waste/contracts/containers"
-import { Customer, Property, SharedCollectionPoint } from "@waste/contracts/customers"
+import { Customer, Property } from "@waste/contracts/customers"
 import { Id } from "@waste/contracts/ids"
 import { Project } from "@waste/contracts/organisation"
 import { Page } from "@waste/contracts/pagination"
@@ -20,7 +20,7 @@ import { callingAs, type Call } from "./calls"
 import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { readProblem } from "./read-problem"
-import { pointBody, setStatus } from "./registry"
+import { setStatus } from "./registry"
 import { stocked, warehouseIn } from "./stock-fixtures"
 import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
 import { signingKeys, type SigningKeys } from "./tokens"
@@ -59,10 +59,10 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
   /** Who the agreements of this company are with, and who pays for them. */
   let acme: Customer
   let boligforening: Customer
-  /** Where a subscription is delivered: a property and an open point of Copenhagen Central, and a property of Harbor Commercial. */
+  /** Where a subscription is delivered: two properties of Copenhagen Central, and a property of Harbor Commercial. */
   let parkvej: Property
   let harborProperty: Property
-  let bank: SharedCollectionPoint
+  let rosenvej: Property
   /** What a subscription subscribes to, in each project: an active product, since a draft one cannot be subscribed to (Issue #79). */
   let residual: Product
   let harborResidual: Product
@@ -101,7 +101,7 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       { projectId: a.projects.harbor.id, name: "Havnegade 4", address: "Havnegade 4, 1058 København K", kind: "commercial" },
       Property,
     )
-    bank = await pointIn("open", "Parkvej bank")
+    rosenvej = await create(olivia, "/properties", { projectId: a.projects.copenhagen.id, name: "Rosenvej 2", address: "Rosenvej 2, 2100 København Ø", kind: "residential" }, Property)
     residual = await create(
       olivia,
       "/products",
@@ -202,8 +202,6 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
   /** A product of Copenhagen Central in the status a test names. */
   const productIn = (status: string, name: string) =>
     create(olivia, "/products", { projectId: a.projects.copenhagen.id, name, kind: "container-collection", unit: "pickup", status }, Product)
-  /** A point of Copenhagen Central in the status a test names. */
-  const pointIn = (status: string, name: string) => create(olivia, "/shared-collection-points", pointBody(a.projects.copenhagen.id, name, status), SharedCollectionPoint)
 
   describe("POST /agreements", () => {
     test("mints the id, defaults the status to draft, and keeps the period it was given", async () => {
@@ -409,7 +407,7 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
     test("counts the subscriptions in the way, and the sentence reads as a plural once there is more than one", async () => {
       const created = await agreement("AGR-2445")
       await subscribe(created.id, { validFrom: JULY })
-      await subscribe(created.id, { sharedCollectionPointId: bank.id, propertyId: null, validFrom: JULY })
+      await subscribe(created.id, { propertyId: rosenvej.id, validFrom: JULY })
       const problem = await refused(await olivia(`/agreements/${created.id}`, { method: "PATCH", body: { validTo: NEXT_YEAR } }), 409)
       assert.equal(problem.detail, "2 subscriptions would fall outside the agreement's period; end them first")
     })
@@ -464,13 +462,13 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       assert.equal(Id.parse(written.id), written.id)
       assert.equal(written.agreementId, created.id)
       assert.equal(written.projectId, created.projectId, "the project is the agreement's; a body cannot name a second one")
-      assert.deepEqual([written.propertyId, written.sharedCollectionPointId], [parkvej.id, null])
+      assert.equal(written.propertyId, parkvej.id)
       assert.equal(written.quantity, 2)
       assert.deepEqual(await oneSubscription(olivia, written.id), written)
 
-      const atThePoint = await subscribe(created.id, { sharedCollectionPointId: bank.id, propertyId: null })
-      assert.deepEqual([atThePoint.propertyId, atThePoint.sharedCollectionPointId], [null, bank.id])
-      assert.equal(atThePoint.quantity, 1, "one of the product at the place unless a body says otherwise")
+      const nextDoor = await subscribe(created.id, { propertyId: rosenvej.id })
+      assert.equal(nextDoor.propertyId, rosenvej.id)
+      assert.equal(nextDoor.quantity, 1, "one of the product at the place unless a body says otherwise")
     })
 
     test("answers 404 for an agreement outside the caller's projects", async () => {
@@ -498,16 +496,11 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
         400,
       )
       assert.deepEqual(property.errors, [{ path: "propertyId", message: "Not a property of this project" }])
-      const point = await refused(
-        await olivia(`/agreements/${created.id}/subscriptions`, { method: "POST", body: { productId: residual.id, sharedCollectionPointId: testId(), validFrom: JANUARY } }),
-        400,
-      )
-      assert.deepEqual(point.errors, [{ path: "sharedCollectionPointId", message: "Not a shared collection point of this project" }])
       const nowhere = await refused(
         await olivia(`/agreements/${created.id}/subscriptions`, { method: "POST", body: { productId: residual.id, validFrom: JANUARY } }),
         400,
       )
-      assert.match(nowhere.errors?.[0].message ?? "", /exactly one of propertyId and sharedCollectionPointId/)
+      assert.deepEqual(nowhere.errors?.map((error) => error.path), ["propertyId"])
     })
 
     test("refuses a period outside the agreement's, naming the bound", async () => {
@@ -543,8 +536,8 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       )
       assert.equal(problem.detail, "The agreement already subscribes to that product at that place over part of that period")
 
-      const elsewhere = await subscribe(created.id, { sharedCollectionPointId: bank.id, propertyId: null, validFrom: APRIL, validTo: OCTOBER })
-      assert.equal(elsewhere.sharedCollectionPointId, bank.id, "the same product at another place is another subscription")
+      const elsewhere = await subscribe(created.id, { propertyId: rosenvej.id, validFrom: APRIL, validTo: OCTOBER })
+      assert.equal(elsewhere.propertyId, rosenvej.id, "the same product at another place is another subscription")
     })
 
     test("holds the product to active, naming the status it has instead", async () => {
@@ -578,7 +571,7 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       assert.equal((await subscribe(created.id, { productId: draft.id })).productId, draft.id, "offered, it can be subscribed to")
     })
 
-    test("holds the place to one that is served: an active property, an open or restricted point", async () => {
+    test("holds the place to one that is served: an active property", async () => {
       const created = await agreement("AGR-2456")
       const demolished = await create(
         olivia,
@@ -591,24 +584,8 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
         409,
       )
       assert.equal(atTheProperty.detail, "The property is inactive; a subscription needs an active property")
-
-      const planned = await pointIn("draft", "Planned bank")
-      const atThePlanned = await refused(
-        await olivia(`/agreements/${created.id}/subscriptions`, { method: "POST", body: { productId: residual.id, sharedCollectionPointId: planned.id, validFrom: JANUARY } }),
-        409,
-      )
-      assert.equal(atThePlanned.detail, "The shared collection point is draft; a subscription needs an open or restricted point")
-      const closed = await pointIn("closed", "Closed bank")
-      const atTheClosed = await refused(
-        await olivia(`/agreements/${created.id}/subscriptions`, { method: "POST", body: { productId: residual.id, sharedCollectionPointId: closed.id, validFrom: JANUARY } }),
-        409,
-      )
-      assert.equal(atTheClosed.detail, "The shared collection point is closed; a subscription needs an open or restricted point")
       assert.deepEqual((await subscriptions(olivia, created.id)).items, [], "and nothing was written")
 
-      const restricted = await pointIn("restricted", "Members' bank")
-      const atTheRestricted = await subscribe(created.id, { sharedCollectionPointId: restricted.id, propertyId: null })
-      assert.equal(atTheRestricted.sharedCollectionPointId, restricted.id, "a restricted point takes waste from its members, so it is served")
       await setStatus(olivia, `/properties/${demolished.id}`, "active")
       assert.equal((await subscribe(created.id, { propertyId: demolished.id })).propertyId, demolished.id, "served again, it can be subscribed to")
     })
@@ -642,7 +619,7 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       const second = await agreement("AGR-2481")
       const harbor = await agreement("AGR-2482", { projectId: a.projects.harbor.id })
       const one = await subscribe(first.id)
-      const two = await subscribe(second.id, { propertyId: null, sharedCollectionPointId: bank.id })
+      const two = await subscribe(second.id, { propertyId: rosenvej.id })
       const afloat = await create(olivia, `/agreements/${harbor.id}/subscriptions`, { productId: harborResidual.id, propertyId: harborProperty.id, validFrom: JANUARY }, Subscription)
 
       const everything = (await across(olivia, "?limit=200")).items.map((row) => row.id)
@@ -866,8 +843,8 @@ describe("the agreement and subscription endpoints", { skip: database.skip || ow
       // Read where a subscription is read, not under the command's path.
       const replacement = await created(olivia, `/subscriptions/${written.id}/change`, response, Subscription, "/subscriptions")
       assert.deepEqual(
-        [replacement.agreementId, replacement.projectId, replacement.productId, replacement.propertyId, replacement.sharedCollectionPointId, replacement.quantity, replacement.validFrom, replacement.validTo],
-        [signed.id, signed.projectId, bulky.id, parkvej.id, null, 2, APRIL, null],
+        [replacement.agreementId, replacement.projectId, replacement.productId, replacement.propertyId, replacement.quantity, replacement.validFrom, replacement.validTo],
+        [signed.id, signed.projectId, bulky.id, parkvej.id, 2, APRIL, null],
       )
       const replaced = await oneSubscription(olivia, written.id)
       assert.deepEqual([replaced.validTo, replaced.productId], [APRIL, residual.id], "the one it replaces ends on the day, as it was")

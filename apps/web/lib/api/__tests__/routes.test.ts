@@ -402,17 +402,14 @@ describe("the route's commands", () => {
   test("add a stop sends a container alone, or one address with its fraction, by server id, and the note: the stop body the contract accepts (#111)", () => {
     const bin = "01a0d2a4-a280-7015-8000-000000000009"
     const parkvej = "01a0d2a4-a280-7011-8000-000000000001"
-    const point = "01a0d2a4-a280-7019-8000-000000000001"
     const atAContainer = addedStopBody({ stopAt: "container", containerId: `asset-${bin}`, note: "Extra emptying" }, context())
     assert.deepEqual(atAContainer, { containerId: bin, note: "Extra emptying" })
     assert.ok(PickupAdd.safeParse(atAContainer).success)
     const atAProperty = addedStopBody({ stopAt: "property", propertyId: `property-${parkvej}`, wasteFractionId: `fraction-${residual.id}`, containerId: `asset-${bin}` }, context())
     assert.deepEqual(atAProperty, { propertyId: parkvej, wasteFractionId: residual.id }, "a container the form now hides is not read")
     assert.ok(PickupAdd.safeParse(atAProperty).success)
-    const atAPoint = addedStopBody({ stopAt: "shared-point", sharedCollectionPointId: `shared-point-${point}`, wasteFractionId: `fraction-${residual.id}` }, context())
-    assert.deepEqual(atAPoint, { sharedCollectionPointId: point, wasteFractionId: residual.id })
-    assert.ok(PickupAdd.safeParse(atAPoint).success)
     assert.deepEqual(routeAdapter.commands?.[ADD_STOP]?.toBody?.({ containerId: `asset-${bin}` }, record, context()), { containerId: bin }, "a container unless the form says otherwise")
+    assert.deepEqual(addedStopBody({ stopAt: "property", wasteFractionId: `fraction-${residual.id}` }, context()), { path: "propertyId", message: "Pick a property" })
   })
 
   test("add a stop collects a bulky booking by its server id alone, the note where the form gives one (O11 of #290)", () => {

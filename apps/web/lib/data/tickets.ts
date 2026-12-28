@@ -98,8 +98,8 @@ export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName
 
 /**
  * What the office says a ticket is about, field by field, each from its module: the route, the stop among its route's, the
- * container, the property and the driver, and whether the stop's record may answer the case. Never the customer, the agreement
- * or a shared collection point, which the container and the property already say, nor a parent case: the wire's other four
+ * container, the property and the driver, and whether the stop's record may answer the case. Never the customer or the
+ * agreement, which the container and the property already say, nor a parent case: the wire's other three
  * links are the consumer's and the automation's to set, and no form or details of the office's asks for or shows them.
  */
 export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [

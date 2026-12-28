@@ -21,8 +21,7 @@
 // a time (`price_list_no_overlap` over the project and the code), one row of
 // a list, a product and a condition set (`price_list_row_no_overlap`, keyed
 // on `condition_key`, the generated column that makes the five nullable
-// conditions one NOT NULL value the constraint can hold — `subscription.
-// location_id`'s device — so a scheduled price change is the next row and a
+// conditions one NOT NULL value the constraint can hold — so a scheduled price change is the next row and a
 // default row and a zone row of one product coexist), one area of a code
 // (`service_area_no_overlap`), one provider holding an area
 // (`service_area_assignment_no_overlap`), one price of an assignment and a

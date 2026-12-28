@@ -4,7 +4,7 @@ import { describe, test } from "node:test"
 import { PHONE_SHAPE } from "@waste/domain/codes"
 import { REACHABLE_ON_A_CHANNEL } from "@waste/domain/registry/customers"
 
-import { Customer, CustomerContactCreate, CustomerContactPatch, CustomerCreate, CustomerPatch, Property, PropertyCreate, PropertyGroup, PropertyGroupCreate, PropertyGroupMembersSet, PropertyGroupPatch, PropertyListQuery, PropertyPartiesSet, PropertyPatch, SharedCollectionPoint, SharedCollectionPointCreate, SharedCollectionPointMembersSet, SharedCollectionPointPatch } from "../customers"
+import { Customer, CustomerContactCreate, CustomerContactPatch, CustomerCreate, CustomerPatch, Property, PropertyCreate, PropertyGroup, PropertyGroupCreate, PropertyGroupMembersSet, PropertyGroupPatch, PropertyListQuery, PropertyPartiesSet, PropertyPatch } from "../customers"
 import { refusal, refusesAnEmptyPatch, refusesWhatTheServerOwns } from "./expect"
 
 const ID = "01a0d3a5-e5e0-7000-8000-000000000001"
@@ -61,26 +61,6 @@ const group = {
   responsibleCustomerId: THIRD,
   status: "active",
   members: [{ propertyId: THIRD, role: "member" }],
-  ...STAMPS,
-}
-
-const point = {
-  id: ID,
-  projectId: OTHER,
-  name: "Parkvej underground point",
-  kind: "underground",
-  address: "Parkvej 20, 2000 Frederiksberg",
-  location: POINT,
-  eligibilityDistanceM: 150,
-  operatingModel: "municipal",
-  accessMode: "member",
-  accessConditions: "Members open the lid with the chip on their key ring.",
-  availability: "Open around the clock",
-  driverInstructions: "Code 2210 on the enclosure.",
-  billingMode: "member-share",
-  responsibleCustomerId: THIRD,
-  status: "open",
-  members: [{ propertyId: THIRD, role: "service-member" }],
   ...STAMPS,
 }
 
@@ -309,85 +289,6 @@ describe("PropertyGroupMembersSet", () => {
     const member = { propertyId: THIRD, role: "member" }
     assert.deepEqual(PropertyGroupCreate.parse({ ...body, members: [member] }).members, [member])
     assert.deepEqual(refusal(PropertyGroupCreate.safeParse({ ...body, members: [member, member] })), [namedOnce])
-  })
-})
-
-describe("SharedCollectionPoint", () => {
-  test("is the place itself, so it is always located and always addressed", () => {
-    assert.deepEqual(SharedCollectionPoint.parse(point), point)
-    const bare = { ...point, eligibilityDistanceM: null, accessConditions: null, availability: null, driverInstructions: null, responsibleCustomerId: null, members: [] }
-    assert.deepEqual(SharedCollectionPoint.parse(bare), bare)
-    assert.equal(SharedCollectionPoint.safeParse({ ...point, location: null }).success, false)
-    assert.equal(SharedCollectionPoint.safeParse({ ...point, eligibilityDistanceM: 0 }).success, false)
-    assert.equal(SharedCollectionPoint.safeParse({ ...point, billingMode: "invoice" }).success, false)
-  })
-
-  test("defaults a new point to a draft, needs its place, and mints nothing", () => {
-    const body = {
-      projectId: OTHER,
-      name: "Parkvej underground point",
-      kind: "underground",
-      address: "Parkvej 20, 2000 Frederiksberg",
-      location: POINT,
-      operatingModel: "municipal",
-      accessMode: "member",
-      billingMode: "member-share",
-    }
-    assert.deepEqual(SharedCollectionPointCreate.parse(body), { ...body, status: "draft", members: [] })
-    assert.match(SharedCollectionPointCreate.shape.status.description ?? "", /draft/)
-    for (const key of ["projectId", "name", "kind", "address", "location", "operatingModel", "accessMode", "billingMode"]) {
-      const without: Record<string, unknown> = { ...body }
-      delete without[key]
-      assert.deepEqual(refusal(SharedCollectionPointCreate.safeParse(without)).map((issue) => issue.path), [key])
-    }
-    refusesWhatTheServerOwns(SharedCollectionPointCreate, body)
-    assert.deepEqual(refusal(SharedCollectionPointCreate.safeParse({ ...body, location: LIFTED })).map((issue) => issue.path), ["location.coordinates"], "a flat point: no altitude (#101)")
-    assert.deepEqual(refusal(SharedCollectionPoint.safeParse({ ...point, location: LIFTED })).map((issue) => issue.path), ["location.coordinates"])
-    assert.deepEqual(refusal(SharedCollectionPointPatch.safeParse({ location: LIFTED })).map((issue) => issue.path), ["location.coordinates"])
-  })
-
-  test("patches the point but not its project or its membership", () => {
-    assert.deepEqual(SharedCollectionPointPatch.parse({ status: "closed" }), { status: "closed" })
-    assert.deepEqual(SharedCollectionPointPatch.parse({ accessConditions: null }), { accessConditions: null })
-    assert.deepEqual(SharedCollectionPointPatch.parse({ driverInstructions: null }), { driverInstructions: null })
-    refusesAnEmptyPatch(SharedCollectionPointPatch)
-    assert.match(refusal(SharedCollectionPointPatch.safeParse({ name: "x", members: [] }))[0].message, /members/)
-    assert.match(refusal(SharedCollectionPointPatch.safeParse({ name: "x", projectId: OTHER }))[0].message, /projectId/)
-  })
-})
-
-describe("SharedCollectionPointMembersSet", () => {
-  const namedOnce = { path: "members", message: "Name each property once: a property is a member of the point or it is not, and the role says what kind" }
-
-  test("replaces the whole membership, refuses a property named twice and takes only the point's own roles", () => {
-    const members = [{ propertyId: THIRD, role: "service-member" }]
-    assert.deepEqual(SharedCollectionPointMembersSet.parse({ members }), { members })
-    assert.deepEqual(SharedCollectionPointMembersSet.parse({ members: [] }), { members: [] })
-    assert.deepEqual(refusal(SharedCollectionPointMembersSet.safeParse({ members: [members[0], { propertyId: THIRD, role: "payer" }] })), [namedOnce])
-    assert.equal(SharedCollectionPointMembersSet.safeParse({ members: [{ propertyId: THIRD, role: "member" }] }).success, false)
-  })
-
-  test("is strict and bounded, while the point itself carries however many joined it", () => {
-    assert.match(refusal(SharedCollectionPointMembersSet.safeParse({ members: [], sharedCollectionPointId: ID }))[0].message, /sharedCollectionPointId/)
-    const many = tooManyIds.map((propertyId) => ({ propertyId, role: "service-member" }))
-    assert.equal(SharedCollectionPointMembersSet.safeParse({ members: many }).success, false)
-    assert.equal(SharedCollectionPoint.parse({ ...point, members: many }).members.length, many.length)
-  })
-
-  test("holds the create body to the same rule, since a point may be opened with its members", () => {
-    const body = {
-      projectId: OTHER,
-      name: "Parkvej underground point",
-      kind: "underground",
-      address: "Parkvej 20, 2000 Frederiksberg",
-      location: POINT,
-      operatingModel: "municipal",
-      accessMode: "member",
-      billingMode: "member-share",
-    }
-    const member = { propertyId: THIRD, role: "service-member" }
-    assert.deepEqual(SharedCollectionPointCreate.parse({ ...body, members: [member] }).members, [member])
-    assert.deepEqual(refusal(SharedCollectionPointCreate.safeParse({ ...body, members: [member, member] })), [namedOnce])
   })
 })
 

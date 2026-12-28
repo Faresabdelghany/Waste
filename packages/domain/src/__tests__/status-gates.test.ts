@@ -2,19 +2,18 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { Refused } from "../refusal"
-import { OFFERED_PRODUCT_STATUSES, SERVING_POINT_STATUSES, type ProductStatus, type SharedCollectionPointStatus } from "../registry/vocabulary"
+import { OFFERED_PRODUCT_STATUSES, SERVED_PROPERTY_STATUSES, type ProductStatus, type PropertyStatus } from "../registry/vocabulary"
 import { PLANNABLE_VEHICLE_STATUSES, type VehicleStatus } from "../resources/vocabulary"
 import { refuseUnless, takesReference } from "../status-gates"
 
 describe("a status gates a new reference", () => {
-  const served = (status: SharedCollectionPointStatus) => takesReference(status, SERVING_POINT_STATUSES)
+  const served = (status: PropertyStatus) => takesReference(status, SERVED_PROPERTY_STATUSES)
   const plannable = (status: VehicleStatus) => takesReference(status, PLANNABLE_VEHICLE_STATUSES)
   const offered = (status: ProductStatus | undefined, sentence: string | ((status: "draft" | "inactive") => string)) => () => refuseUnless(status, OFFERED_PRODUCT_STATUSES, sentence)
 
   test("a row in a status the vocabulary names takes one; any other does not", () => {
-    assert.equal(served("open"), true)
-    assert.equal(served("restricted"), true)
-    assert.equal(served("closed"), false)
+    assert.equal(served("active"), true)
+    assert.equal(served("inactive"), false)
     assert.equal(plannable("maintenance"), true, "a vehicle in the workshop is planned with")
     assert.equal(plannable("retired"), false)
   })
