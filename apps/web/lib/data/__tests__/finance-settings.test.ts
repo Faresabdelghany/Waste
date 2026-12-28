@@ -15,6 +15,7 @@ import {
   paymentReferenceSchemeLabel,
   paymentTermsLabel,
   paymentTermsRefusalOf,
+  weightToleranceRefusalOf,
 } from "../finance-settings"
 
 describe("the company's invoice identity", () => {
@@ -54,6 +55,11 @@ describe("payment terms", () => {
   test("terms are a whole number of days from 0 to 365", () => {
     for (const text of ["0", "8", "30", "365", " 14 "]) assert.equal(paymentTermsRefusalOf(text), null, text)
     for (const text of ["", "-1", "366", "4.5", "thirty", "1e2"]) assert.equal(paymentTermsRefusalOf(text), "Payment terms are a whole number of days from 0 to 365", text)
+  })
+
+  test("a project's weight tolerance is a whole percent from 1 to 100", () => {
+    for (const text of ["1", "5", "100", " 8 "]) assert.equal(weightToleranceRefusalOf(text), null, text)
+    for (const text of ["", "0", "101", "-5", "2.5", "five", "1e1"]) assert.equal(weightToleranceRefusalOf(text), "Weight tolerance is a whole percent from 1 to 100", text)
   })
 
   test("they read as days, and no terms of its own as the project's", () => {
