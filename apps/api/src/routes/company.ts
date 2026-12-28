@@ -6,11 +6,9 @@
 //
 // A Company is created by the seed, the owner or a Platform Operator
 // (platform.ts, ADR-0015), never through a tenant's request, so there is no
-// POST here; and its
-// `status` is not in the patch, because onboarding to active is the
-// operator's act, not the tenant's. What is left is what a Company
-// Administrator maintains about their own organisation: its names, its
-// registration and its country.
+// POST here. What is left is what a Company Administrator maintains about
+// their own organisation: its names, its registration, its country and its
+// `status`, onboarding or active, which no rule moves on its own.
 //
 // The grant is `configure.organization`, which is Settings → Company &
 // Projects: `view` to read, `edit` to change. A role with `configure.finance`
@@ -113,7 +111,7 @@ export function companyRoutes(deps: RouteDeps) {
         operationId: "patchCompany",
         summary: "Change the caller's company",
         description:
-          "Changes the names, the registration number or the country of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5); a postal address given releases, in the same transaction, the holds a billing run wrote for want of an address, each judged again: the events read `ready` and go to the next run, a payer still without its own billing address stays held, and nothing is invoiced. Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. The status is not here: onboarding to active is an operator's act. A role with `configure.finance` and not `configure.organization` changes the invoice identity and the postal address alone (403 for any other field).",
+          "Changes the names, the registration number, the country or the status, onboarding or active, of the caller's own company, or its invoice identity (#291 C4): the VAT registration, the IBAN and the BIC, and the FIK creditor number a FI card names — each by its shape, null clearing it — and its postal address, the seller's address an invoice prints (#291 C5); a postal address given releases, in the same transaction, the holds a billing run wrote for want of an address, each judged again: the events read `ready` and go to the next run, a payer still without its own billing address stays held, and nothing is invoiced. Every field is optional and at least one must be given. The creditor number is not cleared while a project references its invoices by a FI card (409, `Project Copenhagen Central references its invoices by a FI card, which names the creditor number; set its scheme to none first`), under the company's row lock, which a project's patch to a FI card's scheme takes too. A role with `configure.finance` and not `configure.organization` changes the invoice identity and the postal address alone (403 for any other field).",
         module: orFinance(MODULE, "edit"),
         action: "edit",
         body: CompanyPatch,

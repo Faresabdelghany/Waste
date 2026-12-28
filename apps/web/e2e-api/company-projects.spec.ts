@@ -115,3 +115,23 @@ test("a project named as another of the company is the API's refusal, said over 
   await expect(toasts(page)).toContainText('This company already has a project called "Copenhagen Central"')
   await expect(dialog).toBeVisible()
 })
+
+test("the company's own administrator changes its status in the Company section, and back", async ({ page }) => {
+  await page.goto("/settings?pane=company")
+  const company = page.getByRole("region", { name: "Company", exact: true })
+  await expect(company).toContainText("Active")
+  // Left active, as the seed made it and the other specs read it.
+  for (const [label, status] of [
+    ["Onboarding", "onboarding"],
+    ["Active", "active"],
+  ]) {
+    await company.getByRole("button", { name: "Edit company" }).click()
+    const dialog = page.getByRole("dialog", { name: "Edit Kystbyen Renovation" })
+    await pick(dialog, page, "Status", label)
+    const [patched] = await Promise.all([answerOf(page, "PATCH", "/company"), dialog.getByRole("button", { name: "Save company" }).click()])
+    expect(patched.status(), await patched.text()).toBe(200)
+    expect(patched.request().postDataJSON()).toEqual({ status })
+    await expect(dialog).toBeHidden()
+    await expect(company).toContainText(label)
+  }
+})

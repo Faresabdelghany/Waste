@@ -6,6 +6,8 @@ import type { PlatformCompany, PlatformCompanyCreate, PlatformCompanyPatch } fro
 import { LABEL_MAX } from "@waste/domain/text"
 
 export type CompanyIdentityDraft = { name: string; legalName: string; registrationNumber: string; language: string }
+/** What Edit company holds: the identity, and the status an operator sets. */
+export type CompanyEditDraft = CompanyIdentityDraft & { status: PlatformCompany["status"] }
 export type CompanyDraft = CompanyIdentityDraft & { country: string; administratorName: string; administratorEmail: string }
 
 export type Refusals<Draft> = Partial<Record<keyof Draft, string>>
@@ -45,8 +47,8 @@ export const companyCreateOf = ({ administratorName, administratorEmail, ...iden
 })
 
 /** What moved, as the patch says it; null where nothing did. A company that has no language yet keeps none until one is picked. */
-export function companyPatchOf(company: PlatformCompany, draft: CompanyIdentityDraft): PlatformCompanyPatch | null {
-  const moved = Object.entries(trimmed(draft)).filter(([key, value]) => value !== (company[key as keyof CompanyIdentityDraft] ?? ""))
+export function companyPatchOf(company: PlatformCompany, draft: CompanyEditDraft): PlatformCompanyPatch | null {
+  const moved = Object.entries(trimmed(draft)).filter(([key, value]) => value !== (company[key as keyof CompanyEditDraft] ?? ""))
   return moved.length === 0 ? null : Object.fromEntries(moved)
 }
 

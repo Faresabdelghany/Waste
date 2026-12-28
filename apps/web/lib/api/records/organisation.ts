@@ -22,7 +22,7 @@
 // and service-provider modules are loaded first (records/modules.ts).
 import type { Role, User, UserInvite, UserPatch } from "@waste/contracts/access"
 import type { Company, CompanyPatch, Project, ServiceProvider, ServiceProviderCreate, ServiceProviderPatch } from "@waste/contracts/organisation"
-import { PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
+import { COMPANY_STATUSES, PROJECT_STATUSES } from "@waste/domain/access/vocabulary"
 import { SERVICE_DAYS } from "@waste/domain/days"
 import { PAYMENT_REFERENCE_SCHEMES } from "@waste/domain/finance/vocabulary"
 import type { Grant } from "@waste/contracts/permissions"
@@ -62,8 +62,7 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
   prefix: "company",
   auditTable: "company",
   owns: hasPrefix("company"),
-  // `CompanyPatch` (`@waste/contracts/organisation`) has no status member: the API states the company's status, so every move is refused by the store and the workspace offers none.
-  statuses: undefined,
+  statuses: COMPANY_STATUSES,
   list: async (client) => [await get<Company>(client, "/company")],
   toRecord: (company) => {
     // The invoice identity (#291 C4): a fact and a typed value each where it is set, none where it is not.
@@ -108,6 +107,8 @@ export const companyAdapter: ResourceAdapter<Company, unknown, CompanyPatch> = {
       // The form seeds `registrationNumber` from the read above, so it is always typed; a fact is presentation and never read back.
       registrationNumber: typed(record, "registrationNumber"),
       country: typed(record, "country") === undefined ? undefined : countryCode(typed(record, "country") as string),
+      // The record's own status, as Settings › Company & projects sets it.
+      status: COMPANY_STATUSES.find((candidate) => candidate === statusToken(record.status)),
       // Settings › Finance & invoicing sets the identity and clears it (#291 C4): a field not typed is none.
       ...Object.fromEntries(COMPANY_IDENTITY_FIELDS.map((field) => [field.key, typed(record, field.key) ?? null])),
       postalAddress: typed(record, "postalAddress") ?? null,
