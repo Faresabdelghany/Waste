@@ -33,7 +33,7 @@ export const SERVICE_PROVIDER_ACTIVITY_STATUSES = ["pending-approval", "approved
  * Where a Service Provider stands with the company (#739): `active` while it
  * works for it, `inactive` once the relationship has ended. Neither is final —
  * a provider taken on again is reactivated — and an inactive provider keeps
- * everything that names it: its routes, settlements and history stand, while
+ * everything that names it: its routes and history stand, while
  * nothing new is planned, allocated or awarded to it.
  */
 export const SERVICE_PROVIDER_STATUSES = ["active", "inactive"] as const

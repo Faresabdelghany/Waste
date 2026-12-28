@@ -4,26 +4,21 @@
 // was asked: each stop's window and seconds at the kerb, and the route's
 // departure and its planned driver's break.
 //
-// A stop's window is where its property's access hours and its agreement's
-// promise overlap (`stopWindow`, @waste/domain/execution/shift). The
-// agreement is the one its subscription runs under: a delivery's own
-// subscription, or the subscription of the container's placement in force on
-// the operating date. Every time is seconds from the
-// operating date's midnight on the project's clock.
-import { departureOf, secondsOfDay, stopWindow, windowSeconds, type DriverShift, type TimeWindow } from "@waste/domain/execution/shift"
+// A stop's window is its property's access hours. Every time is seconds from
+// the operating date's midnight on the project's clock.
+import { departureOf, secondsOfDay, windowSeconds, type DriverShift, type TimeWindow } from "@waste/domain/execution/shift"
 import { serviceSecondsOf } from "@waste/domain/execution/workload"
-import { and, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 
 import type { Tx } from "../client"
-import { agreement, subscription } from "../schema/agreements"
 import { containerType } from "../schema/catalogue"
-import { container, containerServicePlacement } from "../schema/containers"
-import { property } from "../schema/customers"
+import { container } from "../schema/containers"
 import { pickup } from "../schema/execution"
 import { driver } from "../schema/fleet"
+import { property } from "../schema/properties"
 
-/** A stop as the optimiser's clock reads it: its window in seconds of the day, none, or `disjoint` where no time serves it; and its seconds at the kerb. */
-export type StopTiming = { window: readonly [number, number] | null | "disjoint"; serviceSeconds: number }
+/** A stop as the optimiser's clock reads it: its window in seconds of the day, or none; and its seconds at the kerb. */
+export type StopTiming = { window: readonly [number, number] | null; serviceSeconds: number }
 
 /** A route as the optimiser's clock reads it. */
 export type RouteTiming = {
@@ -87,32 +82,19 @@ export async function routeTiming(
             containerServiceSeconds: containerType.serviceSeconds,
             propertyStart: property.serviceWindowStart,
             propertyEnd: property.serviceWindowEnd,
-            agreementStart: agreement.serviceWindowStart,
-            agreementEnd: agreement.serviceWindowEnd,
           })
           .from(pickup)
           .leftJoin(property, and(eq(property.companyId, pickup.companyId), eq(property.id, pickup.propertyId)))
           .leftJoin(container, and(eq(container.companyId, pickup.companyId), eq(container.id, pickup.containerId)))
           .leftJoin(containerType, and(eq(containerType.companyId, container.companyId), eq(containerType.id, container.containerTypeId)))
-          .leftJoin(
-            containerServicePlacement,
-            and(
-              eq(containerServicePlacement.companyId, pickup.companyId),
-              eq(containerServicePlacement.containerId, pickup.containerId),
-              lte(containerServicePlacement.validFrom, routeRow.operatingDate),
-              or(isNull(containerServicePlacement.validTo), gt(containerServicePlacement.validTo, routeRow.operatingDate)),
-            ),
-          )
-          .leftJoin(subscription, and(eq(subscription.companyId, pickup.companyId), eq(subscription.id, sql`coalesce(${pickup.subscriptionId}, ${containerServicePlacement.subscriptionId})`)))
-          .leftJoin(agreement, and(eq(agreement.companyId, subscription.companyId), eq(agreement.id, subscription.agreementId)))
           .where(and(eq(pickup.companyId, companyId), inArray(pickup.id, [...pickupIds]))),
     plannedShift(tx, companyId, routeRow.plannedDriverId),
   ])
   const stops = new Map<string, StopTiming>()
   for (const row of rows) {
-    const window = stopWindow([windowOf(row.propertyStart, row.propertyEnd), windowOf(row.agreementStart, row.agreementEnd)])
+    const window = windowOf(row.propertyStart, row.propertyEnd)
     stops.set(row.id, {
-      window: window === null || window === "disjoint" ? window : windowSeconds(window),
+      window: window === null ? null : windowSeconds(window),
       serviceSeconds: serviceSecondsOf({ service: row.service, containerServiceSeconds: row.containerServiceSeconds }),
     })
   }

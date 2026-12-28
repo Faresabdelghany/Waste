@@ -8,7 +8,7 @@ import { settingsPane, settingsPaneListed, type SettingsPaneId } from "@/lib/mod
 /** A workspace the sidebar lists: every one but Configure, whose modules are Settings'. */
 export type NavItemId = Exclude<WorkspaceKey, "configure">
 
-export type SidebarFooterItemId = "settings" | "templates"
+export type SidebarFooterItemId = "settings"
 
 export type NavItem = {
   id: NavItemId
@@ -36,7 +36,7 @@ export type SidebarFooterItem = {
 /**
  * The pages a workspace's item stands for: the item's own, the workspace's,
  * the other pages that show it (`alsoAt`), and the surfaces its modules are
- * shown on elsewhere (the citizen portal, a provider's own workspace), never
+ * shown on elsewhere (a provider's own workspace), never
  * an app of its own (the Driver App), which no office sidebar frames.
  */
 function pathsOf(id: NavItemId, href: string): readonly string[] {
@@ -74,7 +74,6 @@ export function navBadgeOf(item: NavItem, openTickets: number | undefined): numb
 
 export const footerItems: SidebarFooterItem[] = [
   { id: "settings", label: "Settings", pane: "account" },
-  { id: "templates", label: "Message templates", pane: "message-templates" },
 ]
 
 /**

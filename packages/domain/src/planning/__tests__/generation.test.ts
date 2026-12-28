@@ -275,7 +275,6 @@ const candidate = (containerId: string, label: string, values: Partial<StopCandi
   propertyId: `property-of-${containerId}`,
   located: true,
   containedIn: ["area-1"],
-  paused: false,
   tank: null,
   ...values,
 })
@@ -377,25 +376,7 @@ describe("resolveStops", () => {
     assert.deepEqual(resolveStops([ruleGroup("residual", 1, residualRule), manualGroup("picked", 2, ["c5"])], candidates, noCompatibility, ANY_DAY).unlocated, [])
   })
 
-  test("a container whose subscription is paused that day (#291) has no stop from a manual group or a rule group, and is not unlocated: it is not wanted, not lost", () => {
-    const candidates = [
-      candidate("c1", "BIN-1"),
-      candidate("c2", "BIN-2", { paused: true }),
-      candidate("c3", "BIN-3", { paused: true, located: false, containedIn: [] }),
-      candidate("c4", "BIN-4", { paused: true }),
-    ]
-    const { stops, unlocated } = resolveStops([manualGroup("picked", 1, ["c4", "c1"]), ruleGroup("residual", 2, residualRule)], candidates, noCompatibility, ANY_DAY)
-    assert.deepEqual(stops.get("picked")?.map((stop) => [stop.containerId, stop.position]), [["c1", 1]], "the paused pick is passed over, and the next takes its position")
-    assert.deepEqual(stops.get("residual"), [], "c1 is the pick's, and the rest are paused")
-    assert.deepEqual(unlocated, [], "a paused container is not one nobody could place, located or not")
-    assert.deepEqual(
-      ruleMatchSet(candidates, residualRule, noCompatibility).map((match) => match.containerId),
-      ["c1", "c2", "c4"],
-      "the drift stamp still reads what the rule matches: a pause is not drift",
-    )
-  })
-
-  test("a tank (M11 of #293) is planned from its due date on, once: before it, or with a stop held on an earlier date, it waits like a pause — no stop, not unlocated, still in the drift stamp", () => {
+  test("a tank (M11 of #293) is planned from its due date on, once: before it, or with a stop held on an earlier date, it waits — no stop, not unlocated, still in the drift stamp", () => {
     const tank = (lastEmptiedOn: string | null) => ({ lastEmptiedOn, intervalMonths: 12 })
     const candidates = [
       candidate("c1", "TANK-1", { tank: tank("2025-06-01") }),
@@ -472,7 +453,7 @@ describe("pickupChanges", () => {
       existingPickup("p1", "c1", 1),
       // The office's: a container the plan no longer holds, at a position the plan now gives another stop, and an address-only stop.
       existingPickup("o1", "c7", 2, { origin: "office" }),
-      existingPickup("o2", null, 3, { origin: "office", propertyId: "property-9", wasteFractionId: "bulky" }),
+      existingPickup("o2", null, 3, { origin: "office", propertyId: "property-9", wasteFractionId: "residual" }),
       // The office's again: a container the plan holds too, which the office's stop stands for.
       existingPickup("o3", "c3", 4, { origin: "office" }),
     ]

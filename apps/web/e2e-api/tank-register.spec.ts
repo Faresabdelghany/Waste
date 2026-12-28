@@ -7,7 +7,7 @@ import { expect, test } from "./fixtures"
 import { listAll, projectNamed, TESTER_PROJECT } from "./tester"
 
 // Septic-tank emptying on the API (M11 of #293). The office's run: a house of
-// its own with a tank's container placed there under a subscription, the
+// its own with a tank's container placed there, the
 // Tanks section of the house's details registers the tank on that container
 // and says when its next emptying is due, as the API reckons it, then records
 // an inspection, which the tank lists. The driver's run: the office registers
@@ -35,20 +35,7 @@ test("the office registers a tank on the container at a house, reads when it is 
   test.setTimeout(120_000)
   const project = await projectNamed(api, TESTER_PROJECT)
   const today = dayIn("Europe/Copenhagen")
-  const householder = await made<Named>(api, "/customers", { kind: "person", name: uniqueName("E2E Tank owner") })
-  const house = await made<Named>(api, "/properties", { projectId: project.id, name: uniqueName("E2E Tank house"), address: "Slamvej 1, 4000 Roskilde", kind: "residential", parties: [{ customerId: householder.id, role: "owner" }] })
-  const product = await made<Named>(api, "/products", { projectId: project.id, name: uniqueName("E2E Tank emptying"), kind: "container-collection", unit: "pickup", status: "active" })
-  const agreement = await made<Named>(api, "/agreements", {
-    projectId: project.id,
-    number: uniqueName("AGR-E2E-TANK").replace(/\s+/g, "-"),
-    customerId: householder.id,
-    payerCustomerId: householder.id,
-    status: "active",
-    billingCadence: "annual",
-    currency: "DKK",
-    validFrom: today,
-  })
-  const subscription = await made<Named>(api, `/agreements/${agreement.id}/subscriptions`, { productId: product.id, propertyId: house.id, validFrom: today })
+  const house = await made<Named>(api, "/properties", { projectId: project.id, name: uniqueName("E2E Tank house"), address: "Slamvej 1, 4000 Roskilde", kind: "residential" })
   const tankType = await made<Named>(api, "/container-types", { name: uniqueName("E2E Septic tank 3,000 L"), volumeLitres: 3000 })
   const sludge = (await listAll<Named & { key: string }>(api, "/waste-fractions")).find((fraction) => fraction.key === "residual")
   expect(sludge, "the seed holds the residual fraction").toBeTruthy()
@@ -57,7 +44,7 @@ test("the office registers a tank on the container at a house, reads when it is 
   const label = uniqueName("TANK").replace(/\s+/g, "-")
   const container = await made<Named & { label: string }>(api, "/containers", { projectId: project.id, label, containerTypeId: tankType.id })
   await made(api, `/containers/${container.id}/receive`, { warehouseId: warehouse!.id })
-  await made(api, `/containers/${container.id}/placements`, { subscriptionId: subscription.id, wasteFractionId: sludge!.id, validFrom: today })
+  await made(api, `/containers/${container.id}/placements`, { propertyId: house.id, wasteFractionId: sludge!.id, validFrom: today })
   const lastEmptied = daysAfter(today, -400)
 
   await page.goto(`/customers?module=properties&record=property-${house.id}`)

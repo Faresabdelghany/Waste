@@ -1,7 +1,6 @@
 // A transfer station's haul-out (M17 of #293, row 28.3): the Outbound Load,
 // which takes material a Transfer Station holds on to the site that treats or
-// disposes of it, with the receiving site's own ticket and the haul and
-// disposal costs; and the material adjustment, the office's correction of
+// disposes of it, with the receiving site's own ticket; and the material adjustment, the office's correction of
 // what a station holds after a stock count.
 //
 // What a station holds is a reading and not a table (`GET /unloading-stations/:id/stock`,
@@ -10,9 +9,8 @@
 // adjustments. So the Unload is never copied here, and a weight review that
 // corrects an Unload moves the reading with no write of its own.
 //
-// An Outbound Load is a project's: whose material it is, whose currency its
-// costs are in (integer minor units, as a service provider's price is, in the
-// project's currency), and whose office reconciles it. The two stations are
+// An Outbound Load is a project's: whose material it is, and whose office
+// reconciles it. The two stations are
 // the company's, as every Unloading Station is; the API holds the first to a
 // transfer station and the two apart, and the table holds them apart too. The
 // carrier is a plate always, our vehicle where it is one, and the hauler where
@@ -75,9 +73,6 @@ export const outboundLoad = wms.table(
     receivingTicket: text(),
     receivedNetKg: integer(),
     receivedAt: instant(),
-    /** In the project's currency, integer minor units; recorded, never billed or settled. */
-    haulCostMinor: integer(),
-    disposalCostMinor: integer(),
     status: text({ enum: OUTBOUND_LOAD_STATUSES }).notNull(),
     /** Why a load is disputed or cancelled; a note on any other. */
     note: text(),
@@ -104,7 +99,6 @@ export const outboundLoad = wms.table(
       sql`(${t.status} in (${RECEIVED})) = (${t.receivingTicket} is not null) and (${t.receivingTicket} is null) = (${t.receivedNetKg} is null) and (${t.receivingTicket} is null) = (${t.receivedAt} is null)`,
     ),
     check(tableObjectName(t.id.table, "note_shape", "outboundLoad"), sql`${t.status} not in ('disputed', 'cancelled') or ${t.note} is not null`),
-    check(tableObjectName(t.id.table, "costs_not_negative", "outboundLoad"), sql`(${t.haulCostMinor} is null or ${t.haulCostMinor} >= 0) and (${t.disposalCostMinor} is null or ${t.disposalCostMinor} >= 0)`),
     // What left a station of a fraction, which the stock read sums.
     index(tableObjectName(t.companyId.table, "from_station_idx", "outboundLoad")).on(t.companyId, t.fromStationId, t.wasteFractionId),
     tenantIndex(t, t.toStationId),

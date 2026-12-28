@@ -9,7 +9,7 @@
 //
 // An Unloading Station is not a Depot and not a Warehouse, and unlike them it
 // is the company's and no project's: ARC Amager is where every Copenhagen
-// project unloads — the reasoning that made a Customer the company's — so
+// project unloads, so
 // there is no `projectId`, and the code and the name are unique per company.
 // What it has instead is `projectIds` (#759), the projects it serves: none is
 // every project of the company, as ARC Amager serves them, and a station

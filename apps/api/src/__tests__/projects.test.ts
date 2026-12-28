@@ -20,7 +20,7 @@ import { signingKeys, type SigningKeys } from "./tokens"
 const database = databaseUnderTest()
 const ProjectPage = Page(Project)
 
-const body = (name: string) => ({ name, kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" })
+const body = (name: string) => ({ name, kind: "Contract", language: "da", timezone: "Europe/Copenhagen" })
 
 describe("the project endpoints", { skip: database.skip }, () => {
   let pool: Database
@@ -299,7 +299,7 @@ describe("the project endpoints", { skip: database.skip }, () => {
       assert.equal(patched.id, created.id)
       assert.equal(patched.name, "Frederiksberg")
       assert.equal(patched.status, "active")
-      assert.equal(patched.currency, created.currency, "what the patch did not name it did not touch")
+      assert.equal(patched.timezone, created.timezone, "what the patch did not name it did not touch")
       assert.ok(patched.updatedAt > created.updatedAt)
       assert.deepEqual(await one(olivia, created.id), patched)
     })

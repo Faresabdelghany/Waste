@@ -10,7 +10,7 @@ import { Refused } from "@waste/domain/refusal"
 import { DrizzleQueryError } from "drizzle-orm/errors"
 
 import { refuseCheck, refuseDuplicate, refuseOverlap, replayed, strengthFor } from "../commands/shared"
-import { product } from "../schema/catalogue"
+import { container } from "../schema/containers"
 import { vehicle } from "../schema/fleet"
 import { company } from "../schema/organisation"
 import { depot } from "../schema/places"
@@ -25,7 +25,7 @@ const wrapped = (cause: Error) => Object.assign(new Error("Failed query"), { cau
 describe("sqlstate", () => {
   test("reads the code and the constraint off a postgres.js error, and through Drizzle's cause; nothing off an error that is not the database's", () => {
     assert.deepEqual(sqlstate(postgresError("23505", "ticket_source_event_id_idx")), { code: "23505", constraint: "ticket_source_event_id_idx" })
-    assert.deepEqual(sqlstate(wrapped(postgresError("23P01", "agreement_no_overlap"))), { code: "23P01", constraint: "agreement_no_overlap" })
+    assert.deepEqual(sqlstate(wrapped(postgresError("23P01", "service_area_no_overlap"))), { code: "23P01", constraint: "service_area_no_overlap" })
     assert.deepEqual(sqlstate(postgresError("42501")), { code: "42501" })
     assert.equal(sqlstate(new Error("no code")), undefined)
     assert.equal(sqlstate(null), undefined)
@@ -54,7 +54,7 @@ const thrownBy = async (write: Promise<unknown>): Promise<unknown> =>
   )
 
 describe("refuseDuplicate and refuseOverlap, the doors a foreseen key or period goes through", () => {
-  const sentences = { subscription_no_overlap: "This product is already subscribed to at that place over those dates" }
+  const sentences = { service_area_no_overlap: "An area of this code is already in force over those dates" }
 
   test("hand back what the write answered when it succeeded", async () => {
     assert.equal(await refuseOverlap(sentences, async () => "written"), "written")
@@ -62,9 +62,9 @@ describe("refuseDuplicate and refuseOverlap, the doors a foreseen key or period 
   })
 
   test("turn an overlap the caller foresaw into a conflict with its sentence", async () => {
-    const raised = await thrownBy(refuseOverlap(sentences, async () => Promise.reject(wrapped(postgresError("23P01", "subscription_no_overlap")))))
+    const raised = await thrownBy(refuseOverlap(sentences, async () => Promise.reject(wrapped(postgresError("23P01", "service_area_no_overlap")))))
     assert.ok(raised instanceof Refused)
-    assert.deepEqual(raised.refusal, { reason: "conflict", sentence: sentences.subscription_no_overlap })
+    assert.deepEqual(raised.refusal, { reason: "conflict", sentence: sentences.service_area_no_overlap })
   })
 
   test("leave an overlap no one foresaw, and another error, to the caller as they came", async () => {
@@ -74,9 +74,9 @@ describe("refuseDuplicate and refuseOverlap, the doors a foreseen key or period 
   })
 
   test("each answers its own SQLSTATE alone: a unique violation is not refuseOverlap's, an exclusion violation not refuseDuplicate's", async () => {
-    const exclusion = wrapped(postgresError("23P01", "subscription_no_overlap"))
+    const exclusion = wrapped(postgresError("23P01", "service_area_no_overlap"))
     assert.equal(await thrownBy(refuseDuplicate(sentences, async () => Promise.reject(exclusion))), exclusion)
-    const duplicate = wrapped(postgresError("23505", "subscription_no_overlap"))
+    const duplicate = wrapped(postgresError("23505", "service_area_no_overlap"))
     assert.equal(await thrownBy(refuseOverlap(sentences, async () => Promise.reject(duplicate))), duplicate)
     const answered = await thrownBy(refuseDuplicate(sentences, async () => Promise.reject(duplicate)))
     assert.ok(answered instanceof Refused && answered.refusal.reason === "conflict")
@@ -207,7 +207,7 @@ describe("strengthFor", () => {
     assert.equal(strengthFor(depot, { notes: "Gate code 4411" }), "no key update")
     assert.equal(strengthFor(depot, { name: undefined, notes: null }), "no key update")
     assert.equal(strengthFor(vehicle, { callsign: "N-7" }), "no key update")
-    assert.equal(strengthFor(product, { invoiceCode: "R-140" }), "no key update")
+    assert.equal(strengthFor(container, { notes: "Dented" }), "no key update")
     assert.equal(strengthFor(company, { postalAddress: null }), "no key update")
     assert.equal(strengthFor(company, { shape: { kind: "all-projects" } }), "no key update", "a member that is no column of the table sets no key")
   })

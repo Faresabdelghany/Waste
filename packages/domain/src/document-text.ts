@@ -1,5 +1,4 @@
-// The text a printed document carries — an invoice's, a credit note's, a
-// waste transfer note's — in its project's language, Danish for a Danish
+// The text a printed document carries — a waste transfer note's — in its project's language, Danish for a Danish
 // project and English for any other. A day is spelled from tables rather than
 // through the runtime's Intl, whose tables move with Node's ICU, so the same
 // rows give the same document on any runtime; and every string is WinAnsi,

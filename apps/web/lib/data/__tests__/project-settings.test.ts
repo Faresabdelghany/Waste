@@ -11,7 +11,7 @@ import { ProjectCreate, ProjectPatch, type Project } from "@waste/contracts/orga
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "@/lib/api/records/adapter"
 import { projectAdapter } from "@/lib/api/records/organisation"
 import { isProjectRecordId } from "@/lib/data/project-scope"
-import { companyLanguageOf, newProjectDraft, projectDraftOf, projectDraftRefusals, projectRecordOf, type ProjectDraft } from "@/lib/data/project-settings"
+import { companyLanguageOf, newProjectDraft, projectDraftOf, projectDraftRefusals, projectRecordOf, WEIGHT_TOLERANCE_REFUSAL, type ProjectDraft } from "@/lib/data/project-settings"
 import { A_WORKING_DAY } from "@waste/domain/access/projects"
 
 const context: MappingContext = { resolve: NOTHING_RESOLVED, now: new Date("2026-12-12T12:00:00Z") }
@@ -23,24 +23,17 @@ const copenhagen: Project = {
   name: "Copenhagen Central",
   kind: "Municipality",
   language: "da",
-  currency: "DKK",
   timezone: "Europe/Copenhagen",
   status: "active",
   weekend: ["saturday", "sunday"],
   holidayList: "Danish public holidays",
-  publicSlug: "kobenhavn",
-  paymentTermsDays: 30,
-  paymentReferenceScheme: "none",
   weightTolerancePercent: 5,
-  holdForReview: false,
-  branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null },
 }
 
 const cairo: ProjectDraft = {
   ...newProjectDraft("ar-EG"),
   name: " Cairo East ",
   kind: "Contract",
-  currency: "EGP",
   timezone: "Africa/Cairo",
   weekend: ["saturday", "friday"],
   holidayList: "Egyptian public holidays",
@@ -56,14 +49,13 @@ describe("Settings › Company & projects (#744)", () => {
       name: "Cairo East",
       kind: "Contract",
       language: "ar-EG",
-      currency: "EGP",
       timezone: "Africa/Cairo",
       weekend: ["friday", "saturday"],
       holidayList: "Egyptian public holidays",
       status: "active",
+      weightTolerancePercent: 5,
     })
-    // The terms, the scheme, the tolerance and the hold are the API's defaults.
-    assert.deepEqual(ProjectCreate.parse(body), { ...(body as object), paymentTermsDays: 30, paymentReferenceScheme: "none", weightTolerancePercent: 5, holdForReview: false })
+    assert.deepEqual(ProjectCreate.parse(body), body)
   })
 
   test("a new project is made in its company's language, and in its first project's where the company has none yet", () => {
@@ -84,36 +76,36 @@ describe("Settings › Company & projects (#744)", () => {
     assert.equal(ProjectCreate.safeParse(body).success, true)
   })
 
-  test("a project read and edited is the patch of what moved, its slug and branding kept as read", () => {
+  test("a project read and edited is the patch of what moved", () => {
     const read = { ...recordFrom(projectAdapter, copenhagen, context), id: "project-x" }
     const draft = projectDraftOf(read)
     assert.deepEqual(draft, {
       name: "Copenhagen Central",
       kind: "Municipality",
       language: "da",
-      currency: "DKK",
       timezone: "Europe/Copenhagen",
       status: "active",
       weekend: ["saturday", "sunday"],
       holidayList: "Danish public holidays",
+      weightTolerancePercent: "5",
     })
     assert.equal(projectAdapter.toPatchBody?.(read, projectRecordOf(draft, read), context), null)
-    const edited = projectRecordOf({ ...draft, name: "Copenhagen City", timezone: "Europe/Berlin", weekend: ["sunday"], holidayList: null, kind: "Region" }, read)
+    const edited = projectRecordOf({ ...draft, name: "Copenhagen City", timezone: "Europe/Berlin", weekend: ["sunday"], holidayList: null, kind: "Region", weightTolerancePercent: "8" }, read)
     assert.equal(edited.id, "project-x")
     const patch = projectAdapter.toPatchBody?.(read, edited, context)
-    assert.deepEqual(patch, { name: "Copenhagen City", kind: "Region", timezone: "Europe/Berlin", weekend: ["sunday"], holidayList: null })
+    assert.deepEqual(patch, { name: "Copenhagen City", kind: "Region", timezone: "Europe/Berlin", weekend: ["sunday"], holidayList: null, weightTolerancePercent: 8 })
     assert.equal(ProjectPatch.safeParse(patch).success, true)
   })
 
   test("what the API would refuse is said at the field before it is asked", () => {
     assert.deepEqual(projectDraftRefusals(cairo), {})
-    const refusals = projectDraftRefusals({ ...newProjectDraft(), currency: "dkk", timezone: "Copenhagen", weekend: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] })
-    assert.deepEqual(Object.keys(refusals).sort(), ["currency", "kind", "name", "timezone", "weekend"])
+    const refusals = projectDraftRefusals({ ...newProjectDraft(), timezone: "Copenhagen", weekend: ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] })
+    assert.deepEqual(Object.keys(refusals).sort(), ["kind", "name", "timezone", "weekend"])
     assert.equal(refusals.name, "A project needs a name")
-    assert.equal(refusals.currency, "A currency is a three-letter uppercase ISO 4217 currency code, such as DKK")
     assert.equal(refusals.timezone, "A timezone is an IANA timezone name, such as Europe/Copenhagen")
     assert.equal(projectDraftRefusals({ ...newProjectDraft(), timezone: "Mars/Olympus" }).timezone, "A timezone is an IANA timezone that exists, such as Europe/Copenhagen")
     assert.equal(projectDraftRefusals({ ...newProjectDraft(), timezone: "Europe/Oslo" }).timezone, undefined)
     assert.equal(refusals.weekend, A_WORKING_DAY)
+    for (const tolerance of ["", "0", "101", "4.5", "five"]) assert.equal(projectDraftRefusals({ ...cairo, weightTolerancePercent: tolerance }).weightTolerancePercent, WEIGHT_TOLERANCE_REFUSAL, tolerance)
   })
 })

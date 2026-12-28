@@ -66,6 +66,6 @@ describe("officeSearchModules", () => {
     assert.ok(!keys.some((key) => key.startsWith("improve.")), "the Dashboard opens no record")
     assert.ok(!keys.includes("operate.driver-app"), "the Driver App is an app of its own")
     assert.ok(!keys.some((key) => key.startsWith("control-center.")), "a workspace the sidebar does not list has no page")
-    assert.ok(keys.includes("configure.portals"), "Settings is searched")
+    assert.ok(keys.includes("configure.calendars"), "Settings is searched")
   })
 })

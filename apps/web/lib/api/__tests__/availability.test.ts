@@ -126,17 +126,16 @@ describe("a period's line and the fleet's surfaces", () => {
     assert.equal(awayLine(workshop), "From Mon 2 Nov · Repair")
   })
 
-  test("the drivers, the vehicles and the customers keep their own form and the generic Edit beside the surface", () => {
-    // A customer's surface is its statement (#291 C6): it reads, and changes nothing the form holds.
+  test("the drivers, the vehicles and the places keep their own form and the generic Edit beside the surface", () => {
     // A warehouse's surface is its stock against its minimums (O30 of #290): it keeps its form and its Edit.
     // A station's surface is a transfer station's stock and loads (M17 of #293): it keeps its form and its Edit.
-    for (const key of ["fleet.drivers", "fleet.vehicles", "customers.contacts", "resources.warehouses", "resources.depots"] as const) {
+    for (const key of ["fleet.drivers", "fleet.vehicles", "resources.warehouses", "resources.depots"] as const) {
       const surface = COMMAND_SURFACES[key]
       assert.equal(surface.primary, "form", key)
       assert.equal(surface.genericEdit, true, key)
       assert.ok(surface.rowActions !== undefined, key)
     }
-    // M7 of #293: an Application is corrected by its form while undecided, beside its commands; a customer keeps its Edit beside its statement (#291 C6); an inspection is corrected by its form while open, beside its photos and Close (M23 of #293); a transfer station keeps its Edit beside its stock and loads (M17 of #293).
-    assert.deepEqual(Object.entries(COMMAND_SURFACES).flatMap(([key, surface]) => (surface.genericEdit ? [key] : [])).sort(), ["customers.applications", "customers.contacts", "fleet.drivers", "fleet.vehicles", "operate.inspections", "resources.depots", "resources.warehouses"], "no other surface keeps it")
+    // An inspection is corrected by its form while open, beside its photos and Close (M23 of #293); a transfer station keeps its Edit beside its stock and loads (M17 of #293).
+    assert.deepEqual(Object.entries(COMMAND_SURFACES).flatMap(([key, surface]) => (surface.genericEdit ? [key] : [])).sort(), ["fleet.drivers", "fleet.vehicles", "operate.inspections", "resources.depots", "resources.warehouses"], "no other surface keeps it")
   })
 })

@@ -1,7 +1,7 @@
 // The permission vocabulary: every surface a role can be granted something on,
 // and the four things it can be granted. One `workspace.module` key per row of
 // the prototype's permission matrix (Settings → Users, Roles & Teams), which is
-// the ten workspaces of the sidebar and their modules; the standalone Control
+// the workspaces of the sidebar and their modules; the standalone Control
 // Center workspace is left out because Configure already carries a Control
 // Center module — one row per surface, not one per route alias.
 //
@@ -21,8 +21,6 @@
 export const MODULE_KEYS = [
   // Tickets
   "operate.tickets",
-  // Bulky Bookings (O11 of #290): a customer's bulky items booked onto a collection day of their area, routed as a stop.
-  "operate.bulky-bookings",
   "operate.exceptions",
   "operate.driver-app",
   // The scale house's window: the tare register and the tickets weighed at our own sites (M16a of #293).
@@ -43,14 +41,8 @@ export const MODULE_KEYS = [
   "fleet.vehicles",
   "fleet.drivers",
   "fleet.vehicle-planning",
-  // Customers
+  // Properties
   "customers.properties",
-  "customers.groups",
-  "customers.contacts",
-  "customers.agreements",
-  // A customer's Applications and the office's Decisions on them (M7 of #293).
-  "customers.applications",
-  "customers.citizen-portal",
   // Assets & Inventory
   "resources.containers",
   "resources.inventory",
@@ -62,16 +54,6 @@ export const MODULE_KEYS = [
   "service-providers.service-areas",
   "service-providers.activities",
   "service-providers.service-provider-workspace",
-  // Price Engine
-  "commercial.products",
-  "commercial.price-rows",
-  "commercial.service-provider-prices",
-  "commercial.settlements",
-  "commercial.events",
-  "commercial.billing",
-  "commercial.invoices",
-  // The payments an invoice is paid by (#291 C6): registered, imported from a bank file and matched.
-  "commercial.payments",
   // Dashboard
   "improve.intelligence",
   "improve.autopilot",
@@ -83,9 +65,7 @@ export const MODULE_KEYS = [
   "configure.master",
   "configure.areas",
   "configure.templates",
-  "configure.finance",
   "configure.integrations",
-  "configure.portals",
   "configure.control-center",
   "configure.calendars",
 ] as const

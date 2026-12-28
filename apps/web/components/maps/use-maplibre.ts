@@ -1,8 +1,7 @@
 "use client"
 
 // One MapLibre map on a container, the way every map in the app is made: the
-// planning map, a route's map, the guided setup's and the public drop-off
-// map. MapLibre 6 derives its module-worker URL from its own module URL, which
+// planning map, a route's map and the guided setup's. MapLibre 6 derives its module-worker URL from its own module URL, which
 // Turbopack's chunking breaks (the worker never starts, no tile loads), so the
 // worker and its shared chunk are served as static files from
 // public/maplibre/<version>/, copied there from the installed package by

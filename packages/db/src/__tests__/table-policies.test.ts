@@ -2,7 +2,7 @@
 // table, beside it in the schema; an audit classification for every table
 // but a ledger, which is exempt by being one; the audited tables exactly the
 // domain's (`AUDITED_TABLES`), both ways; and only the table's own columns
-// named as its parent, its door's or its counters, a counter under the
+// named as its parent or its counters, a counter under the
 // table's own field name. No database.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
@@ -13,7 +13,7 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core"
 
 import { columnName } from "../names"
 import { isLedger } from "../schema/columns"
-import { AUDITED, COUNTERS, DECLARATIONS, PUBLIC_DOOR_TABLES, TABLES } from "../table-policies"
+import { AUDITED, COUNTERS, DECLARATIONS, TABLES } from "../table-policies"
 
 const nameOf = (table: PgTable) => getTableName(table)
 const own = (table: PgTable, column: PgColumn) => (column as Column).table === table
@@ -50,19 +50,11 @@ describe("the tables' declarations", () => {
     for (const entry of AUDITED) assert.equal(entry.module, AUDITED_TABLES[nameOf(entry.table) as keyof typeof AUDITED_TABLES], nameOf(entry.table))
   })
 
-  test("a parent, a door's columns and a counter are the table's own columns", () => {
+  test("a parent and a counter are the table's own columns", () => {
     for (const { table, declared } of DECLARATIONS) {
       const parent = declared.audited?.parent
       if (parent !== undefined) assert.ok(own(table, parent), `${nameOf(table)}'s parent ${columnName(parent)}`)
-      for (const column of declared.door?.columns ?? []) assert.ok(own(table, column), `${nameOf(table)}'s door column ${columnName(column)}`)
       for (const column of Object.values(declared.counters ?? {})) assert.ok(own(table, column), `${nameOf(table)}'s counter ${columnName(column)}`)
-    }
-  })
-
-  test("a door names each column once, and brings rows", () => {
-    for (const { table, columns, rows } of PUBLIC_DOOR_TABLES) {
-      assert.equal(new Set(columns).size, columns.length, nameOf(table))
-      assert.ok(rows.length > 0, nameOf(table))
     }
   })
 

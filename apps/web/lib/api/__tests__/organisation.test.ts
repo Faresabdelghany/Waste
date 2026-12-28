@@ -23,7 +23,6 @@ import {
   companyAdapter,
   grantsOf,
   grantsOfRecord,
-  isCompanyRecord,
   organisationModule,
   projectAdapter,
   roleAdapter,
@@ -33,7 +32,6 @@ import {
   userAdapter,
   weekendLabel,
 } from "../records/organisation"
-import { customerAdapter } from "../records/registry"
 
 const NOW = new Date("2026-09-25T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
@@ -42,19 +40,17 @@ const context = (resolve: Resolver = NOTHING_RESOLVED): MappingContext => ({ res
 
 // The seeded demo company as the API answers it (packages/db/src/seed/demo.ts).
 const COMPANY_ID = "01a0d2a4-a280-7001-8000-000000000001"
-const company: Company = { id: COMPANY_ID, ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", language: "da", status: "active", vatNumber: null, bankIban: null, bankBic: null, fikCreditorNumber: null, postalAddress: null }
+const company: Company = { id: COMPANY_ID, ...STAMPS, name: "Kystbyen Renovation", legalName: "Kystbyen Renovation A/S", registrationNumber: "12345678", country: "DK", language: "da", status: "active", postalAddress: null }
 const copenhagen: Project = {
   id: "01a0d2a4-a280-7002-8000-000000000001",
   ...STAMPS,
   name: "Copenhagen Central",
   kind: "Municipality",
   language: "da",
-  currency: "DKK",
   timezone: "Europe/Copenhagen",
   status: "active",
   weekend: ["saturday", "sunday"],
   holidayList: "Danish public holidays",
-  publicSlug: null, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null },
   weightTolerancePercent: 5,
 }
 const harbor: Project = { ...copenhagen, id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", kind: "Business unit", status: "onboarding", holidayList: null }
@@ -135,38 +131,6 @@ describe("the company", () => {
     assert.ok(CompanyPatch.safeParse(body).success)
   })
 
-  test("the tenant's record is told from a customer organisation by kind, not by the company- prefix both carry", () => {
-    const tenant = recordFrom(companyAdapter, company, context())
-    assert.ok(isCompanyRecord(tenant))
-    const osterbroId = "01a0d2a4-a280-700b-8000-000000000002"
-    const osterbro = recordFrom(customerAdapter, 
-      { id: osterbroId, ...STAMPS, kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: null, phone: null, billingAddress: null, serviceMessagesAllowed: true, paymentTermsDays: null, status: "active" },
-      context(),
-    )
-    assert.equal(osterbro.id, webIdOf("company", osterbroId), "a customer organisation's id carries company- too")
-    assert.ok(companyAdapter.owns(osterbro), "by prefix alone the company adapter would claim it")
-    assert.ok(!isCompanyRecord(osterbro), "by kind it does not")
-  })
-
-  test("the invoice identity (#291 C4) reads back as facts and typed values, and a patch sets it and clears it", () => {
-    const before = recordFrom(companyAdapter, company, context())
-    assert.equal(before.facts["VAT number"], undefined, "no identity, no fact")
-    assert.equal(before.submittedValues?.vatNumber, undefined)
-    const set = { ...before, submittedValues: { ...before.submittedValues, vatNumber: "DK12345678", bankIban: "DK5000400440116243", bankBic: "DABADKKK", fikCreditorNumber: "85123456" } }
-    const body = companyAdapter.toPatchBody?.(before, set, context())
-    assert.deepEqual(body, { vatNumber: "DK12345678", bankIban: "DK5000400440116243", bankBic: "DABADKKK", fikCreditorNumber: "85123456" })
-    assert.ok(CompanyPatch.safeParse(body).success)
-    const read = recordFrom(companyAdapter, { ...company, vatNumber: "DK12345678", bankIban: "DK5000400440116243", bankBic: "DABADKKK", fikCreditorNumber: "85123456" }, context())
-    assert.equal(read.facts["VAT number"], "DK12345678")
-    assert.equal(read.facts.IBAN, "DK5000400440116243")
-    assert.equal(read.facts.BIC, "DABADKKK")
-    assert.equal(read.facts["FIK creditor"], "85123456")
-    assert.equal(read.submittedValues?.fikCreditorNumber, "85123456")
-    assert.equal(companyAdapter.toPatchBody?.(read, read, context()), null, "an identity read back moves nothing")
-    const cleared = { ...read, submittedValues: { ...read.submittedValues, fikCreditorNumber: "" } }
-    assert.deepEqual(companyAdapter.toPatchBody?.(read, cleared, context()), { fikCreditorNumber: null })
-  })
-
   test("the postal address (#291 C5) reads back as a fact and a typed value, a patch sets it whole and a blank clears it", () => {
     const before = recordFrom(companyAdapter, company, context())
     assert.equal(before.facts["Postal address"], undefined)
@@ -237,10 +201,10 @@ describe("the projects", () => {
     const record: BusinessRecord = {
       ...recordFrom(projectAdapter, aarhus, context()),
       id: "organization-project-1700000000000",
-      submittedValues: { name: "Aarhus North", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", weekend: "friday, saturday" },
+      submittedValues: { name: "Aarhus North", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", weekend: "friday, saturday" },
     }
     const body = projectAdapter.toCreateBody?.(record, context())
-    assert.deepEqual(body, { name: "Aarhus North", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", weekend: ["friday", "saturday"], holidayList: null, status: "active" })
+    assert.deepEqual(body, { name: "Aarhus North", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", weekend: ["friday", "saturday"], holidayList: null, status: "active" })
     const parsed = ProjectCreate.safeParse(body)
     assert.ok(parsed.success, JSON.stringify(parsed.error))
   })
@@ -261,58 +225,14 @@ describe("the projects", () => {
     assert.ok(ProjectPatch.safeParse(body).success)
   })
 
-  test("Settings › Portals & branding publishes a project under a slug and takes it down again (#293, #487): the public address reads back as a fact and a typed value", () => {
+  test("a project's weight tolerance reads back as a fact and a typed value, and is patched only when it moved", () => {
     const before = recordFrom(projectAdapter, copenhagen, context())
-    assert.equal(before.submittedValues?.publicSlug, undefined)
-    const published = { ...before, submittedValues: { ...before.submittedValues, publicSlug: "kystbyen" } }
-    const body = projectAdapter.toPatchBody?.(before, published, context())
-    assert.deepEqual(body, { publicSlug: "kystbyen" })
+    assert.equal(before.facts["Weight tolerance"], "5%")
+    assert.equal(before.submittedValues?.weightTolerancePercent, "5")
+    assert.equal(projectAdapter.toPatchBody?.(before, before, context()), null)
+    const body = projectAdapter.toPatchBody?.(before, { ...before, submittedValues: { ...before.submittedValues, weightTolerancePercent: "8" } }, context())
+    assert.deepEqual(body, { weightTolerancePercent: 8 })
     assert.ok(ProjectPatch.safeParse(body).success)
-    const read = recordFrom(projectAdapter, { ...copenhagen, publicSlug: "kystbyen" }, context())
-    assert.equal(read.facts["Public address"], "/p/kystbyen")
-    assert.equal(read.submittedValues?.publicSlug, "kystbyen")
-    const unpublished = { ...read, submittedValues: { ...read.submittedValues } }
-    delete unpublished.submittedValues.publicSlug
-    assert.deepEqual(projectAdapter.toPatchBody?.(read, unpublished, context()), { publicSlug: null })
-  })
-
-  test("Settings › Finance & invoicing sets a project's payment terms and reference scheme (#291 C4): they read back as facts and typed values, and a patch says only what moved", () => {
-    const before = recordFrom(projectAdapter, copenhagen, context())
-    assert.equal(before.facts["Payment terms"], "30 days")
-    assert.equal(before.facts["Payment reference"], "None")
-    assert.equal(before.submittedValues?.paymentTermsDays, "30")
-    assert.equal(before.submittedValues?.paymentReferenceScheme, "none")
-    assert.equal(projectAdapter.toPatchBody?.(before, before, context()), null, "terms read back move nothing")
-    const after = { ...before, submittedValues: { ...before.submittedValues, paymentTermsDays: "14", paymentReferenceScheme: "fik-71" } }
-    const body = projectAdapter.toPatchBody?.(before, after, context())
-    assert.deepEqual(body, { paymentTermsDays: 14, paymentReferenceScheme: "fik-71" })
-    assert.ok(ProjectPatch.safeParse(body).success)
-    const read = recordFrom(projectAdapter, { ...copenhagen, paymentTermsDays: 14, paymentReferenceScheme: "fik-71" }, context())
-    assert.equal(read.facts["Payment terms"], "14 days")
-    assert.equal(read.facts["Payment reference"], "FIK 71")
-  })
-
-  test("Settings › Finance & invoicing holds a project's hires and jobs for review (M14 of #293): a flag read back as a fact and patched only when it moved", () => {
-    const before = recordFrom(projectAdapter, copenhagen, context())
-    assert.equal(before.facts["Hires and jobs"], "Billed as charged")
-    assert.equal(before.submittedValues?.holdForReview, false)
-    const body = projectAdapter.toPatchBody?.(before, { ...before, submittedValues: { ...before.submittedValues, holdForReview: true } }, context())
-    assert.deepEqual(body, { holdForReview: true })
-    assert.ok(ProjectPatch.safeParse(body).success)
-    assert.equal(recordFrom(projectAdapter, { ...copenhagen, holdForReview: true }, context()).facts["Hires and jobs"], "Held for review")
-  })
-
-  test("terms the API would refuse are refused here, naming the field, on a patch and a create", () => {
-    const before = recordFrom(projectAdapter, copenhagen, context())
-    const refused = { path: "paymentTermsDays", message: "Payment terms are a whole number of days from 0 to 365" }
-    for (const terms of ["", "4.5", "366", "thirty"]) {
-      assert.deepEqual(projectAdapter.toPatchBody?.(before, { ...before, submittedValues: { ...before.submittedValues, paymentTermsDays: terms } }, context()), refused, terms)
-    }
-    const made = { ...before, id: "organization-project-1700000000000", submittedValues: { name: "Odense", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", paymentTermsDays: "400" } }
-    assert.deepEqual(projectAdapter.toCreateBody?.(made, context()), refused)
-    const terms = projectAdapter.toCreateBody?.({ ...made, submittedValues: { ...made.submittedValues, paymentTermsDays: "8", paymentReferenceScheme: "fik-75" } }, context())
-    assert.deepEqual(terms, { name: "Odense", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", paymentTermsDays: 8, paymentReferenceScheme: "fik-75" })
-    assert.ok(ProjectCreate.safeParse(terms).success)
   })
 
   test("a controlled action that moved the status is a status patch; the adapter lists exactly the statuses the wire has, so the store refuses the rest before a patch is built", () => {
@@ -358,13 +278,12 @@ describe("the service providers", () => {
     assert.equal(record.value, "Lars Mikkelsen")
   })
 
-  test("owns provider rows and none of the access, activity or price records that share the prefix", () => {
+  test("owns provider rows and none of the access or activity records that share the prefix", () => {
     const owns = (id: string) => serviceProviderAdapter.owns({ id } as BusinessRecord)
     assert.ok(owns("service-provider-nordren"))
     assert.ok(owns("service-provider-019995e0-0000-7000-8000-0000000000cc"))
     assert.ok(!owns("service-provider-access-nordren-manager"))
     assert.ok(!owns("service-provider-activity-proposal-88"))
-    assert.ok(!owns("service-provider-price-nordren-res"))
   })
 
   test("the create body spells the country as a code and the contracts accept it", () => {

@@ -15,13 +15,13 @@ describe("the modules an address shows, before its page has mounted", () => {
   })
 
   test("the module the address names, where the page offers it", () => {
-    assert.deepEqual(at("/customers", "?module=agreements&record=agreement-1"), ["customers.agreements"])
+    assert.equal(at("/resources", "?module=inventory&record=movement-1").at(-1), "resources.inventory")
     assert.deepEqual(at("/tickets", "?module=exceptions"), ["operate.exceptions"])
     assert.deepEqual(at("/tickets", "?module=no-such-module"), ["operate.tickets"], "as the page shows its landing")
   })
 
   test("a list whose columns read other modules: those first, so its rows land whole", () => {
-    assert.deepEqual(at("/customers"), ["commercial.products", "customers.contacts", "customers.agreements", "customers.properties"])
+    assert.deepEqual(at("/customers"), ["configure.master", "resources.containers", "customers.properties"])
   })
 
   test("Map Planning: every module the map is drawn from", () => {
@@ -29,6 +29,6 @@ describe("the modules an address shows, before its page has mounted", () => {
   })
 
   test("any other page names none", () => {
-    for (const pathname of ["/", "/login", "/performance", "/settings", "/p/kystbyen/calendar", "/portal"]) assert.deepEqual(at(pathname), [], pathname)
+    for (const pathname of ["/", "/login", "/performance", "/settings"]) assert.deepEqual(at(pathname), [], pathname)
   })
 })

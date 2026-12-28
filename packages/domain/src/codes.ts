@@ -1,19 +1,13 @@
 // The coded fields, checked by shape and not against a list: a country is
-// ISO 3166-1 alpha-2, a currency ISO 4217, a language a BCP 47 tag, a
-// timezone an IANA name. Shipping those registries is a dependency and a
+// ISO 3166-1 alpha-2, a language a BCP 47 tag, a timezone an IANA name. Shipping those registries is a dependency and a
 // release cadence; the shape is what keeps a typo out of a column, and the
-// real check is the one the consumer of the value runs (Intl for a timezone,
-// a price for a currency). Each shape is a regular expression's source, so a
+// real check is the one the consumer of the value runs (Intl for a timezone). Each shape is a regular expression's source, so a
 // database check reads the same one, with the sentence a value of another
 // shape is told.
 
 /** ISO 3166-1 alpha-2, uppercase: `DK`. */
 export const COUNTRY_PATTERN = "^[A-Z]{2}$"
 export const COUNTRY_SHAPE = "a two-letter uppercase ISO 3166-1 alpha-2 country code, such as DK"
-
-/** ISO 4217, uppercase: `DKK`. */
-export const CURRENCY_PATTERN = "^[A-Z]{3}$"
-export const CURRENCY_SHAPE = "a three-letter uppercase ISO 4217 currency code, such as DKK"
 
 /** A BCP 47 language tag by shape: `da`, `en-GB`, `zh-Hans-CN`. */
 export const LANGUAGE_PATTERN = "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
@@ -39,12 +33,3 @@ export function isKnownTimezone(value: string): boolean {
   }
 }
 export const TIMEZONE_UNKNOWN = "an IANA timezone that exists, such as Europe/Copenhagen"
-
-/**
- * A phone number by shape (#749): 5 to 15 digits — E.164's most — which may
- * start with `+` and be grouped by spaces, hyphens, dots or brackets
- * (`+45 33 11 22 33`, `(02) 2345-6789`). Letters are refused; whether the
- * number rings is the message gateway's to find out.
- */
-export const PHONE_PATTERN = "^\\+?([ ().-]*[0-9]){5,15}[ ().-]*$"
-export const PHONE_SHAPE = "a phone number of 5 to 15 digits, which may start with + and be grouped by spaces, hyphens, dots or brackets, such as +45 33 11 22 33"

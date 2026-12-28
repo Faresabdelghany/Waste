@@ -1,8 +1,7 @@
 // A waste transfer note's PDF (O18 of #290): the model the domain makes of an
 // unload's rows laid out on one A4 page in the PDF standard fonts. The same
 // model renders the same bytes, which a golden sha256 pins under pdf-lib's
-// exact version, as the invoice's does (./invoice.test.ts); what the page
-// says is read back from the file, its content stream inflated and its text
+// exact version; what the page says is read back from the file, its content stream inflated and its text
 // operators decoded from WinAnsi hex.
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"

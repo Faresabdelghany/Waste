@@ -38,10 +38,9 @@ const placement = {
   id: ID,
   projectId: OTHER,
   containerId: THIRD,
-  subscriptionId: THIRD,
+  propertyId: OTHER,
   wasteFractionId: THIRD,
-  serviceFrequencyId: null,
-  effectiveServiceFrequencyId: THIRD,
+  serviceFrequencyId: THIRD,
   validFrom: "2026-01-01",
   validTo: null,
   ...STAMPS,
@@ -106,30 +105,26 @@ describe("ContainerCreate and ContainerPatch", () => {
 })
 
 describe("ContainerServicePlacement", () => {
-  test("is the container in service: which subscription, which fraction, and the period it holds for", () => {
+  test("is the container in service: at which property, which fraction, how often it is emptied, and the period it holds for", () => {
     assert.deepEqual(ContainerServicePlacement.parse(placement), placement)
-    const overridden = { ...placement, serviceFrequencyId: OTHER, effectiveServiceFrequencyId: OTHER, validTo: "2027-01-01" }
-    assert.deepEqual(ContainerServicePlacement.parse(overridden), overridden)
-  })
-
-  test("serves a subscription, always: a placement without one is refused", () => {
-    assert.equal(ContainerServicePlacement.safeParse({ ...placement, subscriptionId: null }).success, false)
-  })
-
-  test("answers the effective frequency it read through the coalesce, which may be null when neither has one", () => {
-    const neither = { ...placement, serviceFrequencyId: null, effectiveServiceFrequencyId: null }
-    assert.deepEqual(ContainerServicePlacement.parse(neither), neither)
+    const unscheduled = { ...placement, serviceFrequencyId: null, validTo: "2027-01-01" }
+    assert.deepEqual(ContainerServicePlacement.parse(unscheduled), unscheduled, "null is not emptied on a schedule")
     assert.deepEqual(refusal(ContainerServicePlacement.safeParse({ ...placement, validTo: "2025-01-01" })), [{ path: "validTo", message: BACKWARDS }])
+  })
+
+  test("stands at a property, always: a placement without one is refused", () => {
+    assert.equal(ContainerServicePlacement.safeParse({ ...placement, propertyId: null }).success, false)
   })
 })
 
 describe("ContainerServicePlacementCreate", () => {
-  const body = { subscriptionId: THIRD, wasteFractionId: THIRD, validFrom: "2026-01-01" }
+  const body = { propertyId: OTHER, wasteFractionId: THIRD, validFrom: "2026-01-01" }
 
-  test("names the subscription, the fraction and the first day; the container is the path's and the project is its", () => {
+  test("names the property, the fraction and the first day; the container is the path's and the project is its", () => {
     assert.deepEqual(ContainerServicePlacementCreate.parse(body), body)
     assert.deepEqual(ContainerServicePlacementCreate.parse({ ...body, serviceFrequencyId: OTHER }), { ...body, serviceFrequencyId: OTHER })
-    for (const key of ["containerId", "projectId", "effectiveServiceFrequencyId"]) {
+    assert.equal(ContainerServicePlacementCreate.safeParse({ ...body, serviceFrequencyId: null }).success, true, "not emptied on a schedule")
+    for (const key of ["containerId", "projectId"]) {
       assert.match(refusal(ContainerServicePlacementCreate.safeParse({ ...body, [key]: OTHER }))[0].message, new RegExp(key))
     }
   })
@@ -162,12 +157,12 @@ describe("ContainerServicePlacementCreate", () => {
 })
 
 describe("ContainerServicePlacementPatch", () => {
-  test("corrects the end, the fraction and the override, and moves nothing else", () => {
+  test("corrects the end, the fraction and the frequency, and moves nothing else", () => {
     assert.deepEqual(ContainerServicePlacementPatch.parse({ validTo: "2026-07-01" }), { validTo: "2026-07-01" })
     assert.deepEqual(ContainerServicePlacementPatch.parse({ serviceFrequencyId: null }), { serviceFrequencyId: null })
     assert.deepEqual(ContainerServicePlacementPatch.parse({ wasteFractionId: THIRD }), { wasteFractionId: THIRD })
     refusesAnEmptyPatch(ContainerServicePlacementPatch)
-    for (const key of ["validFrom", "subscriptionId", "containerId"]) {
+    for (const key of ["validFrom", "propertyId", "containerId"]) {
       assert.match(refusal(ContainerServicePlacementPatch.safeParse({ validTo: "2026-07-01", [key]: "2026-01-01" }))[0].message, new RegExp(key))
     }
   })
@@ -193,14 +188,9 @@ describe("ContainerListQuery", () => {
 })
 
 describe("PlacementListQuery", () => {
-  test("asks by container, by subscription or by place, on a page", () => {
+  test("asks by container or by property, on a page", () => {
     assert.deepEqual(PlacementListQuery.parse({ containerId: THIRD }), { containerId: THIRD, limit: 50 })
-    assert.deepEqual(PlacementListQuery.parse({ projectId: OTHER, subscriptionId: THIRD, validOn: "2026-06-01" }), {
-      projectId: OTHER,
-      subscriptionId: THIRD,
-      validOn: "2026-06-01",
-      limit: 50,
-    })
+    assert.deepEqual(PlacementListQuery.parse({ projectId: OTHER, validOn: "2026-06-01" }), { projectId: OTHER, validOn: "2026-06-01", limit: 50 })
   })
 
   test("refuses a place without a day, because the containers at a property are the containers there on a day", () => {

@@ -4,51 +4,45 @@
 // under whatever else its key demands — and the sentence was left with the
 // route, which knows what the thing is called. That held while one route
 // named a thing. It stopped holding when the second did: a container type is
-// named by a Product and by a Container, a waste fraction by a Product and
-// by a Placement, a Property by a Group's members and by a Subscription, and
-// "Not a container type of this company" was about to be typed twice. So
-// every singular check is here, one function per family, each spelling its
-// sentence once and defaulting `path` to the field a body usually carries it
-// in.
+// named by a Container and by a Stop Matching Rule, a waste fraction by a
+// Placement and by an Unload. So every singular check is here, one function
+// per family, each spelling its sentence once and defaulting `path` to the
+// field a body usually carries it in.
 //
-// Two scopes and no others, because the keys allow no others: master data
-// (a container type, a waste fraction) and a Customer are the company's, and
-// everything a Project owns (a service frequency, a Product, a Property)
-// is the project's as well — their keys carry
-// `project_id`, so a row of another project is a row this one may not name.
+// Two scopes and no others, because the keys allow no others: master data (a
+// container type, a waste fraction) is the company's, and everything a
+// Project owns (a service frequency, a Property) is the project's as well —
+// their keys carry `project_id`, so a row of another project is a row this
+// one may not name.
 //
 // A null or an absent id points at nothing, which is nothing to check: every
 // field that carries one of these is optional somewhere.
 //
-// The set-shaped checks stay in routes/members.ts, where the mechanics that
-// need them are: a body may name two hundred properties and that is one
-// statement, not two hundred of these. They read their sentences from here,
-// so the singular and the plural refusal say the same thing.
+// A set-shaped check is routes/id-sets.ts's or routes/scheme-groups.ts's: a
+// body may name two hundred rows and that is one statement, not two hundred of
+// these. They read their sentences from here, so the singular and the plural
+// refusal say the same thing.
 //
-// Some answer the row's status with the proof that it is there —
-// a Customer, a Product, a Property, a Vehicle, a
-// Driver — because a new
-// reference is gated on it (@waste/domain/status-gates, Issue #79) and one statement
-// that says both is better than two that say one each. The refusal for a row
-// that is not there is unchanged, and comes first: the state of a row is only
-// a question once the row is.
-import type { ProductStatus } from "@waste/contracts/catalogue"
-import type { CustomerStatus, PropertyStatus } from "@waste/contracts/customers"
+// Some answer the row's status with the proof that it is there — a Property, a
+// Vehicle, a Driver — because a new reference is gated on it
+// (@waste/domain/status-gates, Issue #79) and one statement that says both is
+// better than two that say one each. The refusal for a row that is not there
+// is unchanged, and comes first: the state of a row is only a question once
+// the row is.
 import type { ProblemFieldError } from "@waste/contracts/problem"
+import type { PropertyStatus } from "@waste/contracts/properties"
 import type { Tx } from "@waste/db/client"
 import { assigneeOf } from "@waste/db/commands/ticket-assignment"
 import { userAccount } from "@waste/db/schema/access"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { containerType, product, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, serviceFrequency, wasteFraction } from "@waste/db/schema/catalogue"
 import { container } from "@waste/db/schema/containers"
-import { customer, property } from "@waste/db/schema/customers"
 import { pickup, route, session } from "@waste/db/schema/execution"
-import { priceList, serviceAreaAssignment } from "@waste/db/schema/finance"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { vehicleType } from "@waste/db/schema/fleet-types"
 import { project, serviceProvider } from "@waste/db/schema/organisation"
 import { depot, unloadingStation, unloadingStationProject, warehouse } from "@waste/db/schema/places"
 import { planningArea } from "@waste/db/schema/planning-areas"
+import { property } from "@waste/db/schema/properties"
 import { team, ticket } from "@waste/db/schema/resolution"
 import { NOT_A_FRACTION, NOT_A_POWERED_VEHICLE, NOT_A_STATION, NOT_A_TRAILER } from "@waste/domain/execution/commands"
 import { doesNotServe, servesProject } from "@waste/domain/resources/places"
@@ -63,9 +57,6 @@ import type { TenantTable } from "@waste/db/commands/shared"
 import { NOT_A_SERVICE_FREQUENCY, NOT_A_WAREHOUSE } from "@waste/db/commands/stock-ledger"
 
 import { invalidRequest, problem } from "../problem"
-
-/** What a body is told when it names a customer this company does not have; one sentence, wherever the id sat. */
-export const NOT_A_CUSTOMER = "Not a customer of this company"
 
 /** What a body is told when it reaches for a property of another project; the fence the composite key already holds it to. */
 export const NOT_A_PROPERTY = "Not a property of this project"
@@ -84,27 +75,6 @@ const inProject = (table: ProjectTable, scope: Scope, id: string): NamedRow => (
   id,
   also: eq(table.projectId, scope.projectId),
 })
-
-/**
- * A Customer a body names: the party to an Agreement, the customer it is
- * billed to, the one a Property Group answers
- * to. A Customer is company-wide — the same housing administrator is a
- * customer of every project — so the project does not come into it, and
- * since the fence hides another company's row, "it is not yours" and "it
- * does not exist" are the same answer. Answers the status. A `query` target
- * is a list filter's (`GET /tickets?customerId=`, the portal's read, Issue
- * #109), refused on the query string.
- */
-export async function requireCustomer(
-  tx: Tx,
-  companyId: string,
-  id: string | null | undefined,
-  path = "customerId",
-  target: Target = "body",
-): Promise<CustomerStatus | undefined> {
-  if (id == null) return undefined
-  return await requireStatus<CustomerStatus>(tx, customer, inCompany(companyId, id), { path, message: NOT_A_CUSTOMER }, target)
-}
 
 /** A container type a body names: the company's, since a label is read off a bin anywhere in the company. */
 export async function requireContainerType(tx: Tx, companyId: string, id: string | null | undefined, path = "containerTypeId"): Promise<void> {
@@ -127,20 +97,6 @@ export async function requireServiceFrequency(
 ): Promise<void> {
   if (id == null) return
   await requireRow(tx, serviceFrequency, inProject(serviceFrequency, scope, id), { path, message: NOT_A_SERVICE_FREQUENCY })
-}
-
-/** What a body or a query is told when it reaches for a product of another project. */
-export const NOT_A_PRODUCT = "Not a product of this project"
-
-/** A Product a body names: the project's, since a catalogue is a project's offer. Answers the status. */
-export async function requireProduct(
-  tx: Tx,
-  scope: Scope,
-  id: string | null | undefined,
-  path = "productId",
-): Promise<ProductStatus | undefined> {
-  if (id == null) return undefined
-  return await requireStatus<ProductStatus>(tx, product, inProject(product, scope, id), { path, message: NOT_A_PRODUCT })
 }
 
 /** A Property a body names: the project's, since a service address is served under one project. Answers the status. */
@@ -477,13 +433,12 @@ export async function requireSession(tx: Tx, scope: RouteScope, id: string | nul
 
 // Resolution (Issue #109): what a ticket names, and what names a ticket. A
 // ticket's nine links are the Registry's, Resources' and Execution's rows and
-// read the checks above; two are new here — a parent ticket and an agreement,
-// each the project's, since every ticket and agreement is a Project's, so
-// both are `inProject` — and one is a rule on an account rather than a row:
+// read the checks above; one is new here — a parent ticket, the project's —
+// and one is a rule on an account rather than a row:
 // the assignee works in the ticket's project, `all_projects` or a Project
 // Access row, since a ticket assigned to someone who cannot see it is a bug
 // and not a choice (#109 §3). No status is answered for a link: a ticket is
-// about whatever it is about — a complaint about an inactive customer's last
+// about whatever it is about — a complaint about an inactive property's last
 // collection, a defect on a retired container — and #79's gate does not apply
 // to it (§7.13); the one gate, the re-collection route's, is the route's own.
 // An alert a ticket names is read under its lock by the one function
@@ -493,9 +448,6 @@ export async function requireSession(tx: Tx, scope: RouteScope, id: string | nul
 
 /** What a body is told when it names a ticket of another project, or none. */
 export const NOT_A_TICKET = "Not a ticket of this project"
-
-/** What a body is told when it names an agreement of another project, or none. */
-export const NOT_AN_AGREEMENT = "Not an agreement of this project"
 
 /** What a body is told when the account it names is this company's but works in another project. */
 export const NOT_WORKING_IN_PROJECT = "Not a user account working in this project"
@@ -520,20 +472,6 @@ export async function requireTeam(tx: Tx, companyId: string, id: string, path = 
   refuseUnless(found.status, ACTIVE_TEAM_STATUSES, retiredTeam(found.name))
 }
 
-/** An Agreement a body names: the project's, since an agreement is made under one project's catalogue. */
-export async function requireAgreement(tx: Tx, scope: Scope, id: string | null | undefined, path = "agreementId"): Promise<void> {
-  if (id == null) return
-  await requireRow(tx, agreement, inProject(agreement, scope, id), { path, message: NOT_AN_AGREEMENT })
-}
-
-/** A Subscription a body names: the project's, as its agreement is (an Application's subject, M7 of #293). */
-export const NOT_A_SUBSCRIPTION = "Not a subscription of this project"
-
-export async function requireSubscription(tx: Tx, scope: Scope, id: string | null | undefined, path = "subscriptionId"): Promise<void> {
-  if (id == null) return
-  await requireRow(tx, subscription, inProject(subscription, scope, id), { path, message: NOT_A_SUBSCRIPTION })
-}
-
 /**
  * A user account a body names as a ticket's assignee, as the ticket's every
  * door judges it (`assigneeOf`): this company's and not deactivated
@@ -548,102 +486,6 @@ export async function requireAccountInProject(tx: Tx, scope: Scope, id: string |
   if (!found.worksInProject) throw invalidRequest("body", [{ path, message: NOT_WORKING_IN_PROJECT }])
 }
 
-// Finance & Contracting (Issue #112): what a money row names. Every Finance
-// table is a Project's, and two of its rows are named by other bodies — a
-// Price List by an Agreement (the list it is priced under, held to the
-// agreement's project and, by the route, to its currency), and a Service
-// Area Assignment by a provider price and a settlement (the award they are
-// made under). Both answer the row and not only its existence, since what
-// names them judges them next: the list's currency (the agreement's rule),
-// and the assignment's project and period (containment, routes/periods.ts) —
-// a provider price and a settlement name an assignment and no project, so
-// the assignment's project is where theirs comes from, and the check takes
-// the caller's projects the way `requireRoute` does. Finance's other rows —
-// a price row, an area, a provider price, a billable event, an invoice and
-// its lines, a settlement, an unload — are named by their own routes' paths
-// and by nothing a body carries, so no check is spelled for them; one is
-// added when a body names the row, and never before (the review of #112
-// removed eight that nothing called). No status is answered: a Finance row
-// carries none, its Draft, Upcoming, Active and Expired being readings of its
-// period.
-
-/** What a body is told when it names a price list of another project, or none. */
-export const NOT_A_PRICE_LIST = "Not a price list of this project"
-
-/** What a body is told when it names an assignment outside the projects it may see, or none. */
-export const NOT_AN_ASSIGNMENT = "Not an assignment of this project"
-
-/** The price list a check found, as the agreement's rule reads it: the currency every row of it is quoted in. */
-export type PriceListRef = { id: string; currency: string }
-
-/**
- * A Price List a body names — the list an Agreement is priced under: the
- * project's. Answers the row's currency, since the route holds the agreement's
- * to it next ("The price list is in EUR; the agreement is billed in DKK"), and
- * one statement that says both is better than two; undefined for an id that
- * is null or absent, which is the project's default list, the agreement's
- * route reading that list's currency itself (#755).
- */
-export async function requirePriceList(tx: Tx, scope: Scope, id: string | null | undefined, path = "priceListId"): Promise<PriceListRef | undefined> {
-  if (id == null) return undefined
-  const [found] = await tx
-    .select({ id: priceList.id, currency: priceList.currency })
-    .from(priceList)
-    .where(and(eq(priceList.companyId, scope.companyId), eq(priceList.projectId, scope.projectId), eq(priceList.id, id)))
-    .limit(1)
-  if (found === undefined) throw invalidRequest("body", [{ path, message: NOT_A_PRICE_LIST }])
-  return found
-}
-
-/** The assignment a check found, as containment and the provider's own reads use it: its project, its area, its provider and its period. */
-export type AssignmentRef = { id: string; projectId: string; serviceAreaId: string; serviceProviderId: string; validFrom: string; validTo: string | null }
-
-/**
- * A Service Area Assignment a body names — the award a provider price or a
- * settlement is made under: one of the caller's projects, handed in as their
- * ids the way `requireRoute` takes them, since neither body names a project
- * and the assignment's is where theirs comes from. An account that works in
- * no project reaches none, whatever its role grants, so a provider's account
- * cannot price or settle its own award. Answers the row, so the route holds
- * the child's period inside it (routes/periods.ts) and reads the project's
- * currency, without a second statement; undefined for an id that is null or
- * absent, which the overload on a required id rules out for the two creates
- * that always name one.
- */
-export async function requireServiceAreaAssignment(tx: Tx, scope: { companyId: string; projectId: string | readonly string[] }, id: string, path?: string): Promise<AssignmentRef>
-export async function requireServiceAreaAssignment(
-  tx: Tx,
-  scope: { companyId: string; projectId: string | readonly string[] },
-  id: string | null | undefined,
-  path?: string,
-): Promise<AssignmentRef | undefined>
-export async function requireServiceAreaAssignment(
-  tx: Tx,
-  scope: { companyId: string; projectId: string | readonly string[] },
-  id: string | null | undefined,
-  path = "serviceAreaAssignmentId",
-): Promise<AssignmentRef | undefined> {
-  if (id == null) return undefined
-  const refusal = () => invalidRequest("body", [{ path, message: NOT_AN_ASSIGNMENT }])
-  const projects = typeof scope.projectId === "string" ? [scope.projectId] : [...scope.projectId]
-  // An account that works in no project names no assignment; `in ()` is not SQL.
-  if (projects.length === 0) throw refusal()
-  const [found] = await tx
-    .select({
-      id: serviceAreaAssignment.id,
-      projectId: serviceAreaAssignment.projectId,
-      serviceAreaId: serviceAreaAssignment.serviceAreaId,
-      serviceProviderId: serviceAreaAssignment.serviceProviderId,
-      validFrom: serviceAreaAssignment.validFrom,
-      validTo: serviceAreaAssignment.validTo,
-    })
-    .from(serviceAreaAssignment)
-    .where(and(eq(serviceAreaAssignment.companyId, scope.companyId), inArray(serviceAreaAssignment.projectId, projects), eq(serviceAreaAssignment.id, id)))
-    .limit(1)
-  if (found === undefined) throw refusal()
-  return found
-}
-
 /** A table whose rows carry a status beside the key: every Registry record that is not effective-dated. */
 export type StatusTable = TenantTable & { status: PgColumn }
 
@@ -656,8 +498,7 @@ export type Target = "body" | "query"
 /**
  * Holds an id a body named to a row that is really there — in this company,
  * and under whatever else its key demands, which `also` carries: the project
- * a project-scoped row belongs to, the agreement a subscription hangs on, the
- * property a party is a party to.
+ * a project-scoped row belongs to, the kind a vehicle is asked for.
  *
  * A row that is not there is a 400 naming the field. The foreign key is the
  * backstop and would answer 23503, a 500 saying nothing, where this says
@@ -666,9 +507,7 @@ export type Target = "body" | "query"
  *
  * The sentence stays with the route, which knows what the field is called and
  * what the thing is ("Not a container type of this company"). This runs the
- * lookup, always with `company_id`, and shapes the refusal — so the check a
- * product makes of its container type is the check a subscription will make
- * of its product and an agreement of its customer. A `query` target refuses
+ * lookup, always with `company_id`, and shapes the refusal. A `query` target refuses
  * on the query string, for a list filter that names a row; a body on the body.
  */
 export async function requireRow(tx: Tx, table: TenantTable, row: NamedRow, refusal: ProblemFieldError, target: Target = "body"): Promise<void> {
@@ -692,13 +531,11 @@ export async function rowIssue(tx: Tx, table: TenantTable, row: NamedRow, refusa
  * statement proves the row is there and says what state it is in, so a route
  * that gates a new reference on that state (@waste/domain/status-gates) asks once,
  * and a row that is not there is still the 400 above, before any 409. The
- * caller names the vocabulary the column's check holds the value to. A
- * `query` target refuses on the query string, for a list filter that names a
- * row (`GET /tickets?customerId=`, Issue #109); a body on the body.
+ * caller names the vocabulary the column's check holds the value to.
  */
-export async function requireStatus<Status extends string>(tx: Tx, table: StatusTable, row: NamedRow, refusal: ProblemFieldError, target: Target = "body"): Promise<Status> {
+export async function requireStatus<Status extends string>(tx: Tx, table: StatusTable, row: NamedRow, refusal: ProblemFieldError): Promise<Status> {
   const found = await answering(tx, table, table.status, row)
-  if (found === undefined) throw invalidRequest(target, [refusal])
+  if (found === undefined) throw invalidRequest("body", [refusal])
   return found.answer as Status
 }
 

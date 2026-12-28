@@ -327,8 +327,6 @@ export const DriverPickup = Pickup.extend({
   wasteFractionName: Label,
   /** A swap's replacement by its label (O3b of #290): what the driver brings; null for any other service. Absent from an answer before it, read as null. */
   replacementContainerLabel: Label.nullable().default(null),
-  /** A bulky collection's items (O11 of #290): what the driver takes away, as the booking lists them; empty for any other service, and absent from an answer before it, read as none. */
-  bulkyItems: z.array(z.object({ description: Label, quantity: PositiveInt })).default([]),
   /** When the driver last confirmed the stop's container by its code (O19 of #290): the device's instant of the latest applied `arrive` that carried an identification, or null. Absent from an answer before it, read as null. */
   containerConfirmedAt: IsoDateTime.nullable().default(null),
   /** The tank the stop's container stands for on the route's day (M11 of #293): what it is, what it holds and where it lets its water out, so the driver knows what to pump; null for any other container. Absent from an answer before it, read as null. */

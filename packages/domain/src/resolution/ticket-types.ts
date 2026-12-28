@@ -1,9 +1,8 @@
 // Ticket Types (#545 of #544). A Ticket Type is the company's own name for a
-// kind of case — "Bulky waste collection", "Container size change" — inside
+// kind of case — "Garden waste collection", "Container size change" — inside
 // exactly one kind of `TICKET_KINDS`, which keeps the behaviour the kind has
 // always had: the stop that answers it (ticket-stops.ts), the event
-// that opens it (resolution/from-event.ts), how Finance charges it and how a
-// report counts it. Each kind has one default type, the type of a ticket
+// that opens it (resolution/from-event.ts) and how a report counts it. Each kind has one default type, the type of a ticket
 // opened by kind alone, which every company starts with under the name below.
 //
 // A type carries its custom fields, in order: each a stable key, a label, an
@@ -15,9 +14,9 @@
 // type's set of fields keeps, which the contracts read at the boundary and
 // the web reads in its form.
 //
-// A project keeps three settings by kind that a type may set for itself
-// (#548 of #544): the SLA's deadlines (sla.ts), the team a new ticket waits
-// with and the product its completion is charged at. Each row names a kind or
+// A project keeps two settings by kind that a type may set for itself
+// (#548 of #544): the SLA's deadlines (sla.ts) and the team a new ticket
+// waits with. Each row names a kind or
 // one type, and a ticket takes its type's own, else its kind's
 // (`settingFor`).
 //
@@ -184,10 +183,10 @@ export function missingFields(fields: readonly TicketFieldDefinition[], values: 
   return fields.filter((entry) => required.includes(entry.requirement) && (!Object.hasOwn(values, entry.key) || fieldValueIssue(entry, values[entry.key]) !== undefined))
 }
 
-/** What an opening short of a field the type requires to open is told, at the field: "Fill in Requested date: a ticket of type Bulky waste collection is opened with it". */
+/** What an opening short of a field the type requires to open is told, at the field: "Fill in Requested date: a ticket of type Garden waste collection is opened with it". */
 export const fieldRequiredToOpen = (label: string, typeName: string): string => `Fill in ${label}: a ticket of type ${typeName} is opened with it`
 
-/** What a body naming a type with another kind is told, at the kind: "Bulky waste collection is a type of container request; name that kind or none". */
+/** What a body naming a type with another kind is told, at the kind: "Garden waste collection is a type of container request; name that kind or none". */
 export const typeOfAnotherKind = (typeName: string, kind: TicketKind): string => `${typeName} is a type of ${kind.replaceAll("-", " ")}; name that kind or none`
 
 /** Labels as a sentence names them: "A", "A and B", "A, B and C". */
@@ -232,7 +231,7 @@ export const TICKET_COMMAND_VERBS: Readonly<Record<TicketCommand, string>> = {
 /** Names as a sentence offers them: "A", "A or B", "A, B or C". */
 const orList = (names: readonly string[]): string => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`)
 
-/** What a person whose role the type does not name for a command is told: "Only Case handler or Administrator may complete a ticket of type Bulky waste collection". */
+/** What a person whose role the type does not name for a command is told: "Only Case handler or Administrator may complete a ticket of type Garden waste collection". */
 export const onlyRolesMay = (roleNames: readonly string[], command: TicketCommand, typeName: string): string => `Only ${orList(roleNames)} may ${TICKET_COMMAND_VERBS[command]} a ticket of type ${typeName}`
 
 /** The most ticket types one project's set of a setting names (#548 of #544): far more than a company keeps. */

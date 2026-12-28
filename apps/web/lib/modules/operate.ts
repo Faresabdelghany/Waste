@@ -7,7 +7,7 @@ import { workspaceSpec } from "./spec"
 export const OPERATE = workspaceSpec("operate", {
   label: "Tickets",
   description:
-    "Manage customer and operational tickets, then triage the exceptions and alerts that require resolution work.",
+    "Manage the office's tickets, then triage the exceptions and alerts that require resolution work.",
   path: "/tickets",
   alsoAt: ["/operate"],
   modules: {
@@ -17,13 +17,13 @@ export const OPERATE = workspaceSpec("operate", {
       filters: "tickets",
       // A provider's manager raises a ticket on its own work for the office to
       // resolve, so the office's fields go: the Project is known from the
-      // account; the response SLAs and the customer/internal
-      // split are the office's to manage; Category comes from the Ticket type;
+      // account; the response SLAs and the internal
+      // comment are the office's to manage; Category comes from the Ticket type;
       // and evidence is uploaded rather than referenced.
       providerForm: {
         description:
           "Raise a scoped case on your own work for the office to resolve. Assignment and resolution history remain separate parts of the Ticket.",
-        hides: ["projectId", "responseDueAt", "occurredAt", "internalComment", "customerMessage", "category"],
+        hides: ["projectId", "responseDueAt", "occurredAt", "internalComment", "category"],
         uploads: "attachmentReferences",
       },
       providerPage: "tickets",
@@ -37,7 +37,7 @@ export const OPERATE = workspaceSpec("operate", {
       // where it was opened are no columns, seeded or offered: no form asks
       // for either and no details show them. The API's label is its Number, since
       // the title column is already headed Ticket, and its route and container
-      // are columns of their own beside the Customer · property the context
+      // are columns of their own beside the property the context
       // holds (#253).
       view: {
         seededFactColumns: ["Number", "Route", "Container", "Type", "Kind", "Priority", "Assignee", "Occurred"],
@@ -57,33 +57,16 @@ export const OPERATE = workspaceSpec("operate", {
       },
       label: "Tickets",
       title: "Tickets",
-      description: "Customer requests, complaints, deviations, internal work, communication, and resolution history.",
+      description: "Requests, complaints, deviations, internal work, and resolution history.",
       entityLabel: "Ticket",
-      contextColumns: [{ label: "Customer" }, { label: "Property" }],
+      contextLabel: "Property",
       valueLabel: "Response target",
       primaryAction: "New ticket",
       lifecycle: ["Created", "Open", "Pending", "On hold", "In progress", "Completed", "Rejected"],
       rules: [
         "Status changes follow the configured ticket lifecycle.",
-        "Customer-visible messages and internal comments remain separate.",
-        "Ticket actions validate access to every linked customer and project record.",
-      ],
-    },
-    "bulky-bookings": {
-      shown: "more",
-      // Bulky Bookings (O11 of #290): on the API only, so no fixture records; the module's surfaces are O11b's.
-      label: "Bulky Bookings",
-      title: "Bulky Bookings",
-      description: "A customer's bulky items booked for a day a route runs, and put on that route by the office as a stop.",
-      entityLabel: "Bulky booking",
-      contextColumns: [{ label: "Customer" }, { label: "Place" }],
-      valueLabel: "Day",
-      primaryAction: "Book bulky collection",
-      lifecycle: ["Booked", "Routed", "Collected", "Cancelled"],
-      rules: [
-        "A booking goes on a day that has a planned or ready route: add the route first. A day takes any number of bookings.",
-        "The office routes a booking onto a route running on its day, as a stop at the booking's address.",
-        "A booking has no price: its collection is not charged by itself.",
+        "The office's internal comments and the thread it shares with a service provider remain separate.",
+        "Ticket actions validate access to every linked record and its project.",
       ],
     },
     exceptions: {
@@ -104,7 +87,7 @@ export const OPERATE = workspaceSpec("operate", {
       ],
     },
     // Retained as a data contract for route evidence and existing schemas, but
-    // omitted from office navigation and public routing: the Driver App is the phone's, apps/driver.
+    // omitted from office navigation: the Driver App is the phone's, apps/driver.
     "driver-app": {
       shown: "app",
       label: "Driver App",
@@ -116,9 +99,9 @@ export const OPERATE = workspaceSpec("operate", {
       primaryAction: "Open driver session",
       lifecycle: ["Assigned", "Downloaded", "Active", "On break", "Awaiting sync", "Completed"],
       rules: [
-        "Drivers see only assigned routes and the minimum customer and access information needed to perform the work.",
+        "Drivers see only assigned routes and the minimum property and access information needed to perform the work.",
         "Offline and stale state are explicit, every action gives immediate feedback, and synchronization prevents duplicate completion.",
-        "Location transmission requires a visible lawful purpose; billing and unrelated routes remain hidden.",
+        "Location transmission requires a visible lawful purpose; unrelated routes remain hidden.",
       ],
       records: [
         record(
@@ -135,7 +118,7 @@ export const OPERATE = workspaceSpec("operate", {
             "Device state": "Online · battery 68%",
             "Queued actions": "0",
             "Location purpose": "Live dispatch + proof · visible",
-            "Customer data": "Access instructions only",
+            "Property data": "Access instructions only",
           },
           ["Actual assignment RC-1042", "Vehicle WH-24", "34 completed stops", "2 operational messages"],
           "Driver app + vehicle GPS",
@@ -156,7 +139,7 @@ export const OPERATE = workspaceSpec("operate", {
             "Device state": "Offline since 12:41",
             "Queued actions": "1 completion · 1 photo",
             "Location purpose": "Last lawful position shown as stale",
-            "Customer data": "Access instructions only",
+            "Property data": "Access instructions only",
           },
           ["Actual assignment RC-1039", "Pickup RC-1039 · Stop 30", "Vehicle WH-07", "Evidence bundle pending"],
           "Driver app · offline cache",
@@ -177,9 +160,9 @@ export const OPERATE = workspaceSpec("operate", {
             "Device state": "Online · battery 54%",
             "Queued actions": "0",
             "Location purpose": "Paused during authorized break",
-            "Customer data": "Gate instructions only",
+            "Property data": "Gate instructions only",
           },
-          ["Actual assignment RC-1048", "Ticket T-8831", "Exception EX-2221", "1 customer-visible photo"],
+          ["Actual assignment RC-1048", "Ticket T-8831", "Exception EX-2221", "1 photo"],
           "Driver app",
           "5 minutes",
           ["Active", "End route"],
@@ -193,14 +176,14 @@ export const OPERATE = workspaceSpec("operate", {
       title: "Scale house",
       description: "The window of our own sites with a weighbridge: each vehicle weighed in at its gross and out at its tare, its load split by fraction and the municipality it came from, and the register of tares it may be weighed out on.",
       entityLabel: "Scale ticket",
-      contextColumns: [{ label: "Site" }, { label: "Customer", facts: ["Customer", "Visitor", "Haulier", "For"] }],
+      contextColumns: [{ label: "Site" }, { label: "Visitor", facts: ["Visitor"] }],
       valueLabel: "Net weight",
       primaryAction: "Weigh in",
       lifecycle: ["Weighed in", "Completed", "Voided"],
       rules: [
         "A ticket's lines sum to its net: the split is how much of what came from where.",
         "One of our own vehicles' ticket is its route's unload, reviewed in Weight Control like any other.",
-        "A ticket is voided with its reason, never deleted: it is what the customer was handed.",
+        "A ticket is voided with its reason, never deleted: it is what the visitor was handed.",
       ],
     },
     inspections: {

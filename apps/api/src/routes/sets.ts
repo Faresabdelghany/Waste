@@ -1,14 +1,12 @@
 // The two statements every set of this API runs, once (Issue #101, review
-// round A). A set — a Property's parties, a Group's members, a
-// Vehicle Type's container types, an Unloading Station's fractions, a
-// Collection Group's picked containers — is read for a whole page in one query
-// grouped by parent (or, where a statement answers each parent with its set,
-// as a column of the parent's row: routes/id-sets.ts, `idsColumn`), and a
-// body's entries are held to what their key allows in one query too. routes/members.ts and routes/id-sets.ts each spelled both
-// (an entry there carries a role and a project, here neither), and
-// routes/scheme-groups.ts a third time; the mechanics are here once and each
-// module keeps only what is its own: which table, which columns, and what a
-// row of it is called.
+// round A). A set — a Vehicle Type's container types, an Unloading Station's
+// fractions, a Collection Group's picked containers — is read for a whole page
+// in one query grouped by parent (or, where a statement answers each parent
+// with its set, as a column of the parent's row: routes/id-sets.ts,
+// `idsColumn`), and a body's entries are held to what their key allows in one
+// query too. The mechanics are here once and each module — routes/id-sets.ts,
+// routes/scheme-groups.ts — keeps only what is its own: which table, which
+// columns, and what a row of it is called.
 //
 // `whereNamed` is the one filter every presence statement runs: the ids a
 // body named, in this company, under whatever else the key demands (`also`,
@@ -156,8 +154,7 @@ export async function rowsPresent<Row extends { id: string }>(
 /**
  * The entries of a whole page in one query, grouped by parent: a list of
  * fifty records is two statements, never fifty-one. `columns` is what an
- * entry is made of — the id it names, and a role where the table has one —
- * and `orderBy` the columns a set reads back in.
+ * entry is made of and `orderBy` the columns a set reads back in.
  */
 export async function groupedBy<Columns extends Record<string, PgColumn>>(
   tx: Tx,

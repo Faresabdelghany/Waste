@@ -64,15 +64,6 @@ export const Env = z.object({
   /** The register's gateway, `https://api.dataforsyningen.dk` unless set: the one seam its URL sits behind. */
   ADDRESS_REGISTER_URL: z.url({ protocol: /^https?$/ }).optional(),
   DATABASE_POOL_MAX: PoolMax,
-  /** Each public client's requests a minute on the public door (ADR-0010): PUBLIC_REQUESTS_PER_MINUTE, 60, unless set. */
-  PUBLIC_REQUESTS_PER_MINUTE: wholeNumber(1, " of requests a minute, at least 1"),
-  /**
-   * How many proxies in front of the API append to X-Forwarded-For (ADR-0010):
-   * the public door counts a client by the entry the outermost one wrote. Unset
-   * is 0, which ignores the header and counts the socket's peer, since a header
-   * no trusted proxy wrote is whatever the client says.
-   */
-  PUBLIC_TRUSTED_PROXIES: wholeNumber(0, " of proxies, 0 or more"),
   /** Each API Key's requests a minute (M8 of #293, ADR-0012): API_KEY_REQUESTS_PER_MINUTE, 600, unless set. */
   API_KEY_REQUESTS_PER_MINUTE: wholeNumber(1, " of requests a minute, at least 1"),
 })

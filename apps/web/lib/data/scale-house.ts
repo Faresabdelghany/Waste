@@ -2,16 +2,13 @@
 // with a weighbridge — the tickets weighed there, `scale-ticket-<uuid>`, and
 // the register of tares they may be completed on, `vehicle-tare-<uuid>`,
 // read from `GET /scale-tickets` and `GET /vehicle-tares`
-// (lib/api/records/scale-house.ts). A ticket is weighed in at its gross for
-// an account customer under one of its agreements or a walk-in, weighed out
-// at its tare — a second pass or the registered tare — with its load split
-// into lines by fraction and origin municipality, and voided with its reason,
-// never deleted. The window splits a load into up to three lines; the API
-// takes twenty. A line may name the window's product it is sold by, per tonne
-// or per cubic metre with its volume, and a completed ticket shows what it
-// comes to (M16b of #293); nothing here takes a payment. The words a person
-// reads, and the forms, are here.
-import type { ScaleTicketParty, ScaleTicketStatus, ScaleTicketVoidReason, TareSource, VehicleTareStatus } from "@waste/domain/scale-house/vocabulary"
+// (lib/api/records/scale-house.ts). A ticket is weighed in at its gross,
+// naming who brought the load where they gave a name, weighed out at its tare
+// — a second pass or the registered tare — with its load split into lines by
+// fraction and origin municipality, and voided with its reason, never
+// deleted. The window splits a load into up to three lines; the API takes
+// twenty. The words a person reads, and the forms, are here.
+import type { ScaleTicketStatus, ScaleTicketVoidReason, TareSource, VehicleTareStatus } from "@waste/domain/scale-house/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import type { BusinessFormSchema } from "@/lib/data/business-form-types"
@@ -29,8 +26,6 @@ export const SCALE_TICKET_STATUS_LABELS: Readonly<Record<ScaleTicketStatus, stri
 
 export const VEHICLE_TARE_STATUS_LABELS: Readonly<Record<VehicleTareStatus, string>> = { active: "Active", retired: "Retired" }
 
-export const PARTY_LABELS: Readonly<Record<ScaleTicketParty, string>> = { account: "Account customer", cash: "Walk-in" }
-
 export const TARE_SOURCE_LABELS: Readonly<Record<TareSource, string>> = { weighed: "Second pass", registered: "Registered tare" }
 
 export const VOID_REASON_LABELS: Readonly<Record<ScaleTicketVoidReason, string>> = {
@@ -41,8 +36,6 @@ export const VOID_REASON_LABELS: Readonly<Record<ScaleTicketVoidReason, string>>
 }
 
 const projectRelation = moduleAt("configure.organization")
-const customerRelation = moduleAt("customers.contacts")
-const agreementRelation = moduleAt("customers.agreements")
 /** The places module holds the depots and the stations; the window offers our own stations with a weighbridge alone. */
 const stationRelation = moduleAt("resources.depots")
 const masterRelation = moduleAt("configure.master")
@@ -53,7 +46,7 @@ export const WEIGH_IN_FORM: BusinessFormSchema = {
   mode: "create",
   recordKind: SCALE_TICKET_RECORD_KIND,
   title: "Weigh in",
-  description: "The first pass over the scale: the vehicle at its gross, for an account customer under one of its agreements or a walk-in. The ticket is numbered when the API takes it.",
+  description: "The first pass over the scale: the vehicle at its gross. The ticket is numbered when the API takes it.",
   submitLabel: "Weigh in",
   nameField: "vehiclePlate",
   sections: [
@@ -70,23 +63,10 @@ export const WEIGH_IN_FORM: BusinessFormSchema = {
       ],
     },
     {
-      id: "party",
-      title: "For",
+      id: "visitor",
+      title: "Visitor",
       fields: [
-        {
-          id: "party",
-          label: "Customer",
-          type: "select",
-          required: true,
-          defaultValue: "cash",
-          options: [
-            { value: "cash", label: PARTY_LABELS.cash },
-            { value: "account", label: PARTY_LABELS.account },
-          ],
-        },
-        { id: "customerId", label: "Account customer", type: "select", relation: customerRelation, visibleWhen: { fieldId: "party", equals: "account" } },
-        { id: "agreementId", label: "Agreement", type: "select", relation: agreementRelation, visibleWhen: { fieldId: "party", equals: "account" } },
-        { id: "visitorName", label: "Visitor's name", type: "text", visibleWhen: { fieldId: "party", equals: "cash" } },
+        { id: "visitorName", label: "Visitor's name", type: "text", description: "Who brought the load, where they give a name." },
         { id: "note", label: "Note", type: "textarea" },
       ],
     },
@@ -94,15 +74,10 @@ export const WEIGH_IN_FORM: BusinessFormSchema = {
   execution: { kind: "create-record", initialStatus: "Weighed in", completionMessage: "Weighed in." },
 }
 
-/** The window's products: those sold by the tonne or the cubic metre (M16b of #293). */
-const productRelation = moduleAt("commercial.products")
-
 const lineFields = (n: number) => [
   { id: `fraction${n}`, label: `Fraction ${n}`, type: "select" as const, required: n === 1, relation: masterRelation },
   { id: `origin${n}`, label: `Origin municipality ${n}`, type: "text" as const, description: n === 1 ? "The kommunekode, four digits: 0101." : undefined },
   { id: `net${n}`, label: `Net ${n} (kg)`, type: "number" as const, required: n === 1 },
-  { id: `product${n}`, label: `Sold as ${n}`, type: "select" as const, relation: productRelation, description: n === 1 ? "The window's product, by the tonne or the cubic metre: what an account is charged and a walk-in pays." : undefined },
-  { id: `volume${n}`, label: `Volume ${n} (m³)`, type: "number" as const, description: n === 1 ? "For a load sold by the cubic metre: 1.5." : undefined },
 ]
 
 /** Weigh out: the tare, and the load split into lines that sum to the net. The fractions' options are the surface's. */
@@ -142,7 +117,7 @@ export const VOID_TICKET_FORM: BusinessFormSchema = {
   mode: "action",
   recordKind: SCALE_TICKET_RECORD_KIND,
   title: "Void ticket",
-  description: "The ticket stays, voided with its reason: it is what the customer was handed.",
+  description: "The ticket stays, voided with its reason: it is what the visitor was handed.",
   warning: "A voided ticket stays voided, with its reason.",
   submitLabel: "Void",
   sections: [
@@ -177,7 +152,6 @@ export const TARE_FORM: BusinessFormSchema = {
         { id: "containerRef", label: "Container", type: "text" },
         { id: "tareKg", label: "Tare (kg)", type: "number", required: true },
         { id: "weighedOn", label: "Weighed on", type: "date", required: true },
-        { id: "customerId", label: "Haulier", type: "select", relation: customerRelation },
         { id: "label", label: "Label", type: "text" },
       ],
     },

@@ -12,15 +12,12 @@ import { projectNamed } from "./tester"
 // through the driver door: its first stop collected, its second failed
 // `not-presented`, the day ended. The office's New ticket names the failed
 // stop under its route, and the missed collection is answered by the record
-// as it opens: completed `answered`, the reply quoting the record on the
-// customer's thread. A ticket about the collected stop opens, shows the
-// stop's evidence in its details, and Reply with the record writes the reply
-// with the office's note and completes the case in one step. Every body is
-// the one the contracts take, read off the browser's own request.
+// as it opens: completed `answered`. A ticket about the collected stop opens
+// as a case and shows the stop's evidence in its details. Every body is the
+// one the contracts take, read off the browser's own request.
 
 type ApiTicket = { id: string; label: string; status: string; resolution: string | null }
-type ApiEvent = { kind: string; status: string; body: string | null; visibility: string; resolution: string | null }
-type Evidence = { stop: { outcome: string; reason: string | null; reply: string; answeredByRecord: boolean } | null }
+type Evidence = { stop: { outcome: string; reason: string | null; answeredByRecord: boolean } | null }
 
 /** One command as the Driver App queues it: an id the device mints, the route, the instant, the device. */
 const commandOf = (kind: string, routeId: string, body: Record<string, unknown>, at: Date) => ({
@@ -32,7 +29,7 @@ const commandOf = (kind: string, routeId: string, body: Record<string, unknown>,
   body,
 })
 
-test("a missed collection against a stop recorded not-presented is answered by the record as it opens, and a ticket about another stop is replied to with its record and completed in one step", async ({ api, page, browser }) => {
+test("a missed collection against a stop recorded not-presented is answered by the record as it opens, and a ticket about another stop opens with that stop's evidence", async ({ api, page, browser }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
   if (route.planned.vehicleId === null) throw new Error(`${route.label} was dispatched with no vehicle`)
@@ -82,13 +79,9 @@ test("a missed collection against a stop recorded not-presented is answered by t
 
   const evidence = (await (await api.get(`/tickets/${answered.id}/evidence`)).json()) as Evidence
   expect([evidence.stop?.outcome, evidence.stop?.reason, evidence.stop?.answeredByRecord]).toEqual(["failed", "not-presented", true])
-  const reply = evidence.stop?.reply ?? ""
-  expect(reply).toMatch(/^Our driver was at the address at \d{2}:\d{2} on .+ and recorded that the bin was not put out for collection\.$/)
   const details = page.getByRole("dialog", { name: subject })
   await expect(details.getByTestId("ticket-evidence")).toContainText("Failed Not presented")
-  await expect(details.getByTestId("ticket-evidence-reply")).toHaveText(reply)
   const history = details.getByTestId("ticket-history")
-  await expect(history.locator('[data-kind="comment"]')).toContainText(reply)
   await expect(history).toContainText("Completed: answered")
   await details.getByRole("button", { name: "Back to tickets" }).click()
 
@@ -102,23 +95,4 @@ test("a missed collection against a stop recorded not-presented is answered by t
   const record = second.getByTestId("ticket-evidence")
   // The details open once the tickets module has read its rows, which a long-lived stack holds many of.
   await expect(record).toContainText("Completed", { timeout: 30_000 })
-  await expect(second.getByTestId("ticket-evidence-reply")).toContainText("Our driver collected the bin at")
-  const collectedReply = (await second.getByTestId("ticket-evidence-reply").textContent()) ?? ""
-
-  const replyButton = record.getByRole("button", { name: "Reply with the record" })
-  await expect(replyButton).toBeEnabled({ timeout: 30_000 })
-  await replyButton.click()
-  const dialog = page.getByRole("dialog", { name: "Reply with the record" })
-  await dialog.getByRole("textbox", { name: /^Note after the record/ }).fill("Thank you for calling us.")
-  await dialog.getByRole("checkbox", { name: /^Complete the case as answered/ }).check()
-  const [replied] = await Promise.all([answerOf(page, "POST", `/tickets/${asked.id}/reply-with-evidence`), dialog.getByRole("button", { name: "Record reply" }).click()])
-  expect(replied.status(), await replied.text()).toBe(201)
-  expect(replied.request().postDataJSON()).toEqual({ note: "Thank you for calling us.", complete: true })
-  await expect(toasts(page)).toContainText("Reply recorded and ticket completed")
-  await expect(second.getByTestId("ticket-history")).toContainText("Completed: answered")
-  const events = ((await replied.json()) as { events: ApiEvent[] }).events
-  expect(events.slice(-2).map((event) => [event.kind, event.visibility, event.body])).toEqual([
-    ["comment", "customer", `${collectedReply}\n\nThank you for calling us.`],
-    ["status-changed", "internal", "Answered with the stop's record."],
-  ])
 })

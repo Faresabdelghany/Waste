@@ -214,7 +214,6 @@ export function SelectedAreaPanel({
                 <Row label="Assumed weight" value={formatWeight(stats.assumedWeightKg)} />
                 <Row label="Collected weight" value={formatWeight(stats.collectedWeightKg)} />
                 <Row label="Assumed volume" value={formatVolume(stats.assumedVolumeLitres)} />
-                <Row label="Waste services" value={count(stats.activeAgreements, "active agreement")} />
               </dl>
             </AccordionContent>
           </AccordionItem>

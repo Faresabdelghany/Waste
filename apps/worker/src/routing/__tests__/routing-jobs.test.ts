@@ -14,9 +14,8 @@ import type { Position2D } from "@waste/contracts/geojson"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { ensurePlan, ROUTING_MEASURE_QUEUE, ROUTING_OPTIMISE_QUEUE, routingSendOptions, type RoutingJobData } from "@waste/db/commands/plans"
 import { migrateDatabase } from "@waste/db/migrate"
-import { agreement } from "@waste/db/schema/agreements"
 import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { container } from "@waste/db/schema/containers"
 import { pickup, route } from "@waste/db/schema/execution"
 import { driver, vehicle } from "@waste/db/schema/fleet"
@@ -530,7 +529,7 @@ describe("routing's jobs under the quota engine", { skip: roles.skip }, () => {
       }
     })
 
-    test("sends each stop's window — its property's hours where they meet its agreement's — the departure and the driver's break, and writes the waiting on the ready Plan (O14 of #290)", async () => {
+    test("sends each stop's window — its property's hours — the departure and the driver's break, and writes the waiting on the ready Plan (O14 of #290)", async () => {
       const sent: OptimiseRequest[] = []
       const fake = new FakeProvider()
       const recording: RoutingProvider = {
@@ -542,46 +541,32 @@ describe("routing's jobs under the quota engine", { skip: roles.skip }, () => {
           return fake.optimise(request)
         },
       }
-      const timed = (values: { property: [string, string] | null; agreement: [string, string] | null; shift: boolean }) =>
+      const timed = (values: { property: [string, string] | null; shift: boolean }) =>
         withCompany(api.db, tenant.companyId, async (tx: Tx) => {
           await tx
             .update(property)
             .set({ serviceWindowStart: values.property?.[0] ?? null, serviceWindowEnd: values.property?.[1] ?? null })
             .where(eq(property.id, tenant.properties.parkvej.id))
           await tx
-            .update(agreement)
-            .set({ serviceWindowStart: values.agreement?.[0] ?? null, serviceWindowEnd: values.agreement?.[1] ?? null })
-            .where(eq(agreement.id, tenant.agreementId))
-          await tx
             .update(driver)
             .set(values.shift ? { shiftStart: "07:00", shiftEnd: "15:00", breakMinutes: 30, breakWindowStart: "11:00", breakWindowEnd: "12:30" } : { shiftStart: null, shiftEnd: null, breakMinutes: null, breakWindowStart: null, breakWindowEnd: null })
             .where(eq(driver.id, tenant.driverId))
         })
       try {
-        // Parkvej opens 08:00–12:00 and AGR-1, which BIN-1 serves under there, promises 09:00–14:00: BIN-1 is served 09:00–12:00; BIN-2 at Havnegade any time.
-        await timed({ property: ["08:00", "12:00"], agreement: ["09:00", "14:00"], shift: true })
+        // Parkvej opens 08:00–12:00, so BIN-1 is served then; BIN-2 at Havnegade any time.
+        await timed({ property: ["08:00", "12:00"], shift: true })
         const { engine } = engineOf({}, recording)
         const seeded = await routeWith("depot")
         await withCompany(api.db, tenant.companyId, (tx: Tx) => tx.update(route).set({ plannedStartTime: "07:00" }).where(eq(route.id, seeded.id)))
         const planId = await planOf(seeded, "optimiser", "stops-only")
         await routingOptimise.handler([await inHand(ROUTING_OPTIMISE_QUEUE, planId)], contextOf(engine))
-        assert.deepEqual(sent.at(-1)?.timeWindows, [null, [32_400, 43_200]])
+        assert.deepEqual(sent.at(-1)?.timeWindows, [null, [28_800, 43_200]])
         assert.equal(sent.at(-1)?.departure, 25_200)
         assert.deepEqual(sent.at(-1)?.breaks, [{ seconds: 1_800, window: [39_600, 45_000] }])
         const solved = await planRow(planId)
         assert.deepEqual([solved.status, solved.waitingSeconds], ["ready", 0], "the fake waits for nothing")
-
-        // The two never overlap: BIN-1 is planned with no window, the stop flagged, the route still optimised.
-        await timed({ property: ["08:00", "12:00"], agreement: ["13:00", "14:00"], shift: false })
-        const disjoint = await routeWith("depot")
-        const flagged = await planOf(disjoint, "optimiser", "stops-only")
-        await routingOptimise.handler([await inHand(ROUTING_OPTIMISE_QUEUE, flagged)], contextOf(engine))
-        assert.deepEqual(sent.at(-1)?.timeWindows, [null, null])
-        assert.equal((await planRow(flagged)).status, "ready")
-        assert.deepEqual(await warningsOf(flagged), [[disjoint.pickupIds[1], "windows-disjoint"]])
-        assert.equal(await activeOf(disjoint.id), flagged)
       } finally {
-        await timed({ property: null, agreement: null, shift: false })
+        await timed({ property: null, shift: false })
       }
     })
 

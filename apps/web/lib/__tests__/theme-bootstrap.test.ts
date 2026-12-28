@@ -1,9 +1,6 @@
-// The theme bootstrap script on a public page (#506): a resident's page takes
-// Ash whatever the browser holds — a staff theme saved here, or a dark
-// preference — and writes nothing back, so the staff app's saved theme is
-// still the staff member's. Off the public pages it reads the saved theme as
-// before. The script runs here against a stub document and storage, the way
-// the browser runs it before any module loads.
+// The theme bootstrap script (#506): the page takes the theme saved in this
+// browser, or the default. The script runs here against a stub document and
+// storage, the way the browser runs it before any module loads.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
@@ -31,17 +28,7 @@ function run(pathname: string, stored: Record<string, string>, prefersDark = fal
 }
 
 describe("the theme bootstrap", () => {
-  test("gives a public page Ash under a saved staff theme or a dark preference, and writes nothing", () => {
-    for (const saved of ["midnight", "dawn", "pale"]) {
-      const ran = run("/p/kystbyen/drop-off", { [APP_THEME_SELECTION_STORAGE_KEY]: saved })
-      assert.deepEqual([ran.theme, ran.dark], ["ash", false], saved)
-      assert.equal(ran.storage.get(APP_THEME_SELECTION_STORAGE_KEY), saved, "the staff member's theme is still theirs")
-    }
-    const dark = run("/p/kystbyen", {}, true)
-    assert.deepEqual([dark.theme, dark.dark, dark.storage.size], ["ash", false, 0])
-  })
-
-  test("off the public pages, reads the saved theme as before", () => {
+  test("reads the saved theme", () => {
     const ran = run("/operate", { [APP_THEME_SELECTION_STORAGE_KEY]: "midnight" })
     assert.deepEqual([ran.theme, ran.dark], ["midnight", true])
     assert.equal(run("/operate", {}).theme, "ash", "nothing saved: the default")

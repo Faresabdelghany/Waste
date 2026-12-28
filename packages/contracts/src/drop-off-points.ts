@@ -7,8 +7,8 @@
 // A point travels with its three sets — the fractions it takes, its weekly
 // hours, its dated exceptions — each replaced whole through its own `PUT`,
 // and a create may carry the sets it starts with. The sets are judged by the
-// domain's own rules (`hoursIssues`, `exceptionIssues`), the ones the public
-// map reads the days by, so a form and the API refuse in the same words.
+// domain's own rules (`hoursIssues`, `exceptionIssues`), so a form and the API
+// refuse in the same words.
 // Times are `HH:MM` on the project's clock. A point open always keeps any
 // weekly hours it had, which are not read while it is.
 import { EACH_FRACTION_ONCE } from "@waste/domain/registry/catalogue"
@@ -62,16 +62,14 @@ export const DropOffPoint = z.object({
   name: Label,
   kind: DropOffPointKind,
   address: Paragraph,
-  /** The public map draws it, so a point is always located. */
+  /** Where it stands; a point is always located. */
   location: FlatPoint,
   /** Open at all hours: a bring bank on a street. Its weekly hours are not read while it is. */
   openAlways: z.boolean(),
   /** Closed on the project's holidays unless an exception says otherwise. */
   closedOnHolidays: z.boolean(),
-  /** What a resident is told beside the hours. */
-  publicNote: Paragraph.nullable(),
   status: DropOffPointStatus,
-  /** The office's own notes, never on the public map. */
+  /** The office's own notes. */
   notes: Paragraph.nullable(),
   /** The fractions it takes, by id; replaced whole through its own route. */
   wasteFractionIds: z.array(Id),
@@ -93,8 +91,7 @@ const dropOffPointBodies = resourceBodies(
     location: FlatPoint,
     openAlways: z.boolean().default(false).describe("Defaults to false when absent: a recycling centre keeps hours."),
     closedOnHolidays: z.boolean().default(false).describe("Defaults to false when absent."),
-    publicNote: Paragraph.nullable().optional(),
-    status: DropOffPointStatus.default("draft").describe("Defaults to draft when absent: a point reaches the public map when the office makes it active."),
+    status: DropOffPointStatus.default("draft").describe("Defaults to draft when absent: a point is in use once the office makes it active."),
     notes: Paragraph.nullable().optional(),
     wasteFractionIds: WasteFractionIds.default([]).describe("The fractions it starts out taking; none when absent."),
     hours: Hours.default([]).describe("Its weekly windows; none when absent."),

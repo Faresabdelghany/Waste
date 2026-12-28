@@ -27,12 +27,11 @@ const olivia = {
       id: "01a0d2a4-a280-7002-8000-000000000003",
       name: "Cairo Operations",
       timezone: "Africa/Cairo",
-      currency: "EGP",
       weekend: ["friday", "saturday"],
       holidayList: { name: "Egyptian public holidays", holidays: [{ day: "2027-04-25", name: "Sinai Liberation Day" }] },
     },
-    { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday", "sunday"], holidayList: null },
-    { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", currency: "DKK", weekend: ["saturday", "sunday"], holidayList: null },
+    { id: "01a0d2a4-a280-7002-8000-000000000001", name: "Copenhagen Central", timezone: "Europe/Copenhagen", weekend: ["saturday", "sunday"], holidayList: null },
+    { id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial", timezone: "Europe/Copenhagen", weekend: ["saturday", "sunday"], holidayList: null },
   ],
   serviceProvider: null,
   driver: null,
@@ -100,7 +99,6 @@ describe("Me", () => {
     assert.equal(Me.safeParse(withoutDriver).success, false, "driver is null, never absent")
     const [{ timezone: _timezone, ...clockless }] = olivia.projects
     assert.equal(Me.safeParse({ ...olivia, projects: [clockless] }).success, false, "a project names its clock")
-    assert.equal(Me.safeParse({ ...olivia, projects: [{ ...olivia.projects[0], currency: "dkk" }] }).success, false, "and its currency, by shape")
     const [{ weekend: _weekend, ...restless }] = olivia.projects
     assert.equal(Me.safeParse({ ...olivia, projects: [restless] }).success, false, "a project names its weekend (#777): never a default standing in")
     const [{ holidayList: _list, ...listless }] = olivia.projects

@@ -21,7 +21,7 @@
 import type { TicketTypeAction, TicketTypeField, TicketTypePermission } from "@waste/contracts/ticket-types"
 import { ACTION_KIND_WORDS, actionIssue, plannedService, TRIGGER_WORDS } from "@waste/domain/resolution/automation"
 import { fieldKeyOf, TICKET_COMMAND_VERBS } from "@waste/domain/resolution/ticket-types"
-import { isClosedTicketStatus, TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_COMMANDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_KINDS, TICKET_MESSAGE_RECIPIENTS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, type TicketActionKind, type TicketActionTrigger, type TicketCommand, type TicketFieldInput, type TicketFieldRequirement, type TicketKind, type TicketMessageRecipient } from "@waste/domain/resolution/vocabulary"
+import { isClosedTicketStatus, TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_COMMANDS, TICKET_FIELD_INPUTS, TICKET_FIELD_REQUIREMENTS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, type TicketActionKind, type TicketActionTrigger, type TicketCommand, type TicketFieldInput, type TicketFieldRequirement, type TicketKind } from "@waste/domain/resolution/vocabulary"
 
 import { type Grants, mayOn } from "@/lib/modules/grants"
 import { statusLabel } from "@/lib/records/fields"
@@ -65,8 +65,8 @@ const TICKET_TYPE_FORM: BusinessFormSchema = {
       id: "type",
       title: "Type",
       fields: [
-        { id: "name", label: "Name", type: "text", required: true, placeholder: "Bulky waste collection" },
-        { id: "kind", label: "Kind", type: "select", required: true, options: TICKET_KINDS.map((kind) => ({ value: kind, label: statusLabel(kind) })), description: "The built-in category it belongs to: the stop that answers it, how it is charged. Never changed once made." },
+        { id: "name", label: "Name", type: "text", required: true, placeholder: "Garden waste collection" },
+        { id: "kind", label: "Kind", type: "select", required: true, options: TICKET_KINDS.map((kind) => ({ value: kind, label: statusLabel(kind) })), description: "The built-in category it belongs to: the stop that answers it. Never changed once made." },
         { id: "description", label: "Description", type: "textarea", description: "What the type is for, for the office." },
         { id: "isDefault", label: "Default for its kind", type: "checkbox", defaultValue: false, description: "A ticket opened by its kind alone — by a driver, the worker or a work order — is of the kind's default type." },
       ],
@@ -131,32 +131,22 @@ export const TRIGGER_HEADINGS: Readonly<Record<TicketActionTrigger, string>> = O
 
 export const ACTION_KIND_LABELS: Readonly<Record<TicketActionKind, string>> = Object.fromEntries(TICKET_ACTION_KINDS.map((kind) => [kind, capitalised(ACTION_KIND_WORDS[kind])])) as Record<TicketActionKind, string>
 
-export const RECIPIENT_LABELS: Readonly<Record<TicketMessageRecipient, string>> = {
-  "ticket-customer": "The ticket's customer",
-  owner: "The property's owner",
-  payer: "The property's payer",
-  tenant: "The property's tenant",
-  administrator: "The property's administrator",
-  "service-contact": "The property's service contact",
-}
-
 export const ACTION_COMMAND_OPTIONS: readonly BusinessFormOption[] = TICKET_ACTION_COMMANDS.map((command) => ({ value: command, label: capitalised(TICKET_COMMAND_VERBS[command]) }))
 export const PRIORITY_OPTIONS: readonly BusinessFormOption[] = TICKET_PRIORITIES.map((priority) => ({ value: priority, label: statusLabel(priority) }))
 export const RESOLUTION_OPTIONS: readonly BusinessFormOption[] = TICKET_RESOLUTIONS.map((resolution) => ({ value: resolution, label: statusLabel(resolution) }))
-export const RECIPIENT_OPTIONS: readonly BusinessFormOption[] = TICKET_MESSAGE_RECIPIENTS.map((recipient) => ({ value: recipient, label: RECIPIENT_LABELS[recipient] }))
 
 /**
  * The kinds of action a trigger takes on a type of the kind: on a ticket a
- * completion or a rejection closed, a message or a follow-up alone; a plan in
+ * completion or a rejection closed, a follow-up alone; a plan in
  * a route only where a stop naming nothing but the ticket's container answers
  * the kind.
  */
 export function actionKindsFor(trigger: TicketActionTrigger, kind: TicketKind): TicketActionKind[] {
   const closes = trigger !== "opened" && isClosedTicketStatus(trigger)
-  return TICKET_ACTION_KINDS.filter((action) => (closes ? action === "send-message" || action === "open-follow-up" : action !== "plan-in-route" || plannedService(kind) !== undefined))
+  return TICKET_ACTION_KINDS.filter((action) => (closes ? action === "open-follow-up" : action !== "plan-in-route" || plannedService(kind) !== undefined))
 }
 
-const NO_PARAMETERS = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, messageTemplateName: null, recipient: null, followUpTypeId: null, vehicleId: null, daysAhead: null } as const
+const NO_PARAMETERS = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, followUpTypeId: null, vehicleId: null, daysAhead: null } as const
 
 export function newAction(trigger: TicketActionTrigger, kind: TicketActionKind): TicketTypeAction {
   const start: Partial<TicketTypeAction> =
@@ -164,11 +154,9 @@ export function newAction(trigger: TicketActionTrigger, kind: TicketActionKind):
       ? { priority: "high" }
       : kind === "set-status"
         ? { command: trigger === "in-progress" ? "complete" : "start", resolution: trigger === "in-progress" ? "serviced" : null }
-        : kind === "send-message"
-          ? { recipient: "ticket-customer" }
-          : kind === "plan-in-route"
-            ? { daysAhead: 1 }
-            : {}
+        : kind === "plan-in-route"
+          ? { daysAhead: 1 }
+          : {}
   return { trigger, kind, ...NO_PARAMETERS, ...start }
 }
 

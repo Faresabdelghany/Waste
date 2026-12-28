@@ -1,30 +1,15 @@
-// When a Drop-off Point is open (Issue #293, M3): its weekly hours, the
-// exceptions the office dates, and the project's holidays, read as one rule
-// for the office's form and the public map alike.
-//
-// A day's opening, first rule that speaks:
-//   an exception   its own window, or closed all day where it gives none, with
-//                  its note;
-//   a holiday      closed, named, where the point closes on holidays — the
-//                  project's holiday list as generation reads it
-//                  (planning/generation.ts `holidayListOf`), never a copy;
-//   open always    all day (a bring bank on a street);
-//   the week       the weekday's windows, earliest first; none is closed.
+// When a Drop-off Point is open (Issue #293, M3): its weekly hours and the
+// exceptions the office dates, held to one rule for the office's form and the
+// API alike.
 //
 // Times are `HH:MM` on the project's clock, a window opening before it closes
 // on the same day: a recycling centre has no overnight hours. Several windows
-// a day are allowed (a lunch break), never overlapping.
-import { addDays, type HolidayList, type ServiceDay, serviceDayOf } from "../days"
-import type { DropOffPointStatus } from "./vocabulary"
-
-/** The status a point is on the public map in; a draft is the office's alone and a closed one is kept for the record. */
-export const ON_THE_MAP: DropOffPointStatus = "active"
+// a day are allowed (a lunch break), never overlapping. An exception gives its
+// own window, or neither time for closed all day.
+import type { ServiceDay } from "../days"
 
 /** The most dated exceptions a point's set may name: a year of them, one a day. */
 export const OPENING_EXCEPTIONS_MAX = 366
-
-/** How many days of opening the public map carries for a point: this week, from today on the project's clock. */
-export const DROP_OFF_WEEK_DAYS = 7
 
 export type OpeningWindow = { opensAt: string; closesAt: string }
 
@@ -33,40 +18,7 @@ export type WeeklyWindow = OpeningWindow & { weekday: ServiceDay }
 /** A dated exception: its window, or both times null for closed all day. */
 export type OpeningException = { date: string; opensAt: string | null; closesAt: string | null; note: string | null }
 
-/** What a point's opening is read from. */
-export type DropOffOpening = {
-  openAlways: boolean
-  closedOnHolidays: boolean
-  hours: readonly WeeklyWindow[]
-  exceptions: readonly OpeningException[]
-}
-
-/** One date's opening: its windows, or open all day, and why it is not the usual. */
-export type OpeningDay = { date: string; windows: OpeningWindow[]; allDay: boolean; note: string | null }
-
 const byOpening = (a: OpeningWindow, b: OpeningWindow) => a.opensAt.localeCompare(b.opensAt)
-
-/** The point's opening on each of `days` dates from `from`, by the rules above. */
-export function openingDaysOf(opening: DropOffOpening, { from, days }: { from: string; days: number }, holidays: HolidayList): OpeningDay[] {
-  const exceptions = new Map(opening.exceptions.map((exception) => [exception.date, exception]))
-  return Array.from({ length: days }, (_, index) => {
-    const date = addDays(from, index)
-    const exception = exceptions.get(date)
-    if (exception !== undefined) {
-      const windows = exception.opensAt === null || exception.closesAt === null ? [] : [{ opensAt: exception.opensAt, closesAt: exception.closesAt }]
-      return { date, windows, allDay: false, note: exception.note }
-    }
-    const holiday = holidays.get(date)
-    if (holiday !== undefined && opening.closedOnHolidays) return { date, windows: [], allDay: false, note: holiday }
-    if (opening.openAlways) return { date, windows: [], allDay: true, note: null }
-    const weekday = serviceDayOf(date)
-    const windows = opening.hours
-      .filter((window) => window.weekday === weekday)
-      .map(({ opensAt, closesAt }) => ({ opensAt, closesAt }))
-      .sort(byOpening)
-    return { date, windows, allDay: false, note: null }
-  })
-}
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 

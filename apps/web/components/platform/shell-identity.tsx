@@ -8,9 +8,9 @@ import { OPERATOR_IDENTITY, type FixtureIdentity } from "@/lib/data/fixture-iden
 
 // Who is signed in to the shell a page sits in: what the top bar's account
 // menu shows, and the one name every record made, changed or deleted there
-// stamps as its actor (`useActorName`). The office's shell is the default; a
-// restricted shell (the citizen portal, a service provider's workspace)
-// provides its own around its pages.
+// stamps as its actor (`useActorName`). The office's shell is the default; the
+// restricted shell, a service provider's workspace, provides its own around
+// its pages.
 export type ShellIdentity = {
   /** Shown in fixture mode; on the Pilot the account is `/me`'s. */
   fixture: FixtureIdentity

@@ -318,7 +318,7 @@ export function planningAreaRoutes(deps: RouteDeps) {
         operationId: "listPlanningAreasContaining",
         summary: "The planning areas holding a point on a day",
         description:
-          "The address → zone read (O29 of #290) for a point that is no property yet, such as an address picked from the register: the areas of `projectId` whose boundary in force on `on` contains the point `lng`,`lat` (WGS 84), in code order. Two areas may overlap, so a point can sit in several; an area with no boundary in force on the day holds nothing. `on` defaults to today on the project's clock and `purpose` to `notification`, the citizens' zones. A property's own zones are `GET /properties/{id}/zones`.",
+          "The address → zone read (O29 of #290) for a point that is no property yet, such as an address picked from the register: the areas of `projectId` whose boundary in force on `on` contains the point `lng`,`lat` (WGS 84), in code order. Two areas may overlap, so a point can sit in several; an area with no boundary in force on the day holds nothing. `on` defaults to today on the project's clock and `purpose` to `notification`. A property's own zones are `GET /properties/{id}/zones`.",
         module: MODULE,
         action: "view",
         query: PlanningAreasContainingQuery,

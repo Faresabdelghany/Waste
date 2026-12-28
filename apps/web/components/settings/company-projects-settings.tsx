@@ -1,9 +1,8 @@
 "use client"
 
 // Settings › Organization › Company & projects on the Pilot (#744): the
-// Company, read-only but for its status — a Company is made outside the app
-// (`pnpm db:provision-company`), and its invoice identity is Settings ›
-// Finance & invoicing's — and its Projects, each an operating scope (a
+// Company, read-only but for its status and its postal address — a Company is
+// made outside the app (`pnpm db:provision-company`) — and its Projects, each an operating scope (a
 // municipality, a contract, a region), made through `POST /projects` and
 // changed through `PATCH /projects/:id`. Both are rows of
 // `configure.organization` (lib/api/records/organisation.ts) written through
@@ -13,8 +12,7 @@
 // pickers that read the person's projects — and the scope the workspace is
 // pinned to — have it at once. The dialog asks no language: a new project
 // is made in its company's (`companyLanguageOf`), and one edited keeps its
-// own; its payment terms, reference scheme and hold for review are Settings ›
-// Finance & invoicing's. A Platform Operator (ADR-0015) is shown every
+// own. A Platform Operator (ADR-0015) is shown every
 // Company instead (companies-settings.tsx), over the table and the dialog
 // this file draws a company's projects with.
 
@@ -32,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { StatusBadge } from "@/components/ui/status-badge"
+import { Textarea } from "@/components/ui/textarea"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { useBusinessRecordStore, useModuleRecords, whenSaved } from "@/components/platform/business-record-store"
@@ -42,7 +41,7 @@ import { isCompanyRecord } from "@/lib/api/records/organisation"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { HOLIDAY_LISTS_MODULE } from "@/lib/data/holiday-lists"
 import { ORGANISATION_MODULE } from "@/lib/data/containers"
-import { choicesWith, currencyChoices, kindChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
+import { choicesWith, kindChoices, timezoneChoices, type Choice } from "@/lib/data/project-choices"
 import { projectRecordsOf } from "@/lib/data/project-scope"
 import {
   companyLanguageOf,
@@ -58,6 +57,7 @@ import { holidayListName, isHolidayListRecord } from "@/lib/prototype/route-sche
 import { isSoftDeleted } from "@/lib/prototype/record-visibility"
 import { COMPANY_STATUSES, PROJECT_STATUSES, type CompanyStatus } from "@waste/domain/access/vocabulary"
 import { SERVICE_DAY_LABELS, SERVICE_DAYS } from "@waste/domain/days"
+import { PARAGRAPH_MAX } from "@waste/domain/text"
 import { statusLabel, statusToken } from "@/lib/records/fields"
 
 /** What the Select says for a project resting on its weekend alone. */
@@ -68,7 +68,7 @@ const valueOf = (record: BusinessRecord, key: string): string => {
   return typeof value === "string" ? value : ""
 }
 
-const CHOSEN_LABELS = { kind: "Kind", timezone: "Timezone", currency: "Currency" } as const
+const CHOSEN_LABELS = { kind: "Kind", timezone: "Timezone" } as const
 
 type DialogState = { mode: "create" } | { mode: "edit"; record: BusinessRecord }
 
@@ -101,7 +101,7 @@ function OwnCompanySettings() {
     <AssetPanelShell toolbar={null}>
       {company !== null && organisation.ready && <CompanyDetails company={company} onEdit={writes.edit ? () => setEditingCompany(true) : undefined} />}
       {company !== null && editingCompany && (
-        <CompanyStatusDialog
+        <CompanyDialog
           company={company}
           write={(record, done, settled) => whenSaved(upsertRecord(ORGANISATION_MODULE.workspaceId, ORGANISATION_MODULE.moduleId, record), done, settled)}
           onClose={() => setEditingCompany(false)}
@@ -177,7 +177,7 @@ export function ProjectsTable({
               <TableHead>Project</TableHead>
               <TableHead>Kind</TableHead>
               <TableHead>Timezone</TableHead>
-              <TableHead>Currency</TableHead>
+              <TableHead>Weight tolerance</TableHead>
               <TableHead>Weekend</TableHead>
               <TableHead>Holiday list</TableHead>
               <TableHead>Status</TableHead>
@@ -193,7 +193,7 @@ export function ProjectsTable({
                   <TableCell className="text-sm font-medium text-foreground">{project.name}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "kind")}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{valueOf(project, "timezone")}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{valueOf(project, "currency")}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{project.facts["Weight tolerance"]}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{project.facts.Weekend || "None"}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{project.facts["Holiday list"] ?? "None"}</TableCell>
                   <TableCell>
@@ -216,7 +216,7 @@ export function ProjectsTable({
   )
 }
 
-/** The Company as the API holds it: read here, its status alone changed, where the caller may. */
+/** The Company as the API holds it: read here, its status and its postal address changed, where the caller may. */
 function CompanyDetails({ company, onEdit }: { company: BusinessRecord; onEdit?: () => void }) {
   const details: [string, string][] = [
     ["Name", valueOf(company, "name")],
@@ -224,6 +224,7 @@ function CompanyDetails({ company, onEdit }: { company: BusinessRecord; onEdit?:
     ["Registration number", valueOf(company, "registrationNumber")],
     ["Country", countryName(valueOf(company, "country"))],
     ["Language", valueOf(company, "language") === "" ? "Not set" : languageName(valueOf(company, "language"))],
+    ["Postal address", company.facts["Postal address"] ?? "Not set"],
     ["Status", company.status],
   ]
   return (
@@ -233,7 +234,7 @@ function CompanyDetails({ company, onEdit }: { company: BusinessRecord; onEdit?:
           <h2 id="company-details-heading" className="text-sm font-semibold text-foreground">
             Company
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its invoice identity is set in Finance & invoicing.</p>
+          <p className="mt-1 text-xs text-muted-foreground">The company is set up by the operator. Its postal address is printed on transfer notes.</p>
         </div>
         {onEdit !== undefined && (
           <Button size="sm" variant="outline" onClick={onEdit}>
@@ -254,18 +255,21 @@ function CompanyDetails({ company, onEdit }: { company: BusinessRecord; onEdit?:
   )
 }
 
-/** The company's status, onboarding or active: the one thing its own administrator changes here. */
-function CompanyStatusDialog({ company, write, onClose }: { company: BusinessRecord; write: (record: BusinessRecord, done: () => void, settled: () => void) => void; onClose: () => void }) {
+/** The company's status, onboarding or active, and its postal address: what its own administrator changes here. */
+function CompanyDialog({ company, write, onClose }: { company: BusinessRecord; write: (record: BusinessRecord, done: () => void, settled: () => void) => void; onClose: () => void }) {
   const current = COMPANY_STATUSES.find((status) => status === statusToken(company.status))
   const [status, setStatus] = useState<CompanyStatus | undefined>(current)
+  const [address, setAddress] = useState(valueOf(company, "postalAddress"))
   const [saving, setSaving] = useState(false)
   const name = valueOf(company, "name") || company.name
 
   const save = () => {
-    if (status === undefined || status === current) return onClose()
+    // The address as its lines, each trimmed and the blank ones left out.
+    const postalAddress = address.split("\n").map((line) => line.trim()).filter((line) => line !== "").join("\n")
+    if (status === current && postalAddress === valueOf(company, "postalAddress")) return onClose()
     setSaving(true)
     write(
-      { ...company, status: statusLabel(status) },
+      { ...company, status: status === undefined ? company.status : statusLabel(status), submittedValues: { ...company.submittedValues, postalAddress } },
       () => {
         onClose()
         toast.success(`${name} saved`)
@@ -301,6 +305,9 @@ function CompanyStatusDialog({ company, write, onClose }: { company: BusinessRec
               </SelectContent>
             </Select>
           </Field>
+          <Field label="Postal address" note="Printed on transfer notes.">
+            <Textarea aria-label="Postal address" rows={3} maxLength={PARAGRAPH_MAX} value={address} onChange={(event) => setAddress(event.target.value)} />
+          </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
@@ -335,7 +342,7 @@ export function ProjectDialog({
 }) {
   // As the dialog opened: what the project holds stays on offer, whatever is picked meanwhile.
   const [kept] = useState<ProjectDraft>(() => (editing === null ? newProjectDraft(language) : projectDraftOf(editing)))
-  const [choices] = useState(() => ({ kinds: kindChoices(), timezones: timezoneChoices(), currencies: currencyChoices() }))
+  const [choices] = useState(() => ({ kinds: kindChoices(), timezones: timezoneChoices() }))
   const [draft, setDraft] = useState<ProjectDraft>(kept)
   const [tried, setTried] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -362,7 +369,7 @@ export function ProjectDialog({
     )
   }
 
-  const chosenField = (field: "kind" | "timezone" | "currency", choices: readonly Choice[], options: { note?: string } = {}) => {
+  const chosenField = (field: "kind" | "timezone", choices: readonly Choice[], options: { note?: string } = {}) => {
     const label = CHOSEN_LABELS[field]
     const refusal = shownRefusal(field)
     return (
@@ -385,6 +392,7 @@ export function ProjectDialog({
   }
 
   const nameRefusal = shownRefusal("name")
+  const toleranceRefusal = shownRefusal("weightTolerancePercent")
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -421,7 +429,6 @@ export function ProjectDialog({
           </DialogSection>
           <DialogSection title="Local context">
             {chosenField("timezone", choices.timezones, { note: "The clock the project's times are shown on." })}
-            {chosenField("currency", choices.currencies, { note: "Its prices and invoices are in it." })}
           </DialogSection>
           <DialogSection title="Working week">
             <fieldset className="grid gap-2 sm:col-span-2">
@@ -456,6 +463,12 @@ export function ProjectDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </Field>
+          </DialogSection>
+          <DialogSection title="Weights">
+            <Field label="Weight tolerance (%)" required note="How far a weighbridge's net may differ from what the stops weighed on board.">
+              <Input aria-label="Weight tolerance (%)" inputMode="numeric" value={draft.weightTolerancePercent} aria-invalid={toleranceRefusal !== undefined} onChange={(event) => set("weightTolerancePercent", event.target.value)} />
+              {toleranceRefusal !== undefined && <p className="text-xs text-destructive-foreground">{toleranceRefusal}</p>}
             </Field>
           </DialogSection>
           <DialogFooter>

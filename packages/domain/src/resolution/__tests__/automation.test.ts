@@ -7,7 +7,7 @@ import { describe, test } from "node:test"
 import { ACTION_PARAMETER_KEYS, ACTION_PARAMETERS, actionIssue, actionsOf, AUTOMATION_ACTIONS_MAX, AUTOMATION_DEPTH_MAX, AUTOMATION_SPENT, AUTOMATION_STOPPED, automationNote, commandTrigger, isAutomationLine, notPlannable, PLAN_DAYS_AHEAD_MAX, plannedService, TICKET_TYPE_ACTIONS_MAX, triggerOf, type TicketAction } from "../automation"
 import { TICKET_ACTION_COMMANDS, TICKET_ACTION_KINDS, TICKET_ACTION_TRIGGERS, TICKET_STATUSES } from "../vocabulary"
 
-const NONE = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, messageTemplateName: null, recipient: null, followUpTypeId: null, vehicleId: null, daysAhead: null }
+const NONE = { teamId: null, userAccountId: null, priority: null, command: null, resolution: null, followUpTypeId: null, vehicleId: null, daysAhead: null }
 const action = (values: Partial<TicketAction>): TicketAction => ({ trigger: "opened", kind: "set-priority", ...NONE, priority: "high", ...values })
 
 describe("when a type's actions run", () => {
@@ -30,8 +30,6 @@ describe("what an action carries", () => {
     assert.equal(actionIssue(action({})), undefined)
     assert.deepEqual(actionIssue(action({ priority: null })), { path: "priority", message: "An action to set the priority names a priority" })
     assert.deepEqual(actionIssue(action({ teamId: "team-a" })), { path: "teamId", message: "An action to set the priority names no team" })
-    assert.equal(actionIssue(action({ kind: "send-message", priority: null, messageTemplateName: "Collection booked", recipient: "owner" })), undefined)
-    assert.equal(actionIssue(action({ kind: "send-message", priority: null, messageTemplateName: "Collection booked" }))?.path, "recipient")
     assert.equal(ACTION_PARAMETER_KEYS.length, Object.keys(NONE).length)
   })
 
@@ -47,13 +45,12 @@ describe("what an action carries", () => {
     assert.equal(actionIssue(action({ trigger: "on-hold", kind: "set-status", priority: null, command: "start" })), undefined)
   })
 
-  test("a ticket a completion or a rejection closed keeps its team, its assignee, its priority and its status: its actions write to someone or open a follow-up", () => {
+  test("a ticket a completion or a rejection closed keeps its team, its assignee, its priority and its status: its actions open a follow-up", () => {
     for (const trigger of ["completed", "rejected"] as const) {
       assert.deepEqual(actionIssue(action({ trigger, kind: "assign-team", priority: null, teamId: "team-a" })), { path: "teamId", message: `A ticket reaching ${trigger} is closed and keeps its team` })
       assert.deepEqual(actionIssue(action({ trigger, kind: "assign-person", priority: null, userAccountId: "olivia" })), { path: "userAccountId", message: `A ticket reaching ${trigger} is closed and keeps its assignee` })
       assert.deepEqual(actionIssue(action({ trigger })), { path: "priority", message: `A ticket reaching ${trigger} is closed and keeps its priority` })
       assert.deepEqual(actionIssue(action({ trigger, kind: "set-status", priority: null, command: "start" })), { path: "command", message: `A ticket reaching ${trigger} is closed and keeps its status until a person reopens it` })
-      assert.equal(actionIssue(action({ trigger, kind: "send-message", priority: null, messageTemplateName: "Case closed", recipient: "ticket-customer" })), undefined)
       assert.equal(actionIssue(action({ trigger, kind: "open-follow-up", priority: null, followUpTypeId: "type-a" })), undefined)
     }
     assert.equal(actionIssue(action({ trigger: "pending", kind: "assign-team", priority: null, teamId: "team-a" })), undefined, "an open status is no closing")
@@ -76,7 +73,7 @@ describe("what an action carries", () => {
 
 describe("the lines a run leaves", () => {
   test("name the type and the trigger, and a chain past its last level says where it stopped", () => {
-    assert.equal(automationNote("Bulky waste collection", "completed", "assigned to team Container desk."), "Automation of Bulky waste collection on completion: assigned to team Container desk.")
+    assert.equal(automationNote("Garden waste collection", "completed", "assigned to team Container desk."), "Automation of Garden waste collection on completion: assigned to team Container desk.")
     assert.equal(automationNote("Overflow", "opened", "priority set to high."), "Automation of Overflow on opening: priority set to high.")
     assert.match(AUTOMATION_STOPPED, new RegExp(`past ${AUTOMATION_DEPTH_MAX} levels`))
     assert.match(AUTOMATION_SPENT, new RegExp(`set ${AUTOMATION_ACTIONS_MAX} actions going`))

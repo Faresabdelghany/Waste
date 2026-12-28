@@ -1,6 +1,6 @@
 // The generated half of the demo registry, pinned by the rows the web
 // prototype showed and `pnpm db:seed` wrote before the one spelling moved here
-// (issue #99): a changed street, owner rotation or modulus fails here by the
+// (issue #99): a changed street or modulus fails here by the
 // row it moves.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
@@ -33,10 +33,7 @@ describe("the seeded properties", () => {
       address: "Ryesgade 3, 2200 København N",
       propertyNumber: "CPH-91000",
       propertyType: "Residential",
-      owner: "Østerbro Housing",
-      payer: "Østerbro Housing",
       status: "Active",
-      agreementNumber: "AGR-2600",
     })
     assert.deepEqual(seededProperty(35), {
       recordId: "property-seed-136",
@@ -45,24 +42,21 @@ describe("the seeded properties", () => {
       address: "Sandkaj 8, 2150 Nordhavn",
       propertyNumber: "CPH-91035",
       propertyType: "Mixed use",
-      owner: "By & Havn",
-      payer: "Municipal payer",
       status: "Active",
-      agreementNumber: "AGR-2635",
     })
     const read = (index: number) => {
-      const { recordId, name, owner, payer, propertyType, status } = seededProperty(index)
-      return [recordId, name, owner, payer, propertyType, status]
+      const { recordId, name, propertyType, status } = seededProperty(index)
+      return [recordId, name, propertyType, status]
     }
-    assert.deepEqual(read(3), ["property-seed-104", "Amagerbrogade 24", "DEAS Ejendomme", "Municipal payer", "Residential", "Active"])
-    assert.deepEqual(read(7), ["property-seed-108", "Strandboulevarden 52", "KAB Bolig", "Municipal payer", "Commercial", "Prospect"])
-    assert.deepEqual(read(10), ["property-seed-111", "Østerbrogade 73", "Private", "Private", "Commercial", "On hold"])
-    assert.deepEqual(read(34), ["property-seed-135", "Østerbrogade 121", "Private", "Private", "Commercial", "On hold"])
-    assert.deepEqual(read(49), ["property-seed-150", "Helsinkigade 106", "KAB Bolig", "KAB Bolig", "Commercial", "Active"])
+    assert.deepEqual(read(3), ["property-seed-104", "Amagerbrogade 24", "Residential", "Active"])
+    assert.deepEqual(read(7), ["property-seed-108", "Strandboulevarden 52", "Commercial", "Prospect"])
+    assert.deepEqual(read(10), ["property-seed-111", "Østerbrogade 73", "Commercial", "On hold"])
+    assert.deepEqual(read(34), ["property-seed-135", "Østerbrogade 121", "Commercial", "On hold"])
+    assert.deepEqual(read(49), ["property-seed-150", "Helsinkigade 106", "Commercial", "Active"])
   })
 
-  test("the record id, the property number and the agreement number are the index's own, and none repeats", () => {
-    for (const key of ["recordId", "propertyNumber", "agreementNumber", "address"] as const) {
+  test("the record id and the property number are the index's own, and none repeats", () => {
+    for (const key of ["recordId", "propertyNumber", "address"] as const) {
       assert.equal(new Set(properties.map((property) => property[key])).size, SEEDED_PROPERTY_COUNT, `${key} repeats`)
     }
     assert.equal(seededPropertyRecordId(49), properties[49].recordId)

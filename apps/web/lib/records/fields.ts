@@ -38,7 +38,7 @@ export const hasPrefix = (prefix: string) => (record: Pick<BusinessRecord, "id">
 export const ofKind = (prefix: string, recordKinds: readonly string[]) => (record: Pick<BusinessRecord, "id" | "recordKind">) =>
   hasPrefix(prefix)(record) || (record.recordKind !== undefined && recordKinds.includes(record.recordKind))
 
-/** `active` → `Active`, `service-contact` → `Service contact`: a wire token as a status or a fact reads. */
+/** `active` → `Active`, `in-service` → `In service`: a wire token as a status or a fact reads. */
 export function statusLabel(token: string): string {
   return capitalised(token.replace(/[-_]+/g, " "))
 }

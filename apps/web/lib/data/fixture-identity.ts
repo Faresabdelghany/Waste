@@ -27,9 +27,3 @@ export const SERVICE_PROVIDER_IDENTITY: FixtureIdentity = {
   initials: "LM",
   role: "service-provider-manager",
 }
-
-export const CITIZEN_IDENTITY: FixtureIdentity = {
-  name: "Østerbro Housing",
-  detail: "Authorized property user",
-  initials: "ØH",
-}

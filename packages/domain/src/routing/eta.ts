@@ -14,9 +14,7 @@
 //                   one chain of legs all the same, each once;
 //   a stop        — its seconds at the kerb (`serviceSecondsOf`), served no
 //                   earlier than its window opens: the vehicle arriving
-//                   before waits for it, as the optimiser's does (O14). A
-//                   window that cannot be met, `disjoint`, waits for
-//                   nothing;
+//                   before waits for it, as the optimiser's does (O14);
 //   an unload     — a Plan stop of kind `unload` on the way (O15) takes
 //                   `UNLOAD_SECONDS` at the station; the final tip at the
 //                   trip's end is the trip's own and adds none, as the
@@ -58,8 +56,8 @@ export type EtaStop =
       /** When the vehicle first arrived, where it has. */
       arrivedAt: number | null
       serviceSeconds: number
-      /** The instants its window opens and closes on the operating day, none, or `disjoint`. */
-      window: readonly [number, number] | null | "disjoint"
+      /** The instants its window opens and closes on the operating day, or none. */
+      window: readonly [number, number] | null
     }
   | { kind: "unload" }
 
@@ -136,7 +134,7 @@ export function routeEta(input: EtaInput): RouteEta {
       continue
     }
     const arrival = stop.arrivedAt ?? (running ? Math.max(expected, now) : expected)
-    const opens = stop.window === null || stop.window === "disjoint" ? arrival : Math.max(arrival, stop.window[0])
+    const opens = stop.window === null ? arrival : Math.max(arrival, stop.window[0])
     readings.push({ kind: "pickup", pickupId: stop.pickupId, eta: arrival })
     const leaves = opens + stop.serviceSeconds * 1000
     // A vehicle at the stop leaves it no earlier than now, however long it has stood there.

@@ -1,19 +1,15 @@
-// The pickers the Pilot's forms name a place-bound row by (#184): a
-// subscription named with the place it is delivered at, since a placement
-// serves where its subscription is; a customer or a property with its status
-// beside its name, since a status gates a new reference and the picker hides
-// no row (#79); and a value the form opens with kept as an option, each pick
-// of a multiselect on its own, so an existing reference is never refused.
+// The pickers the Pilot's forms name a row by (#184): a property with its
+// status beside its name; a value the form opens with kept as an option, each
+// pick of a multiselect on its own, so an existing reference is never refused.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { BusinessFormField } from "../business-form-types"
 import type { BusinessRecord } from "../business-modules"
-import { subscriptionFormSchema, subscriptionProjectOf } from "../agreements"
 import { CONTAINER_COMMAND_FORMS } from "../containers"
-import { fleetAndPlaceRows, issueSubscriptionOptions, keptOptions, keptValue, optionalRowOptions, referableRows, rowOptions, STATION_PROJECTS_KEY, stationServes, statusOffered, stopContainerRows, subscriptionOptions } from "../place-pickers"
-import { NO_ONE } from "../properties"
-import { NO_FITTING_SUBSCRIPTION, NO_STOCKING_WAREHOUSE, SERVED_PROPERTIES, STOCKING_WAREHOUSES } from "../referable"
+import { fleetAndPlaceRows, frequencyOptions, keptOptions, keptValue, referableRows, rowOptions, STATION_PROJECTS_KEY, stationServes, statusOffered, stopContainerRows } from "../place-pickers"
+import { NO_ONE } from "../form-values"
+import { NO_SERVED_PROPERTY, NO_STOCKING_WAREHOUSE, STOCKING_WAREHOUSES } from "../referable"
 import { ROUTE_COMMAND_FORMS, ROUTE_CREATE_FORM } from "../routes"
 import { SERVING_KEY } from "../../prototype/route-schemes/matching"
 
@@ -39,24 +35,6 @@ const row = (id: string, name: string, status: string, over: Partial<BusinessRec
   ...over,
 })
 
-describe("the subscription picker", () => {
-  const atParkvej = row("subscription-1", "AGR-2408 · Residual 240 L", "Active", { recordKind: "Subscription", projectIds: ["project-copenhagen"], facts: { Property: "Parkvej 18" } })
-  const atKongens = row("subscription-2", "AGR-2408 · Cardboard 660 L", "Pending", { recordKind: "Subscription", projectIds: ["project-copenhagen"], facts: { Property: "Kongens Nytorv 4" } })
-  const elsewhere = row("subscription-3", "AGR-2512 · Residual 240 L", "Active", { recordKind: "Subscription", projectIds: ["project-harbor"], facts: { Property: "Dock 4" } })
-  const agreement = row("agreement-2408", "AGR-2408 · Østerbro Housing", "Active", { recordKind: "Agreement", projectIds: ["project-copenhagen"] })
-
-  test("offers the project's subscriptions alone, each with its place, and its status where it is not in force", () => {
-    assert.deepEqual(subscriptionOptions([agreement, atParkvej, atKongens, elsewhere], "project-copenhagen"), [
-      { value: "subscription-1", label: "AGR-2408 · Residual 240 L · Parkvej 18" },
-      { value: "subscription-2", label: "AGR-2408 · Cardboard 660 L · Kongens Nytorv 4 · Pending" },
-    ])
-  })
-
-  test("offers every subscription where the form names no project", () => {
-    assert.equal(subscriptionOptions([atParkvej, elsewhere], undefined).length, 2)
-  })
-})
-
 describe("a row picker", () => {
   test("names a row, and its status beside it where it is not Active", () => {
     assert.deepEqual(rowOptions([row("property-1", "Parkvej 18", "Active"), row("property-2", "Dock 4", "Inactive")]), [
@@ -67,35 +45,35 @@ describe("a row picker", () => {
 })
 
 describe("the value a form opens with", () => {
-  const offered = [{ value: "contact-mikkel", label: "Mikkel Sørensen" }]
-  const select: BusinessFormField = { id: "responsibleCustomerId", label: "Responsible customer", type: "select" }
-  const multiselect: BusinessFormField = { id: "ownerIds", label: "Owners", type: "multiselect" }
+  const offered = [{ value: "depot-nordhavn", label: "Nordhavn Depot" }]
+  const select: BusinessFormField = { id: "homeDepotId", label: "Home depot", type: "select" }
+  const multiselect: BusinessFormField = { id: "zoneIds", label: "Planning areas", type: "multiselect" }
 
   test("stays offered as its id chip where no loaded row holds it", () => {
-    assert.deepEqual(keptOptions(select, offered, "customer-01a0d2a4-a280-700b-8000-000000000009"), [...offered, { value: "customer-01a0d2a4-a280-700b-8000-000000000009", label: "customer-01a0d2a4-a280-700b-8000-000000000009" }])
-    assert.deepEqual(keptOptions(select, offered, "contact-mikkel"), offered)
+    assert.deepEqual(keptOptions(select, offered, "depot-01a0d2a4-a280-7010-8000-000000000009"), [...offered, { value: "depot-01a0d2a4-a280-7010-8000-000000000009", label: "depot-01a0d2a4-a280-7010-8000-000000000009" }])
+    assert.deepEqual(keptOptions(select, offered, "depot-nordhavn"), offered)
     assert.deepEqual(keptOptions(select, offered, ""), offered)
   })
 
   test("keeps each pick of a multiselect on its own", () => {
-    assert.deepEqual(keptOptions(multiselect, offered, "contact-mikkel, customer-01a0d2a4-a280-700b-8000-000000000009"), [...offered, { value: "customer-01a0d2a4-a280-700b-8000-000000000009", label: "customer-01a0d2a4-a280-700b-8000-000000000009" }])
+    assert.deepEqual(keptOptions(multiselect, offered, "depot-nordhavn, depot-01a0d2a4-a280-7010-8000-000000000009"), [...offered, { value: "depot-01a0d2a4-a280-7010-8000-000000000009", label: "depot-01a0d2a4-a280-7010-8000-000000000009" }])
   })
 
-  test("is the value the dialog opened with, not a pick made since: a member ticked before the project changed is flagged, not kept", () => {
-    const opened = { memberPropertyIds: "property-a" }
-    const now = { memberPropertyIds: "property-a, property-b" }
+  test("is the value the dialog opened with, not a pick made since: a pick made before the project changed is flagged, not kept", () => {
+    const opened = { projectIds: "project-a" }
+    const now = { projectIds: "project-a, project-b" }
     assert.equal(keptValue(multiselect.id, now, opened), undefined, "no such field opened")
-    assert.equal(keptValue("memberPropertyIds", now, opened), "property-a")
-    assert.equal(keptValue("memberPropertyIds", now, {}), undefined, "a create opens with nothing to keep")
-    assert.equal(keptValue("memberPropertyIds", now, undefined), "property-a, property-b", "a dialog that says nothing of its opening keeps what it holds, as before")
+    assert.equal(keptValue("projectIds", now, opened), "project-a")
+    assert.equal(keptValue("projectIds", now, {}), undefined, "a create opens with nothing to keep")
+    assert.equal(keptValue("projectIds", now, undefined), "project-a, project-b", "a dialog that says nothing of its opening keeps what it holds, as before")
   })
 })
 
-describe("an optional single pick", () => {
-  test("offers None first, so a responsible customer picked can be taken back", () => {
-    assert.deepEqual(optionalRowOptions([row("contact-mikkel", "Mikkel Sørensen", "Active")]), [
-      { value: NO_ONE, label: "None" },
-      { value: "contact-mikkel", label: "Mikkel Sørensen" },
+describe("a container's service frequency", () => {
+  test("offers none first, so a frequency picked can be taken back", () => {
+    assert.deepEqual(frequencyOptions([{ value: "frequency-weekly", label: "Weekly" }]), [
+      { value: NO_ONE, label: "Not emptied on a schedule" },
+      { value: "frequency-weekly", label: "Weekly" },
     ])
   })
 })
@@ -224,25 +202,12 @@ describe("a new reference's picker (#746, #748): the form's project's rows, in a
     assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "warehouseId"), warehouses, "project-copenhagen").map((record) => record.id), ["warehouse-west"], "a stop's warehouse it goes back to")
   })
 
-  test("Add subscription offers the agreement's project's active properties, the project read off the agreement", () => {
-    const agreement = row("agreement-cai", "CAI-AGR-001", "Active", { recordKind: "Agreement", projectIds: ["project-cairo"] })
-    const values = { agreementId: "agreement-cai" }
-    const project = subscriptionProjectOf(values, [agreement])
-    assert.equal(project, "project-cairo")
-    const properties = [
-      row("property-parkvej", "Parkvej 18", "Active", { projectIds: ["project-copenhagen"] }),
-      row("property-tower-a", "CAIRO Nasr Tower A", "Active", { projectIds: ["project-cairo"] }),
-      row("property-tower-b", "CAIRO Nasr Tower B", "Inactive", { projectIds: ["project-cairo"] }),
-    ]
-    const property = fieldOf(subscriptionFormSchema, "propertyId")
-    assert.equal(property.relation?.allowedStatuses, SERVED_PROPERTIES.allowedStatuses)
-    assert.deepEqual(referableRows(property, properties, project).map((record) => record.id), ["property-tower-a"])
-    assert.equal(subscriptionProjectOf({ agreementId: "agreement-gone" }, [agreement]), undefined, "no project where the agreement is not held: every project's then")
-  })
-
-  test("Add stop's property is one of the route's project's served ones", () => {
+  test("Issue into service, a delivery and Add stop offer the project's active properties alone, and say why when none is", () => {
     const properties = [row("property-a", "A", "Active", { projectIds: ["project-cairo"] }), row("property-b", "B", "Inactive", { projectIds: ["project-cairo"] })]
-    assert.deepEqual(referableRows(fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "propertyId"), properties, "project-cairo").map((record) => record.id), ["property-a"])
+    for (const field of [fieldOf(CONTAINER_COMMAND_FORMS.issue, "propertyId"), fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "deliveryPropertyId"), fieldOf(ROUTE_COMMAND_FORMS["add-stop"], "propertyId")]) {
+      assert.deepEqual(referableRows(field, properties, "project-cairo").map((record) => record.id), ["property-a"], field.id)
+      assert.equal(field.emptyLabel, NO_SERVED_PROPERTY, field.id)
+    }
   })
 
   test("a value the form opens with that no longer qualifies stays offered, by its name", () => {
@@ -252,57 +217,4 @@ describe("a new reference's picker (#746, #748): the form's project's rows, in a
     assert.deepEqual(keptOptions(select, offered, "warehouse-gone", () => undefined), [...offered, { value: "warehouse-gone", label: "warehouse-gone" }], "its id where no row holds it")
   })
 
-  test("a refused subscription is told by what it is, never by the minute it was made", () => {
-    assert.equal(subscriptionFormSchema.pendingName, "The new subscription")
-  })
-})
-
-describe("Issue into service's subscription picker (#754)", () => {
-  const project = { projectIds: ["project-cairo"] }
-  const product = (id: string, containerType?: string) => row(id, id, "Active", { ...project, submittedValues: containerType === undefined ? {} : { containerType } })
-  const subscription = (id: string, productId: string, quantity: string) =>
-    row(id, id, "Active", { ...project, recordKind: "Subscription", facts: { Property: "City Stars Mall" }, submittedValues: { productId, quantity } })
-  const serving = (subscriptionId: string, from: string, until: string | null = null) => JSON.stringify({ asOf: "2026-12-13", periods: [{ from, until, areaIds: [], fractions: [], subscriptionId }] })
-  const bin = (id: string, containerType: string, servingAt?: string) => row(id, id, "In service", { ...project, submittedValues: { containerType, ...(servingAt === undefined ? {} : { [SERVING_KEY]: servingAt }) } })
-
-  const products = [product("product-1100", "master-1100"), product("product-any")]
-  const residual = subscription("subscription-residual", "product-1100", "2")
-  const anything = subscription("subscription-any", "product-any", "1")
-  const issuing = bin("container-240", "master-240")
-
-  test("offers only the subscriptions whose product takes the container's type, a product naming none taking any", () => {
-    const offered = issueSubscriptionOptions([residual, anything], { products, containers: [] }, issuing, "project-cairo", "2026-12-13")
-    assert.deepEqual(offered.map((option) => option.value), ["subscription-any"])
-    const big = bin("container-1100", "master-1100")
-    assert.deepEqual(issueSubscriptionOptions([residual, anything], { products, containers: [] }, big, "project-cairo", "2026-12-13").map((option) => option.value), ["subscription-residual", "subscription-any"])
-  })
-
-  test("lists a subscription holding its quantity from the first day disabled, saying why, and offers it again from the day a placement ends", () => {
-    const big = bin("container-1100", "master-1100")
-    const containers = [bin("container-a", "master-1100", serving("subscription-residual", "2026-01-01")), bin("container-b", "master-1100", serving("subscription-residual", "2026-06-01", "2027-01-01"))]
-    const [full] = issueSubscriptionOptions([residual], { products, containers }, big, "project-cairo", "2026-12-13")
-    assert.deepEqual(full, { value: "subscription-residual", label: "subscription-residual · City Stars Mall · full: 2 of 2 in service", disabled: true })
-    const [free] = issueSubscriptionOptions([residual], { products, containers }, big, "project-cairo", "2027-01-01")
-    assert.equal(free.disabled, undefined)
-  })
-
-  test("offers only the subscriptions whose product collects the fraction picked, a product naming none collecting any, and every one before a fraction is picked (#792)", () => {
-    const fractioned = (id: string, wasteFraction?: string) => row(id, id, "Active", { ...project, submittedValues: wasteFraction === undefined ? {} : { wasteFraction } })
-    const paper = subscription("subscription-paper", "product-paper", "2")
-    const either = subscription("subscription-either", "product-either", "2")
-    const read = { products: [fractioned("product-paper", "master-paper"), fractioned("product-either")], containers: [] }
-    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13", "master-residual").map((option) => option.value), ["subscription-either"])
-    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13", "master-paper").map((option) => option.value), ["subscription-paper", "subscription-either"])
-    assert.deepEqual(issueSubscriptionOptions([paper, either], read, issuing, "project-cairo", "2026-12-13").map((option) => option.value), ["subscription-paper", "subscription-either"])
-  })
-
-  test("asks for the fraction before the subscription, so the subscriptions offered follow it", () => {
-    const ids = CONTAINER_COMMAND_FORMS.issue.sections[0].fields.map((field) => field.id)
-    assert.ok(ids.indexOf("wasteFractionId") < ids.indexOf("subscriptionId"))
-  })
-
-  test("says why when none takes the container", () => {
-    const field = CONTAINER_COMMAND_FORMS.issue.sections[0].fields.find((candidate) => candidate.id === "subscriptionId")
-    assert.equal(field?.emptyLabel, NO_FITTING_SUBSCRIPTION)
-  })
 })

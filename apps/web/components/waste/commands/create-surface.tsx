@@ -25,7 +25,6 @@ export function CreateSurface({
   created,
   pickers: given,
   onCreated,
-  fills,
   fieldNotices,
 }: {
   label: string
@@ -35,12 +34,10 @@ export function CreateSurface({
   make: (values: BusinessFormValues, now: number) => BusinessRecord
   /** What the person is told once the API has taken it. */
   created: (record: BusinessRecord) => { title: string; description: string }
-  /** What else follows once the API has taken it, with the server's id for it: a module whose rows the new one changes, read again (the Products table's default price, #185; an award's first assignment, #186). */
+  /** What else follows once the API has taken it, with the server's id for it: a module whose rows the new one changes, read again (an award's first assignment, #186). */
   onCreated?: (record: BusinessRecord, serverId: string) => void
-  /** The pickers its relation fields read, where a form names rows the command surfaces' own pickers do not offer (the Price Engine's, #185). */
+  /** The pickers its relation fields read, where a form names rows the command surfaces' own pickers do not offer (the scale house's, #293). */
   pickers?: RelationPickers
-  /** What a field's new value fills in elsewhere in the form. */
-  fills?: (fieldId: string, values: BusinessFormValues) => BusinessFormValues
   /** What a field's value is worth a word about without refusing it (a vehicle in maintenance). */
   fieldNotices?: (values: BusinessFormValues) => Readonly<Record<string, FieldNotice>>
 }) {
@@ -80,7 +77,7 @@ export function CreateSurface({
         <span className="sm:hidden">Action</span>
       </Button>
       {/* A create opens with nothing to keep: a pick no longer offered — made before the project changed — is flagged, not kept. */}
-      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} submitting={saving} fills={fills} fieldNotices={fieldNotices} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
+      <BusinessRecordFormDialog schema={schema} open={open} onOpenChange={setOpen} onSubmit={submit} submitting={saving} fieldNotices={fieldNotices} relationOptions={(field, values) => pickers.options(field, values, undefined, {})} />
     </>
   )
 }

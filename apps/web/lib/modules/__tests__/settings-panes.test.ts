@@ -10,7 +10,7 @@ import { charterOf } from "../grants"
 const shown = (id: string | undefined, params: Record<string, string> = {}) => settingsAddressShown(id, params)
 const paneShown = (id: string | undefined) => shown(id).pane
 
-const RETIRED = ["ticket-types", "ticket-sla", "ticket-teams", "commercial-ticket-charges", "counting-rules", "ticket-comms", "notifications", "asset-management", "operations-setup", "finance", "pricing", "integrations", "portals"]
+const RETIRED = ["ticket-types", "ticket-sla", "ticket-teams", "counting-rules", "ticket-comms", "notifications", "asset-management", "operations-setup", "finance", "finance-invoicing", "integrations"]
 
 describe("the Settings panes", () => {
   test("Account & appearance alone is drawn without an API: every other pane's subject is kept on the API", () => {
@@ -21,11 +21,9 @@ describe("the Settings panes", () => {
     for (const [twin, landing] of [
       ["asset-management", "master-data"],
       ["operations-setup", "master-data"],
-      ["finance", "finance-invoicing"],
+      ["finance", "company"],
       ["integrations", "integrations-on-api"],
-      ["portals", "portals-on-api"],
       ["notifications", "notifications-on-api"],
-      ["pricing", "commercial-products"],
     ]) {
       assert.equal(settingsPaneOf(twin), undefined, twin)
       assert.deepEqual(shown(twin), { pane: landing, params: {} }, twin)
@@ -46,12 +44,11 @@ describe("the Settings panes", () => {
     const opened: [string, string][] = [
       ["ticket-types", "types"],
       ["ticket-sla", "deadlines"],
-      ["commercial-ticket-charges", "charges"],
       ["counting-rules", "counting-rules"],
     ]
     for (const [paneId, tab] of opened) assert.deepEqual(shown(paneId), { pane: "tickets", params: { tab } }, paneId)
     assert.deepEqual(shown("tickets"), { pane: "tickets", params: {} })
-    assert.deepEqual(settingsTabsOf("tickets").map((tab) => tab.label), ["Types", "Default teams", "Deadlines", "Charges", "Counting rules"])
+    assert.deepEqual(settingsTabsOf("tickets").map((tab) => tab.label), ["Types", "Default teams", "Deadlines", "Counting rules"])
   })
 
   test("the ticket teams' pane opens Users & roles at its Teams tab, where the teams are kept; the pane's own id opens it at its first tab", () => {
@@ -91,7 +88,7 @@ describe("the Settings nav", () => {
   test("lists each section's panes, one Notifications among them", () => {
     const labels = settingsNav("").flatMap((section) => section.panes.map((pane) => pane.label))
     assert.equal(labels.filter((label) => label === "Notifications").length, 1)
-    assert.deepEqual(settingsNav("").map((section) => section.label), ["Personal", "Organization", "Operations", "Administration", "Commercial"])
+    assert.deepEqual(settingsNav("").map((section) => section.label), ["Personal", "Organization", "Operations", "Administration"])
   })
 
   test("the search finds a pane by its terms and by what its content says, and drops the sections it finds nothing in", () => {
@@ -128,7 +125,6 @@ describe("Settings addresses", () => {
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "areas" }, "area-1"), "/settings?pane=areas&record=area-1")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "organization" }, "company-1"), "/settings?pane=company")
     assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "templates" }), "/settings?pane=tickets")
-    assert.equal(workspaceHref({ workspaceId: "configure", moduleId: "finance" }), "/settings?pane=finance-invoicing")
     assert.equal(migrateLegacyHref("/plan?module=areas&record=area-1#map"), "/settings?pane=areas&record=area-1#map")
   })
 
@@ -141,10 +137,7 @@ describe("Settings addresses", () => {
     assert.equal(workspaceHref(templates, "templates-ticket-type-1700000000000"), "/settings?pane=tickets", "a type made this session, which no API id names yet")
   })
 
-  test("the sidebar's Message templates opens its pane, and its Settings the account", () => {
-    const templates = footerItems.find((item) => item.id === "templates")
-    assert.ok(templates)
-    assert.equal(paneShown(templates.pane), "message-templates")
+  test("the sidebar's Settings opens the account", () => {
     const settings = footerItems.find((item) => item.id === "settings")
     assert.equal(paneShown(settings?.pane), "account")
   })
@@ -157,8 +150,7 @@ describe("the nav a role is listed", () => {
     assert.deepEqual(ids("dispatcher"), ["account", "notifications-on-api"])
   })
 
-  test("lists a Finance Specialist its finance, products and price lists, and the Integration Writer its integrations", () => {
-    assert.deepEqual(ids("finance-specialist"), ["account", "notifications-on-api", "tickets", "finance-invoicing", "commercial-products", "commercial-price-lists", "pickup-exception-charges"])
+  test("lists the Integration Writer its integrations", () => {
     assert.deepEqual(ids("integration-writer"), ["account", "notifications-on-api", "integrations-on-api"])
   })
 

@@ -51,7 +51,6 @@ describe("a nav item's badge", () => {
     assert.equal(navBadgeOf(itemNamed("operate"), 2), 2)
     assert.equal(navBadgeOf(itemNamed("operate"), undefined), undefined)
     assert.equal(navBadgeOf(itemNamed("resources"), 2), undefined)
-    assert.equal(navBadgeOf(itemNamed("commercial"), 2), undefined)
   })
 })
 
@@ -68,11 +67,9 @@ describe("the nav item a page is", () => {
       "/routes": ["route-studio"],
       "/fleet": ["fleet"],
       "/customers": ["customers"],
-      "/portal": ["customers"],
       "/resources": ["resources"],
       "/service-providers": ["service-providers"],
       "/service-provider-workspace/routes": ["service-providers"],
-      "/commercial": ["commercial"],
       "/improve/imports": ["improve"],
       "/performance": ["improve"],
       "/settings": [],
@@ -86,13 +83,12 @@ describe("the footer's items a role is offered", () => {
   const seeded = (key: SystemRoleKey) => SYSTEM_ROLES.find((role) => role.key === key)?.grants ?? []
   const offered = (grants: Parameters<typeof footerItemsFor>[0]) => footerItemsFor(grants).map((item) => item.label)
 
-  test("Message templates only to a role that views the message templates; Settings to everyone (#778)", () => {
-    for (const key of ["dispatcher", "fleet-manager", "route-planner"] as const) assert.deepEqual(offered(seeded(key)), ["Settings"], key)
-    for (const key of ["company-administrator", "operations-manager", "customer-service"] as const) assert.deepEqual(offered(seeded(key)), ["Settings", "Message templates"], key)
+  test("Settings to everyone, whatever the role views (#778)", () => {
+    for (const key of ["dispatcher", "company-administrator"] as const) assert.deepEqual(offered(seeded(key)), ["Settings"], key)
     assert.deepEqual(offered([]), ["Settings"], "a role that views nothing still has its own Settings")
   })
 
   test("every item where nothing holds the account back: fixture mode, or the Pilot's before /me is read", () => {
-    assert.deepEqual(offered(null), ["Settings", "Message templates"])
+    assert.deepEqual(offered(null), ["Settings"])
   })
 })

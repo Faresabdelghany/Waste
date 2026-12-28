@@ -135,8 +135,8 @@ export type JobDefinition<Data extends object = object, Context extends JobConte
    * before — an outbox kind's backlog, events emitted before the consumer
    * existed — stays for the heirs that drain it, or expires under its
    * retention. For a consumer whose effect must not reach back to news it
-   * was never meant for: a granted pause's (M11 of #293), which would pause
-   * a subscription, and change its charges, on a decision made months ago.
+   * was never meant for: the counting rules' (#547 of #544), which would open
+   * tickets on emptyings made before anyone wrote a rule.
    */
   startsFresh?: true
 }

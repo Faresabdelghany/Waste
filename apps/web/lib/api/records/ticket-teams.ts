@@ -15,7 +15,7 @@
 import type { Team, TeamCreate, TeamPatch } from "@waste/contracts/ticket-teams"
 
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { NO_ONE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/form-values"
 import { TICKET_TEAMS_MODULE } from "@/lib/data/ticket-teams"
 import { TICKET_TEAM_PREFIX } from "@/lib/modules/configure"
 

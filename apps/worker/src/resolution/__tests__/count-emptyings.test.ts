@@ -48,7 +48,7 @@ describe("the counting rules' consumer", { skip: api.skip || owner.skip }, () =>
     const glassId = testId()
     await withCompany(pool.db, companyId, async (tx) => {
       await tx.insert(wasteFraction).values({ id: glassId, companyId, key: "glass", name: "Glass" })
-      await tx.insert(team).values({ id: teamId, companyId, name: "Customer service" })
+      await tx.insert(team).values({ id: teamId, companyId, name: "Service desk" })
       // Lars works every project; Nora is of the team but works in none of them, so she is never told.
       const roleId = testId()
       const nora = testId()
@@ -113,18 +113,18 @@ describe("the counting rules' consumer", { skip: api.skip || owner.skip }, () =>
       [opened.kind, opened.ticketTypeId, opened.teamId, opened.source, opened.status, opened.priority, opened.createdBy, opened.assigneeUserAccountId, opened.dueAt],
       ["other", typeId, teamId, "counting-rule", "open", "none", null, null, null],
     )
-    assert.deepEqual(opened.links, { routeId: null, pickupId: null, containerId: null, propertyId: tenant.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null })
+    assert.deepEqual(opened.links, { routeId: null, pickupId: null, containerId: null, propertyId: tenant.properties.parkvej.id, driverId: null, parentTicketId: null })
     assert.deepEqual(opened.countedBy, { countingRuleId: rules.often, periodFrom: "2026-10-01", periodTo: "2026-11-01", count: 3 })
     assert.equal(opened.subject, "Emptied often")
     assert.equal(opened.description, '3 completed emptyings at this property in October 2026 reached the counting rule "Emptied often", whose limit is 3 a month.')
     assert.equal(opened.occurredAt, at("07:12").toISOString())
     const notices = await withCompany(pool.db, tenant.companyId, (tx) =>
       tx
-        .select({ userAccountId: message.userAccountId, purpose: message.purpose, subject: message.subject })
+        .select({ userAccountId: message.userAccountId, subject: message.subject })
         .from(message)
         .where(and(eq(message.sourceEventId, opened.id), isNotNull(message.userAccountId))),
     )
-    assert.deepEqual(notices, [{ userAccountId: tenant.officeUserId, purpose: "staff", subject: `Ticket ${opened.label} for Customer service · Emptied often` }])
+    assert.deepEqual(notices, [{ userAccountId: tenant.officeUserId, subject: `Ticket ${opened.label} for Service desk · Emptied often` }])
     assert.equal((await ticketsOf(rules.anyBin)).length, 1, "the year's rule told no one and opened no second ticket")
   })
 

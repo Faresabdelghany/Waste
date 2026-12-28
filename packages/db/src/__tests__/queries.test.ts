@@ -4,7 +4,7 @@
 // are held to the domain's functions over every value they can meet, on the
 // database; the probe is the shape of the statement drizzle renders, which a
 // mock database renders and connects to nothing. What the probe finds, row by
-// row, is resources.test.ts's and finance.test.ts's.
+// row, is resources.test.ts's and execution.test.ts's.
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 

@@ -1,9 +1,10 @@
 "use client"
 
 // Improve › Imports on the Pilot (#291 slice 12, row 20.1): a CSV file of
-// one kind — the company's Customers, or a project's Properties,
-// containers, or Agreements with their Subscriptions — previewed, then
-// committed through the API, with the outcome of every row.
+// one kind — a project's Properties or its containers, each placed at a
+// property where its row names one, the company's catalogue, a project's fleet
+// or its planning areas — previewed, then committed through the API, with the
+// outcome of every row.
 //
 // A person picks the kind and, for a project's kind, the project; may
 // download the kind's template; and chooses a file, which is read here into

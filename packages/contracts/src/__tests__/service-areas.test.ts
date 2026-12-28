@@ -40,11 +40,11 @@ const area = {
 }
 
 describe("ServiceArea", () => {
-  test("is the award on the wire: the code as the contract spells it, the legal boundary text, the two sets, and the period; no polygon, no products, no provider", () => {
+  test("is the award on the wire: the code as the contract spells it, the legal boundary text, the two sets, and the period; no polygon, no provider", () => {
     assert.deepEqual(ServiceArea.parse(area), area)
     const bare = { ...area, planningAreaIds: [], wasteFractionIds: [], notes: "Municipal facilities excluded", validTo: "2028-01-01" }
     assert.deepEqual(ServiceArea.parse(bare), bare)
-    for (const notHere of ["boundary", "serviceProviderId", "productIds", "status"]) assert.equal(notHere in ServiceArea.shape, false, notHere)
+    for (const notHere of ["boundary", "serviceProviderId", "status"]) assert.equal(notHere in ServiceArea.shape, false, notHere)
   })
 
   test("holds the code to forty characters and a letter allowed — it is not a slug — and the period to running forwards", () => {

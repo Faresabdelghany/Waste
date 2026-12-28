@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: deprecated
 date: 2026-10-24
 ---
 
 # The public door
+
+*Deprecated 2026-12-28: the public door was removed with the published project and its public pages, and nothing takes its place.*
 
 Until now every API route asked for a token, and every request ran as `wms_api` inside the company its token named (ADR-0001). The citizen-facing scenarios that the market comparison (#293) found in every comparable product are read by people who have no account and never will: the sorting guide (M1), the collection days of an address (M2) and the map of drop-off points (M3). A municipality publishes these on its own website. They need a way in without a login, and that way must not widen what any signed-in route can reach.
 

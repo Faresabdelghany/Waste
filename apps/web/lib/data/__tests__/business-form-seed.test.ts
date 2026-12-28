@@ -15,7 +15,7 @@ describe("an open form's re-seed", () => {
   })
 
   test("fills it again when it becomes a form of another kind while open", () => {
-    assert.equal(formReseeds({ open: true, schemaKey: "customers.contacts" }, { open: true, schemaKey: "route-studio.schemes" }), true)
+    assert.equal(formReseeds({ open: true, schemaKey: "customers.properties" }, { open: true, schemaKey: "route-studio.schemes" }), true)
   })
 
   test("leaves what was typed alone while the same form stays open, and fills nothing while it is closed", () => {

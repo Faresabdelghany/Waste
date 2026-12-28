@@ -25,7 +25,7 @@ import { bodyOf, clientOver, json, scripted } from "./scripted-fetch"
 const NOW = new Date("2026-10-24T20:00:00Z")
 const STAMPS = { createdAt: "2026-10-20T09:00:00.000Z", updatedAt: "2026-10-21T09:30:00.000Z" }
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const glass: WasteFraction = { id: "01a0d2a4-a280-7005-8000-000000000005", ...STAMPS, key: "glass", name: "Glass", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const metal: WasteFraction = { ...glass, id: "01a0d2a4-a280-7005-8000-000000000007", key: "metal", name: "Metal" }
 
@@ -50,7 +50,6 @@ const amager: DropOffPoint = {
   location: { type: "Point", coordinates: [12.6105, 55.6521] },
   openAlways: false,
   closedOnHolidays: true,
-  publicNote: "Husk ID.",
   status: "active",
   notes: null,
   wasteFractionIds: [glass.id, metal.id],

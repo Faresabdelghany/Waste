@@ -1,5 +1,4 @@
-// What every shared write statement repeats, once (Issue #109 part B, Issue
-// #112 part B; #109 §7.24's question — where do the shared write statements
+// What every shared write statement repeats, once (Issue #109 part B; #109 §7.24's question — where do the shared write statements
 // live once `apps/worker` exists — answered: here). The statements under this
 // directory are the ones both processes run — the API inside a request's
 // transaction, the worker inside a job's — and a statement is a function over
@@ -16,16 +15,16 @@
 //                  of each other's pair. A row that is not there locks
 //                  nothing, and the read that follows answers for it.
 //   a number     — a document numbered from one of the company's series (a
-//                  ticket, an invoice, a credit note) takes it one way
+//                  ticket, a scale ticket) takes it one way
 //                  (`nextNumber`): `update … returning` under the company's
 //                  row lock, so two documents numbered at once take turns and
 //                  a transaction that fails rolls its number back with its
 //                  rows, the series unbroken. The route's counter is
 //                  generation's to take in blocks (`nextNumbers`, #97 part
 //                  B), and the office's one at a time for an ad-hoc route
-//                  (#111). A series with no counter, an Application's or a
-//                  Service Provider Activity's, is numbered from its rows'
-//                  highest under the same lock (`nextNumberOf`).
+//                  (#111). A series with no counter, a Service Provider
+//                  Activity's, is numbered from its rows' highest under the
+//                  same lock (`nextNumberOf`).
 //   a refusal    — a rule a statement holds and the caller answers for: the
 //                  API as its 409 or 400, the worker as a failed job or a
 //                  line in its log. A statement says no by throwing the
@@ -33,8 +32,6 @@
 //                  and why — a conflict, or an invalid value at the input it
 //                  came in — and nothing of a response, since the worker has
 //                  none to put it in; the API's error handler maps it. A
-//                  statement whose refusal its callers count rather than
-//                  fail on answers it as a value instead (`queueMessage`). A
 //                  refusal the database gives — a constraint the caller
 //                  foresaw and gave a sentence to — goes through the doors
 //                  below, which read the constraint's name off the SQLSTATE
@@ -256,7 +253,7 @@ export async function nextNumber(tx: Tx, companyId: string, series: Series): Pro
 
 /**
  * The next number of a series its rows keep rather than a counter on the
- * company's row — an Application's, a Service Provider Activity's: one past
+ * company's row — a Service Provider Activity's: one past
  * the highest the company's rows hold, under the company's row lock, so two
  * numbered at once take turns, and a key share, so the company's children
  * still insert beside it.

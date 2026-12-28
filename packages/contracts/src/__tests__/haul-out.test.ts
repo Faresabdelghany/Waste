@@ -1,5 +1,5 @@
 // A transfer station's haul-out on the wire (M17 of #293): a load from one
-// station to another with its out-weighing, its receipt and its costs; the
+// station to another with its out-weighing, its receipt; the
 // commands' bodies; a station's stock; and an adjustment.
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
@@ -18,7 +18,7 @@ const STAMP = "2026-10-29T09:00:00.000Z"
 const create = { projectId: ID, fromStationId: ID, toStationId: OTHER, wasteFractionId: ID, vehicleRegistration: "CN 42 018", departedAt: STAMP, netKg: 18_400 }
 
 describe("OutboundLoad", () => {
-  test("is a project's, from a transfer station to another, with its out-weighing, the receipt read against it and its costs", () => {
+  test("is a project's, from a transfer station to another, with its out-weighing and the receipt read against it", () => {
     const load = {
       id: ID,
       ...create,
@@ -28,8 +28,6 @@ describe("OutboundLoad", () => {
       tareKg: 14_000,
       outboundTicket: "WB-2026-4410",
       receipt: { ticket: "ARC-88123", netKg: 18_100, receivedAt: STAMP, differenceKg: -300, deviationPercent: -1.6, withinTolerance: true },
-      haulCostMinor: 185_000,
-      disposalCostMinor: 920_000,
       status: "received",
       note: null,
       createdAt: STAMP,
@@ -49,15 +47,14 @@ describe("OutboundLoadCreate", () => {
     assert.deepEqual(refusal(OutboundLoadCreate.safeParse(withoutPlate)), [{ path: "vehicleRegistration", message: NAME_THE_CARRIER }])
     assert.deepEqual(refusal(OutboundLoadCreate.safeParse({ ...create, toStationId: ID })), [{ path: "toStationId", message: SAME_STATION }])
     assert.deepEqual(refusal(OutboundLoadCreate.safeParse({ ...create, grossKg: 30_000, tareKg: 14_000 })), [{ path: "netKg", message: NET_IS_GROSS_LESS_TARE }])
-    assert.equal(OutboundLoadCreate.safeParse({ ...create, haulCostMinor: -1 }).success, false)
     refusesWhatTheServerOwns(OutboundLoadCreate, create)
     assert.match(refusal(OutboundLoadCreate.safeParse({ ...create, status: "received" }))[0]!.message, /status/)
   })
 })
 
 describe("the load's commands", () => {
-  test("a patch records the costs, our ticket or the note, and nothing of the trip", () => {
-    assert.equal(OutboundLoadPatch.safeParse({ haulCostMinor: 185_000, disposalCostMinor: null }).success, true)
+  test("a patch records our ticket or the note, and nothing of the trip", () => {
+    assert.equal(OutboundLoadPatch.safeParse({ outboundTicket: "WB-2026-4411", note: null }).success, true)
     assert.equal(OutboundLoadPatch.safeParse({ netKg: 18_000 }).success, false)
     refusesAnEmptyPatch(OutboundLoadPatch)
   })

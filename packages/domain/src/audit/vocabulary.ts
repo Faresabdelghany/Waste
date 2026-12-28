@@ -35,14 +35,7 @@ export const AUDITED_TABLES = {
   service_frequency: "configure.master",
   vehicle_type: "configure.master",
   container_type_vehicle_type: "configure.master",
-  product: "commercial.products",
-  customer: "customers.contacts",
   property: "customers.properties",
-  property_party: "customers.properties",
-  property_group: "customers.groups",
-  property_group_member: "customers.groups",
-  agreement: "customers.agreements",
-  subscription: "customers.agreements",
   container: "resources.containers",
   container_service_placement: "resources.containers",
   depot: "resources.depots",
@@ -62,15 +55,10 @@ export const AUDITED_TABLES = {
   collection_group_fraction: "route-studio.schemes",
   collection_group_container_type: "route-studio.schemes",
   collection_group_container: "route-studio.schemes",
-  price_list: "commercial.price-rows",
-  price_list_row: "commercial.price-rows",
   service_area: "service-providers.service-areas",
   service_area_planning_area: "service-providers.service-areas",
   service_area_waste_fraction: "service-providers.service-areas",
   service_area_assignment: "service-providers.service-areas",
-  service_provider_price: "commercial.service-provider-prices",
-  settlement: "commercial.settlements",
-  subscription_pause: "customers.agreements",
   ticket_sla: "configure.templates",
   drop_off_point: "resources.drop-off-points",
   drop_off_point_fraction: "resources.drop-off-points",
@@ -78,15 +66,8 @@ export const AUDITED_TABLES = {
   drop_off_point_exception: "resources.drop-off-points",
   driver_absence: "fleet.drivers",
   vehicle_unavailability: "fleet.vehicles",
-  ticket_kind_product: "commercial.products",
   contaminant_code: "configure.master",
   contaminant_code_fraction: "configure.master",
-  pickup_exception_rule: "commercial.price-rows",
-  pickup_exception_rule_step: "commercial.price-rows",
-  application: "customers.applications",
-  bulky_schedule: "route-studio.schemes",
-  bulky_booking: "operate.bulky-bookings",
-  bulky_booking_item: "operate.bulky-bookings",
   route_scheme_season: "route-studio.schemes",
   service_provider_activity: "service-providers.activities",
   stock_minimum: "resources.warehouses",
@@ -96,12 +77,7 @@ export const AUDITED_TABLES = {
   ticket_team_default: "configure.templates",
   service_provider_activity_container: "service-providers.activities",
   service_provider_activity_fraction: "service-providers.activities",
-  customer_contact: "customers.contacts",
-  portal_account: "customers.citizen-portal",
-  message_template: "configure.templates",
   notification_preference: "configure.access",
-  notification_rule: "configure.templates",
-  notification_rule_area: "configure.templates",
   vehicle_maintenance_plan: "fleet.vehicles",
   maintenance_order: "fleet.vehicles",
   weighbridge_ticket: "route-studio.weighbridge",
@@ -117,15 +93,13 @@ export const AUDITED_TABLES = {
   holiday_list_holiday: "configure.calendars",
   ticket_type_action: "configure.templates",
   counting_rule: "configure.templates",
-  dunning_policy: "configure.finance",
-  dunning_step: "configure.finance",
 } as const satisfies Record<string, ModuleKey>
 export type AuditedTableName = keyof typeof AUDITED_TABLES
 
 /** What a history read naming another table is told. */
 export const NOT_AN_AUDITED_TABLE = "Not an audited table"
 
-/** A table's name as the database spells it, `role_grant`, `property_party`, as a regular expression's source; an event names its table, and its parent's, so. */
+/** A table's name as the database spells it, `role_grant`, `service_area`, as a regular expression's source; an event names its table, and its parent's, so. */
 export const TABLE_NAME_PATTERN = "^[a-z][a-z_]*$"
 export const TABLE_NAME_SHAPE = "a table's name, in the database's spelling: role_grant"
 

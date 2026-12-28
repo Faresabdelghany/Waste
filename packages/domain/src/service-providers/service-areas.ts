@@ -15,6 +15,3 @@ export const EACH_PLANNING_AREA_ONCE = eachOnceSentence("planning area")
 
 /** What a list asked for a provider's areas without a day is told. */
 export const PROVIDER_NEEDS_A_DAY = "Give validOn with serviceProviderId: a provider holds an area through an assignment valid on a day"
-
-/** What an indexation over a provider's prices naming both a provider and an award, or neither, is told. */
-export const PROVIDER_OR_AWARD = "Name either a provider or an award"

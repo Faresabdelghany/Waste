@@ -6,12 +6,12 @@ import { describe, test } from "node:test"
 
 import { duplicateSlaTarget, dueBySla, slaStateOf, slaTargetFor, slaTargetKey, type SlaTarget } from "../sla"
 
-const BULKY = "01a0d3a5-e5e0-7000-8000-000000000b01"
+const GARDEN = "01a0d3a5-e5e0-7000-8000-000000000b01"
 const targets: SlaTarget[] = [
   { kind: null, ticketTypeId: null, priority: "high", hours: 24 },
   { kind: "overflow", ticketTypeId: null, priority: "high", hours: 4 },
   { kind: null, ticketTypeId: null, priority: "low", hours: 168 },
-  { kind: null, ticketTypeId: BULKY, priority: "high", hours: 72 },
+  { kind: null, ticketTypeId: GARDEN, priority: "high", hours: 72 },
 ]
 const overflow = { kind: "overflow" as const, ticketTypeId: null }
 const complaint = { kind: "complaint" as const, ticketTypeId: null }
@@ -22,8 +22,8 @@ describe("the target a ticket is due by", () => {
   })
 
   test("a type's own target at the priority beats its kind's and every kind's; where it has none, its kind's applies (#548 of #544)", () => {
-    assert.equal(slaTargetFor(targets, { kind: "overflow", ticketTypeId: BULKY }, "high")?.hours, 72)
-    assert.equal(slaTargetFor(targets, { kind: "overflow", ticketTypeId: BULKY }, "low")?.hours, 168)
+    assert.equal(slaTargetFor(targets, { kind: "overflow", ticketTypeId: GARDEN }, "high")?.hours, 72)
+    assert.equal(slaTargetFor(targets, { kind: "overflow", ticketTypeId: GARDEN }, "low")?.hours, 168)
     assert.equal(slaTargetFor(targets, { kind: "overflow", ticketTypeId: "01a0d3a5-e5e0-7000-8000-000000000b02" }, "high")?.hours, 4)
   })
 
@@ -47,14 +47,14 @@ describe("a set of targets names a kind and a priority once", () => {
   test("the first entry repeating one before it, by its index", () => {
     assert.equal(duplicateSlaTarget(targets), undefined)
     assert.equal(duplicateSlaTarget([...targets, { kind: "overflow", ticketTypeId: null, priority: "high", hours: 8 }]), 4)
-    assert.equal(duplicateSlaTarget([...targets, { kind: null, ticketTypeId: BULKY, priority: "high", hours: 8 }]), 4)
+    assert.equal(duplicateSlaTarget([...targets, { kind: null, ticketTypeId: GARDEN, priority: "high", hours: 8 }]), 4)
     assert.equal(duplicateSlaTarget([{ kind: null, priority: "low", hours: 1 }, { kind: null, priority: "low", hours: 2 }]), 1)
   })
 
   test("a target is named by its kind or its type, every kind as the empty kind, and its priority", () => {
     assert.equal(slaTargetKey({ kind: null, priority: "high" }), "::high")
     assert.equal(slaTargetKey({ kind: "overflow", ticketTypeId: null, priority: "high" }), "overflow::high")
-    assert.equal(slaTargetKey({ kind: null, ticketTypeId: BULKY, priority: "high" }), `:${BULKY}:high`)
+    assert.equal(slaTargetKey({ kind: null, ticketTypeId: GARDEN, priority: "high" }), `:${GARDEN}:high`)
   })
 
   test("every kind and one kind at the same priority are two targets", () => {

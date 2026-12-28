@@ -79,9 +79,6 @@ export type KeyType = {
   name: string
   system: boolean
   active: boolean
-  chargeableByDefault: boolean
-  feeProduct: string
-  deposit: number
   instructions: string
   createdAt: string
   updatedAt: string

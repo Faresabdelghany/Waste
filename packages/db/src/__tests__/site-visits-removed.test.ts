@@ -1,13 +1,12 @@
 // `0132_site_visits_removed` through the migrator: each case copies a database
 // migrated to the file before it, writes the rows it needs in SQL over the
 // columns the tables had then (never through today's schema, which no longer
-// has them), and migrates to the head. The guard refuses a `visit` event that
-// is invoiced history — named by an invoice line, or undone by a reversal —
-// and a product sold per visit that something outside the feature still
-// names, and the refused migration changes nothing; with only the feature's
-// own rows present it drops the six tables and deletes what other tables held
-// of the feature, leaves every other row as it was, and a second run applies
-// nothing.
+// has them), and migrates through it. The guard refuses a `visit` event that is
+// invoiced history — named by an invoice line, or undone by a reversal — and a
+// product sold per visit that something outside the feature still names, and
+// the refused migration changes nothing; with only the feature's own rows
+// present it drops the six tables and deletes what other tables held of the
+// feature, leaves every other row as it was, and a second run applies nothing.
 import assert from "node:assert/strict"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -20,6 +19,7 @@ import { createDb, type Database } from "../client"
 import { MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../journal-check"
 import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER, migrateDatabase } from "../migrate"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
+import { migrateThrough } from "./migrate-through"
 
 const database = databaseUnderTest()
 
@@ -259,8 +259,8 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
       auditBefore = audited?.rows ?? 0
       untouchedBefore = await untouched()
       await owner.close()
-      ;({ applied } = await migrateDatabase(fresh.url))
-      ;({ applied: again } = await migrateDatabase(fresh.url))
+      ;({ applied } = await migrateThrough(fresh.url, REMOVAL))
+      ;({ applied: again } = await migrateThrough(fresh.url, REMOVAL))
       owner = createDb(fresh.url, { max: 1 })
     })
     after(async () => {
@@ -272,7 +272,7 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
       assert.ok(auditBefore >= 6, `the six tables wrote their audit rows (${auditBefore})`)
     })
 
-    test("the migrator applies it first, ahead of any later migration", () => {
+    test("the migrator applies it first", () => {
       assert.equal(applied[0], REMOVAL)
     })
 

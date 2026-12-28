@@ -1,11 +1,10 @@
 // The outbox's vocabulary (#104 §6, F2 of #574): every kind of news one
 // context writes for the others, and the aggregate each is about. The table is
-// Execution's, but its kinds are every context's — Resolution's, Finance's,
-// the Registry's, the notices', the scale house's — so they live
-// here, below all of them, and each context's own subset (`NOTIFICATION_EVENTS`,
-// Finance's and Resolution's event kinds, the customer notices' kinds) is
-// declared against `OutboxKind`, where a kind misspelt or removed fails the
-// typecheck. The database's two CHECKs read `OUTBOX_KINDS` and
+// Execution's, but its kinds are every context's — Resolution's, the
+// notices', the weight reviews', the scale house's — so they live here, below
+// all of them, and each context's own subset (`NOTIFICATION_EVENTS`,
+// Resolution's event kinds) is declared against `OutboxKind`, where a kind
+// misspelt or removed fails the typecheck. The database's two CHECKs read `OUTBOX_KINDS` and
 // `OUTBOX_AGGREGATES` in this order, so a reordering is a migration.
 //
 // A kind is about one aggregate, whose wire resource is its payload
@@ -31,14 +30,8 @@ export const OUTBOX_EVENTS = {
   "ticket-opened": "ticket",
   "ticket-completed": "ticket",
   "ticket-rejected": "ticket",
-  "invoice-issued": "invoice",
-  "settlement-closed": "settlement",
-  "application-decided": "application",
   "alert-raised": "alert",
   "ticket-assigned": "ticket",
-  "bulky-booking-booked": "bulky-booking",
-  "bulky-booking-cancelled": "bulky-booking",
-  "ticket-replied": "ticket",
   "weight-reviewed": "unload",
   "scale-ticket-completed": "scale-ticket",
   "scale-ticket-voided": "scale-ticket",

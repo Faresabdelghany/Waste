@@ -16,15 +16,15 @@ describe("a transfer station's details", () => {
     assert.equal(isTransferStation(row({ submittedValues: { locationType: "depot", transferStation: true } })), false)
   })
 
-  test("offer the projects with their clocks and currencies, the other open stations, and our vehicles of the project in service", () => {
+  test("offer the projects with their clocks, the other open stations, and our vehicles of the project in service", () => {
     const records = [
-      row({ id: "project-b", name: "Harbor", recordKind: "Project", submittedValues: { timezone: "Europe/Copenhagen", currency: "DKK" } }),
-      row({ id: "project-a", name: "Copenhagen", recordKind: "Project", submittedValues: { timezone: "Europe/Copenhagen", currency: "EUR" } }),
+      row({ id: "project-b", name: "Harbor", recordKind: "Project", submittedValues: { timezone: "Europe/Copenhagen" } }),
+      row({ id: "project-a", name: "Copenhagen", recordKind: "Project", submittedValues: { timezone: "Europe/Copenhagen" } }),
       row({ id: "company", name: "Kystbyen", recordKind: "Company" }),
     ]
     assert.deepEqual(projectChoices(records), [
-      { value: "project-a", label: "Copenhagen", timezone: "Europe/Copenhagen", currency: "EUR" },
-      { value: "project-b", label: "Harbor", timezone: "Europe/Copenhagen", currency: "DKK" },
+      { value: "project-a", label: "Copenhagen", timezone: "Europe/Copenhagen" },
+      { value: "project-b", label: "Harbor", timezone: "Europe/Copenhagen" },
     ])
     const stations = [
       row({ id: "station-omlast", name: "Omlast", submittedValues: { locationType: "unloading" } }),

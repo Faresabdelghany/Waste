@@ -1,27 +1,25 @@
 // Where a server container stands (Issue #184, slice 9b of #81) and when it
 // serves (#232). A container carries no location on the wire: its placement
-// names a subscription, the subscription a property, and the property its
-// point. So the container's record reads that chain through the store's
-// resolver — the organisation, the agreements and their subscriptions, the
+// names a property, and the property its point. So the container's record
+// reads that chain through the store's resolver — the organisation, the
 // properties and the areas, which the store reads the containers again by once
 // one of them moves — in two readings.
 //
 // The rule preview's (`SERVING_KEY`, lib/prototype/route-schemes/matching):
-// for each placement not ended by the project's day, the period it serves
-// the container in under its subscription and that subscription's agreement
-// — the three intersected, as the worker reads eligibility — with the
-// planning areas its place lies in, its fraction and its place, read on that
-// day. The preview judges a scheme on the period holding on its first
-// collection, in its own area, rather than the container's asset state.
+// for each placement not ended by the project's day, the period it serves the
+// container in, as the worker reads eligibility, with the planning areas its
+// place lies in, its fraction and its place, read on that day. The preview
+// judges a scheme on the period holding on its first collection, in its own
+// area, rather than the container's asset state.
 //
 // The map's, as the fixtures' containers carry theirs, of the placement the
 // record shows (containers.ts, `placementShown`) while it serves today, so a
-// record never shows one placement's subscription beside another's place: the
-// point as typed `latitude`/`longitude`, the name (`Property`), the `Address`,
-// the `Property type` and the `Agreement` as facts. The map places a record by
-// exactly those, and its statistics read the facts; where it lies and whether
-// it serves today the map reads from the serving, through `containerAreaRefs`
-// and `containerInService` (#232), the period the record shows marked `shown`.
+// record never shows one placement's fraction beside another's place: the
+// point as typed `latitude`/`longitude`, the name (`Property`), the `Address`
+// and the `Property type` as facts. The map places a record by exactly those,
+// and its statistics read the facts; where it lies and whether it serves today
+// the map reads from the serving, through `containerAreaRefs` and
+// `containerInService` (#232), the period the record shows marked `shown`.
 // The `Planning area` fact names every area for a person, and `planningAreaId`
 // is the first, as a fixture's carries its one. One that serves later says
 // where and from when (`Serves at`).
@@ -39,65 +37,37 @@
 import type { ContainerServicePlacement } from "@waste/contracts/containers"
 import { planningAreaGeometry } from "@/lib/prototype/map-planning/areas"
 import { pointInPolygon, type LngLat } from "@waste/domain/map-planning/geo"
-import { periodHolds, SERVING_KEY, type ServingPeriod, type ServingReading } from "@/lib/prototype/route-schemes/matching"
+import { SERVING_KEY, type ServingPeriod, type ServingReading } from "@/lib/prototype/route-schemes/matching"
 
-import { AGREEMENT_PREFIX, AGREEMENTS_MODULE, isAgreementRecord, isSubscriptionRecord, PROPERTY_PREFIX } from "@/lib/data/agreements"
 import type { BusinessRecord, ModuleLocation } from "@/lib/data/business-modules"
 import { MASTER_DATA_MODULE } from "@/lib/data/master-data"
 import { SERVES_AT_KEY } from "@/lib/data/place-services"
 import { PLANNING_AREAS_MODULE } from "@/lib/data/planning-areas"
 import { isPropertyRecord, PROPERTIES_MODULE } from "@/lib/data/properties"
-import { firstDayOut, inForceOn } from "@waste/domain/periods"
+import { inForceOn } from "@waste/domain/periods"
 
 import { type MappingContext, type Resolver } from "./adapter"
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { typed } from "@/lib/records/fields"
 import { planningAreaAdapter } from "./planning"
 import { todayIn } from "./clock"
-import { nameVia, referencedServerId } from "./references"
+import { nameVia } from "./references"
 
 /**
  * The switched modules a container's record is read through beside its own:
- * the agreements and their subscriptions, the properties, the planning areas containing it, and the master data
- * naming its fraction and type. They load before the containers; until every
+ * the properties, the planning areas containing it, and the master data naming
+ * its fraction and type. They load before the containers; until every
  * one is ready a container may stand nowhere because its place is unread, not
  * because it serves nowhere, so the preview's zero match is no evidence then
  * (lib/data/route-schemes.ts, `containersPlaced`, #207).
  */
-export const CONTAINER_PLACE_MODULES: readonly ModuleLocation[] = [AGREEMENTS_MODULE, PROPERTIES_MODULE, PLANNING_AREAS_MODULE, MASTER_DATA_MODULE]
+export const CONTAINER_PLACE_MODULES: readonly ModuleLocation[] = [PROPERTIES_MODULE, PLANNING_AREAS_MODULE, MASTER_DATA_MODULE]
 
 /** What a placed container adds to its record: facts, and typed values. */
 export type ContainerPlace = { facts: Record<string, string>; values: Record<string, string> }
 
 /** Whether a placement serves on the day: its period half-open, as the wire spells it. */
 export const servesOn = (placement: ContainerServicePlacement, day: string) => inForceOn(placement, day)
-
-/** A half-open period: its first day, and its first day out or null while open. */
-type Period = { from: string; until: string | null }
-
-/** A record's period as the web's forms spell it — its end the last day in — half-open; undefined without a first day. */
-function periodOf(record: BusinessRecord, fromKey: string, lastKey: string): Period | undefined {
-  const from = typed(record, fromKey)
-  if (from === undefined) return undefined
-  const last = typed(record, lastKey)
-  return { from, until: last === undefined ? null : firstDayOut(last) }
-}
-
-/** The days every period holds: the latest start to the earliest end; null where one is missing or they share none. */
-function shared(periods: readonly (Period | undefined)[]): Period | null {
-  const known = periods.filter((period): period is Period => period !== undefined)
-  if (known.length < periods.length) return null
-  const from = known.map((period) => period.from).sort().at(-1)
-  const until = known.flatMap((period) => (period.until === null ? [] : [period.until])).sort()[0] ?? null
-  return from === undefined || (until !== null && until <= from) ? null : { from, until }
-}
-
-/** The loaded row a web id names, held to its kind. */
-function placeRecord(webId: string | undefined, prefix: string, owns: (record: BusinessRecord) => boolean, context: MappingContext): BusinessRecord | undefined {
-  if (webId === undefined) return undefined
-  const serverId = referencedServerId(webId, prefix, context, { owns })
-  return serverId === undefined ? undefined : context.resolve.byServerId(serverId)
-}
 
 /** A loaded planning area with its boundary in force as rings: its outer ring first, then its holes. */
 type LoadedArea = { area: BusinessRecord; rings: LngLat[][] }
@@ -121,17 +91,10 @@ function contains({ rings: [outer, ...holes] }: LoadedArea, at: LngLat): boolean
   return pointInPolygon(at, outer) && !holes.some((hole) => pointInPolygon(at, hole))
 }
 
-/** A placement read through: its subscription, the subscription's agreement, its property, and the period the three share (null where they share none); undefined where a link is not loaded. */
-type Chain = { subscription: BusinessRecord; agreement: BusinessRecord; property: BusinessRecord | undefined; period: Period | null }
-
-function chainOf(placement: ContainerServicePlacement, context: MappingContext): Chain | undefined {
-  const subscription = context.resolve.byServerId(placement.subscriptionId)
-  if (subscription === undefined || !isSubscriptionRecord(subscription)) return undefined
-  const agreement = placeRecord(typed(subscription, "agreementId"), AGREEMENT_PREFIX, isAgreementRecord, context)
-  if (agreement === undefined) return undefined
-  const property = placeRecord(typed(subscription, "propertyId"), PROPERTY_PREFIX, isPropertyRecord, context)
-  const period = shared([{ from: placement.validFrom, until: placement.validTo }, periodOf(subscription, "validFrom", "validTo"), periodOf(agreement, "effectiveFrom", "effectiveTo")])
-  return { subscription, agreement, property, period }
+/** The property a placement names, held to its kind; undefined where it is not loaded. */
+function propertyOf(placement: ContainerServicePlacement, context: MappingContext): BusinessRecord | undefined {
+  const property = context.resolve.byServerId(placement.propertyId)
+  return property !== undefined && isPropertyRecord(property) ? property : undefined
 }
 
 /** A place as a person reads it: its address, with its name before it where the address does not begin with it. */
@@ -156,9 +119,8 @@ function areasAt(at: LngLat, projectWebId: string, context: MappingContext): Bus
 /**
  * Where and when a container serves, as its record carries it.
  * `SERVING_KEY`: for each of its placements not ended by the project's day,
- * the period it serves the container in under its subscription and that
- * subscription's agreement, with the planning areas its place lies in, read
- * on that day — the rule preview judges a scheme on the period that holds on
+ * the period it serves the container in, with the planning areas its place
+ * lies in, read on that day — the rule preview judges a scheme on the period that holds on
  * its first day (#232). The map's readings are the placement the record shows
  * (`shown`) while it serves today: the point, `planningAreaId` and the facts;
  * only the name for a place not yet located, and where and from when for one
@@ -176,39 +138,37 @@ export function containerPlace(
   { outOfService = false }: { outOfService?: boolean } = {},
 ): ContainerPlace {
   const day = todayIn(context, timezone)
-  // Each placement read through once: its chain, its point and its areas serve its period and, for the one shown, the map's readings.
+  // Each placement read through once: its property, its point and its areas serve its period and, for the one shown, the map's readings.
   const read = new Map(
     placements.map((placement) => {
-      const chain = chainOf(placement, context)
-      const point = chain?.property === undefined ? undefined : pointOf(chain.property)
-      return [placement.id, { chain, point, areas: point === undefined ? [] : areasAt(point.at, projectWebId, context) }] as const
+      const property = propertyOf(placement, context)
+      const point = property === undefined ? undefined : pointOf(property)
+      return [placement.id, { property, point, areas: point === undefined ? [] : areasAt(point.at, projectWebId, context) }] as const
     }),
   )
   const addressOf = (property: BusinessRecord) => typed(property, "serviceAddress")
   const periods: ServingPeriod[] = placements.flatMap((placement) => {
-    const { chain, areas } = read.get(placement.id) ?? { chain: undefined, areas: [] }
-    if (chain?.period == null || (chain.period.until !== null && chain.period.until <= day)) return []
+    if (placement.validTo !== null && placement.validTo <= day) return []
+    const { property, areas } = read.get(placement.id) ?? { property: undefined, areas: [] }
     return [
       {
-        ...chain.period,
+        from: placement.validFrom,
+        until: placement.validTo,
         areaIds: areas.map((area) => area.id),
         areaNames: areas.map((area) => area.name),
         fractions: [nameVia(context, "fraction", placement.wasteFractionId)],
-        // The subscription it serves under, by its web id: what Issue into service counts against the quantity (#754).
-        subscriptionId: chain.subscription.id,
-        ...(chain.property === undefined ? {} : { place: placeLabel(chain.property, addressOf(chain.property)) }),
+        ...(property === undefined ? {} : { place: placeLabel(property, addressOf(property)) }),
         ...(placement.id === shown?.id ? { shown: true as const } : {}),
       },
     ]
   })
   const values = { [SERVING_KEY]: JSON.stringify({ asOf: day, periods } satisfies ServingReading) }
-  const { chain, point, areas } = (shown === undefined ? undefined : read.get(shown.id)) ?? { chain: undefined, point: undefined, areas: [] }
-  if (chain?.property === undefined || chain.period === null) return { facts: {}, values }
-  const { agreement, property, period } = chain
+  const { property, point, areas } = (shown === undefined ? undefined : read.get(shown.id)) ?? { property: undefined, point: undefined, areas: [] }
+  if (shown === undefined || property === undefined) return { facts: {}, values }
   const address = addressOf(property)
-  if (!periodHolds(period, day)) {
+  if (!servesOn(shown, day)) {
     // Serving later: where and from when, for the preview's matched rows; the map's readings are today's.
-    return { facts: period.from > day ? { "Serves at": `${placeLabel(property, address)} — from ${period.from}` } : {}, values }
+    return { facts: shown.validFrom > day ? { "Serves at": `${placeLabel(property, address)} — from ${shown.validFrom}` } : {}, values }
   }
   // The place it serves at today, which the place's own details list it under (#753); none while the ledger has it out of service (#776).
   const servesAt: Record<string, string> = outOfService ? {} : { [SERVES_AT_KEY]: property.id }
@@ -220,8 +180,6 @@ export function containerPlace(
       Property: property.name,
       ...(address === undefined ? {} : { Address: address }),
       ...(kind === undefined ? {} : { "Property type": kind }),
-      // As the fixtures spell it, which the Selected area's count of active agreements reads.
-      Agreement: `${typed(agreement, "agreementNumber") ?? agreement.name} · ${agreement.status.toLowerCase()}`,
       // Every area it lies in, for a person to read; the map's readers read the serving's ids and names (`containerAreaRefs`, #232).
       ...(areas.length === 0 ? {} : { "Planning area": areas.map((area) => area.name).join(" · ") }),
     },

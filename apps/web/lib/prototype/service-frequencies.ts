@@ -1,5 +1,5 @@
 // A record's promised service frequency (issue #20): the catalogue's
-// definition a container or product names (@waste/fixtures/service-frequencies),
+// definition a container names (@waste/fixtures/service-frequencies),
 // resolved from whatever shape the record stores it in, and the promise the
 // scheme reconciliation (@waste/domain/planning/frequency-reconciliation)
 // reads off a container, which a container read from the API names by rate.

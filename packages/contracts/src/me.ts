@@ -8,8 +8,8 @@
 // the Service Provider it belongs to or null, and the active driver profile
 // bound to it or null (Issue #150).
 //
-// Summaries, not resources: a project is its id, its name, and the clock, the
-// currency and the calendar (its weekend, and its holiday list with the days
+// Summaries, not resources: a project is its id, its name, and the clock
+// and the calendar (its weekend, and its holiday list with the days
 // it rests on, #777) a role that does not view the organisation nor the
 // holiday lists reads its rows and previews its schemes on;
 // the full Project is `organisation.ts`'s, the full User and Role are
@@ -21,7 +21,7 @@
 // is cached server-side.
 import * as z from "zod"
 
-import { Currency, Timezone } from "./codes"
+import { Timezone } from "./codes"
 import { Id } from "./ids"
 import { HolidayListHoliday } from "./holiday-lists"
 import { Grant } from "./permissions"
@@ -70,7 +70,6 @@ const MeProject = z.object({
   id: Id,
   name: Label,
   timezone: Timezone,
-  currency: Currency,
   /** The days the project rests on, as `Project.weekend`. */
   weekend: ServiceDays,
   /** The holiday list it rests on; null is no list, and then it rests on its weekend only. */

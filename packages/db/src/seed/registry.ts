@@ -1,5 +1,5 @@
 // The Registry's demo rows (2026-09-25): what `pnpm db:seed` writes into the
-// fifteen tables of Issue #78. They were derived from the web prototype's
+// Registry's tables (Issue #78). They were derived from the web prototype's
 // fixtures, which went once these modules read the API alone: the seed is the
 // demo tenant's one source, and local development and e2e read it through the
 // API.
@@ -10,16 +10,15 @@
 // arithmetic.
 // `__tests__/seed-registry-generator.test.ts` holds these rows to it.
 // REGISTRY_IDS keys every row by the prototype's record id (`asset-82014`,
-// `property-seed-101`, `AGR-2408`).
+// `property-seed-101`).
 //
 // Where a fixture value is read into a column it does not spell exactly, the
 // rule is written beside the table it applies to, and every such rule is
 // listed in the pull request that added it. The ones that shape the picture:
 //
-//   Scope. Waste fractions, container types and customers are the company's;
-//   everything else is a project's. The prototype scopes its products and
-//   frequencies to Copenhagen Central AND Harbor Commercial, so both carry a
-//   row per product and per cadence; Cairo Operations has no Registry
+//   Scope. Waste fractions and container types are the company's; everything
+//   else is a project's. The prototype scopes its frequencies to Copenhagen
+//   Central AND Harbor Commercial, so both carry a row per cadence; Cairo Operations has no Registry
 //   fixture and gets nothing here.
 //
 //   Statuses and kinds. A closed list here is
@@ -30,57 +29,17 @@
 //   fact that names it is its container BIN-44831's "Property type:
 //   Commercial", so it is `commercial`. Every other status maps by name.
 //
-//   Parties. A property's Owner and Payer facts become `property_party` rows
-//   on a Customer of that name; an Owner of `Private` is a person Customer of
-//   this property's own (`Private owner · Ryesgade 31`), since a person has
-//   no natural key and the prototype names none, and a Payer of `Municipal
-//   payer` is one organisation, Københavns Kommune. Harbor Offices ApS is the
-//   `tenant` of Dock 4 (Harbor Properties owns it) and its payer is
-//   unconfirmed, so there is no payer row. Mikkel Sørensen is the
-//   `service-contact` of every Østerbro East property, the portfolio the
-//   prototype makes him the contact of.
-//
-//   Agreements. The two fixture agreements, AGR-2408 and AGR-2512, plus the
-//   ones the prototype names by number and nowhere else: AGR-2188 on
-//   Sundbyvej 91 (BIN-44831's) and AGR-2600 to AGR-2649, one per seeded
-//   property, active from 2026-01-01 except a Prospect's, which is a draft
-//   from 2026-10-01. AGR-2512 has no start date in the fixture ("Start date
-//   pending"); its container's agreement "starts next month" with a first
-//   collection on 3 Sep 2026, so it runs from 2026-09-01, still a draft. Its
-//   payer is unconfirmed in the fixture, and `payer_customer_id` is NOT NULL,
-//   so the payer is the customer until one is confirmed — the rule every
-//   agreement here follows unless the fixture names another payer. Every
-//   agreement is billed monthly in DKK. AGR-2331 (Nørrebrogade 144) and
-//   AGR-1844 (Vesterbrogade 72) are not here: their properties are not
-//   fixture properties.
-//
-//   Placements. A placement serves a subscription, and a subscription is a
-//   product at a place; the prototype's catalogue has a container-collection
-//   product for residual waste, for cardboard (its fraction is labelled
-//   "Paper & cardboard", so paper too) and for glass, and none for organic,
-//   plastic, metal, mixed or wastewater. A container in service whose fraction
-//   one of those products collects is placed under it at its property, in the
-//   agreement the prototype names, and held to the rules an issue into
-//   service is (#754, #792, #797): the placement serves the fraction its
-//   product collects, so a Paper container is placed for Cardboard, the one
-//   fraction "Paper & cardboard" can name, and the container is of the type
-//   its product names — a 240 L bin under the 240 L residual product, a
-//   660 L bin under the cardboard one, an igloo under the glass one —
-//   whatever type the fixture's rotation gives it. The rule is the seed's,
-//   so a database seeded before it has its rows corrected in place, on the
-//   same ids. A container of any other fraction is seeded and stands unplaced — BIN-82014
-//   at Parkvej 18 among them, since no organic product exists — as does one
-//   in storage, in transit, ended, or at a property that is not a fixture
-//   (BIN-66420). The subscription's quantity is the number of containers
-//   placed under it, at least one; AGR-2408 also carries the residual and the
-//   paper subscription its description names, with nothing placed under them.
-//   A subscription runs for its agreement's period, and a placement inside its
-//   subscription's: from the subscription's start, or from 2026-10-01 for a
-//   container the prototype marks Future, to the subscription's end — the
-//   containment the API refuses to break (routes/periods.ts), held here when
-//   the rows are built. A placement whose cadence equals the product's default
-//   carries null, since the effective cadence is read through `coalesce`, and
-//   one whose cadence differs carries its own.
+//   Placements. The demo office has placed its residual, paper, cardboard and
+//   glass containers (`PLACED_AS`): each in service stands at its property
+//   from 2026-01-01, or from the day its record says it is installed, open
+//   ended, with the fraction it takes and how often it is emptied. Paper is
+//   placed as Cardboard, the one fraction the prototype's "Paper & cardboard"
+//   can name, and a placed container is of the type its fraction is collected
+//   in — a 240 L bin for residual, a 660 L bin for cardboard, an igloo for
+//   glass — whatever type the fixture's rotation gives it. A container of any
+//   other fraction is seeded and stands unplaced, BIN-82014 among them, so the
+//   demo has containers to place; so does one in storage, in transit, ended,
+//   or at a property that is not a fixture (BIN-66420).
 //
 //   Points. A property on a gazetteer street is located where the map places
 //   it: `knownAddressLocation` from @waste/fixtures over its FIXTURE_GAZETTEER,
@@ -91,16 +50,6 @@
 //   with the container's Property fact, "Harbor Offices", as the seed — not
 //   the property's name.
 //
-//   Members. The fixtures name member counts, not members, so a membership
-//   follows a rule the fixture states, over the properties of the group's
-//   own project: Østerbro East Portfolio gathers the properties Østerbro
-//   Housing owns; Valby Organic Service Group the properties in 2500 Valby.
-//
-//   Invoicing (Issue #156). A product carries its fixture's Invoice name and
-//   Invoice code and its VAT, 25 % on every one, in both projects: the three
-//   columns migration 0010 gave the product, which Finance & Contracting's
-//   billable events read. Its prices are Finance's rows (finance.ts).
-//
 //   Map places (Issue #156). A container's Planning area, Address and
 //   Property facts are copied as where the prototype's map places it
 //   (`mapped`): no Registry column holds them — a container carries no
@@ -108,27 +57,15 @@
 //   boundary around them (planning.ts).
 //
 //   Left out, having no column: a property's PropertyID (P-88014) — its
-//   Property number (CPH-001882) is the `registry_id` — an agreement's
-//   Template and PriceList, a product's price (a Price List's row, Finance's),
-//   a container's calendar and route scheme (Planning's
-//   and Resources' own rows say those), and every metric and free-text count
-//   ("24 records", "118 properties").
+//   Property number (CPH-001882) is the `registry_id` — a container's calendar
+//   and route scheme (Planning's and Resources' own rows say those), and every
+//   metric and free-text count ("24 records", "118 properties").
 //
 // Every reference from one row to another goes through `required` or
 // `requiredSpec`, so a key misspelled here is this file's own sentence and
 // not a 23502 from the database or a TypeError from a Map.
 import type { Point } from "@waste/contracts/geojson"
-import type {
-  AgreementStatus,
-  ContainerOwnership,
-  CustomerKind,
-  ProductKind,
-  ProductStatus,
-  ProductUnit,
-  PropertyKind,
-  PropertyPartyRole,
-  PropertyStatus,
-} from "@waste/domain/registry/vocabulary"
+import type { ContainerOwnership, PropertyKind, PropertyStatus } from "@waste/domain/registry/vocabulary"
 import { FIXTURE_GAZETTEER } from "@waste/fixtures/gazetteer"
 import { knownAddressLocation } from "@waste/fixtures/positions"
 import {
@@ -145,24 +82,17 @@ import { SERVICE_FREQUENCIES, type ServiceFrequencyId } from "@waste/fixtures/se
 import type { FixtureContainerType } from "@waste/fixtures/taxonomy"
 
 import type { Tx } from "../client"
-import { agreement, subscription } from "../schema/agreements"
-import { containerType, product, serviceFrequency, wasteFraction } from "../schema/catalogue"
+import { containerType, serviceFrequency, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import {
-  customer,
-  property,
-  propertyGroup,
-  propertyGroupMember,
-  propertyParty,
-} from "../schema/customers"
+import { property } from "../schema/properties"
 import { counted, DEMO_COMPANY_ID, DEMO_PROJECT_IDS, keyed, required, type DemoKind } from "./ids"
-import { fillWhereMissing, upsertOwned } from "./upsert"
+import { upsertOwned } from "./upsert"
 
 const COMPANY_ID = DEMO_COMPANY_ID
 
 /** The projects the Registry fixtures scope to; Cairo Operations has none. */
 const REGISTRY_PROJECTS = ["copenhagen", "harbor"] as const
-/** A project the catalogue, and so a product or a price list, is in. */
+/** A project the catalogue is in. */
 export type RegistryProject = (typeof REGISTRY_PROJECTS)[number]
 const projectIdOf = (project: RegistryProject): string => DEMO_PROJECT_IDS[project]
 
@@ -216,129 +146,17 @@ type ContainerTypeKey = (typeof CONTAINER_TYPES)[number][0]
 /** A container type's key by the name the taxonomy spells it in: `Two-wheel bin · 240 L` is `two-wheel-240`. */
 export const CONTAINER_TYPE_KEYS: Readonly<Record<string, ContainerTypeKey>> = Object.fromEntries(CONTAINER_TYPES.map(([key, name]) => [name, key]))
 
-// The seven `commercial.products` fixtures, one row per project. Container
-// types are read from the fixture's own label: "240L bin" is the 240 L
-// two-wheel bin, "660L container" the 660 L four-wheel bin, and "Igloo 3m³",
-// which the type vocabulary does not have, the 2,500 L igloo. "Paper &
-// cardboard" is the cardboard fraction. Only the residual product names a
-// cadence in the fixture.
-type ProductSpec = {
-  key: string
-  name: string
-  kind: ProductKind
-  status: ProductStatus
-  unit: ProductUnit
-  containerType: ContainerTypeKey | null
-  wasteFraction: WasteFractionKey | null
-  serviceFrequency: ServiceFrequencyId | null
-  invoiceName: string
-  invoiceCode: string
-  vatPercent: number
-}
-const PRODUCTS: readonly ProductSpec[] = [
-  {
-    key: "product-res-240",
-    name: "Residual waste · 240L bin",
-    kind: "container-collection",
-    status: "active",
-    unit: "pickup",
-    containerType: "two-wheel-240",
-    wasteFraction: "residual",
-    serviceFrequency: "freq-every-2-weeks",
-    invoiceName: "Residual waste collection 240L",
-    invoiceCode: "RES-240",
-    vatPercent: 25,
-  },
-  {
-    key: "product-card-660",
-    name: "Cardboard · 660L container",
-    kind: "container-collection",
-    status: "active",
-    unit: "pickup",
-    containerType: "four-wheel-660",
-    wasteFraction: "cardboard",
-    serviceFrequency: null,
-    invoiceName: "Cardboard collection 660L",
-    invoiceCode: "CRD-660",
-    vatPercent: 25,
-  },
-  {
-    key: "product-glass-igloo",
-    name: "Glass igloo emptying",
-    kind: "container-collection",
-    status: "active",
-    unit: "pickup",
-    containerType: "igloo-2500",
-    wasteFraction: "glass",
-    serviceFrequency: null,
-    invoiceName: "Glass igloo emptying",
-    invoiceCode: "GLS-IGL",
-    vatPercent: 25,
-  },
-  {
-    key: "product-clean-monthly",
-    name: "Bin cleaning · monthly",
-    kind: "recurring-service",
-    status: "active",
-    unit: "month",
-    containerType: null,
-    wasteFraction: null,
-    serviceFrequency: null,
-    invoiceName: "Bin cleaning subscription",
-    invoiceCode: "SRV-CLN",
-    vatPercent: 25,
-  },
-  {
-    key: "product-bulky",
-    name: "Bulky waste pickup",
-    kind: "additional-service",
-    status: "active",
-    unit: "job",
-    containerType: null,
-    wasteFraction: null,
-    serviceFrequency: null,
-    invoiceName: "Bulky waste pickup",
-    invoiceCode: "SRV-BLK",
-    vatPercent: 25,
-  },
-  {
-    key: "product-bagtag",
-    name: "Extra bag tag",
-    kind: "additional-service",
-    status: "active",
-    unit: "job",
-    containerType: null,
-    wasteFraction: "residual",
-    serviceFrequency: null,
-    invoiceName: "Extra bag tag",
-    invoiceCode: "SRV-TAG",
-    vatPercent: 25,
-  },
-  {
-    key: "product-xmas",
-    name: "Christmas tree collection",
-    kind: "additional-service",
-    status: "draft",
-    unit: "job",
-    containerType: null,
-    wasteFraction: "organic",
-    serviceFrequency: null,
-    invoiceName: "Christmas tree collection",
-    invoiceCode: "SRV-XMS",
-    vatPercent: 25,
-  },
-]
-
 /**
- * The product a container of a fraction is placed under. A fraction absent
- * here has no product, and its containers stand unplaced by design — the one
- * lookup in this file whose miss is a meaning and not a mistake.
+ * What a container of a fraction is placed as: the fraction its placement
+ * names and the type it is. A fraction absent here is not placed, and its
+ * containers stand unplaced by design — the one lookup in this file whose miss
+ * is a meaning and not a mistake.
  */
-const PRODUCT_BY_FRACTION: Partial<Record<WasteFractionKey, string>> = {
-  residual: "product-res-240",
-  paper: "product-card-660",
-  cardboard: "product-card-660",
-  glass: "product-glass-igloo",
+const PLACED_AS: Partial<Record<WasteFractionKey, { fraction: WasteFractionKey; containerType: ContainerTypeKey }>> = {
+  residual: { fraction: "residual", containerType: "two-wheel-240" },
+  paper: { fraction: "cardboard", containerType: "four-wheel-660" },
+  cardboard: { fraction: "cardboard", containerType: "four-wheel-660" },
+  glass: { fraction: "glass", containerType: "igloo-2500" },
 }
 
 const round6 = (value: number): number => Math.round(value * 1e6) / 1e6
@@ -348,50 +166,6 @@ function placedAt(address: string, seed: string): Point | null {
   const at = knownAddressLocation(address, FIXTURE_GAZETTEER, seed)
   return at ? { type: "Point", coordinates: [round6(at.lng), round6(at.lat)] } : null
 }
-
-// The explicit customers of `customers.contacts`. A CVR the fixture spells
-// with its country ("DK-38112009") is stored as the number. The organisations
-// the property fixtures name only as Owner or Payer follow, with a name and a
-// billing address; "Municipal payer" is Københavns Kommune. Every customer has
-// a billing address, since an invoice is not issued without the buyer's
-// (@waste/domain/finance/invoice-addresses): a demo tenant whose payers had
-// none would bill nothing. It is filled only where a customer has none, so a
-// person's edit stands across seed runs (`fillWhereMissing`).
-type CustomerSpec = {
-  key: string
-  kind: CustomerKind
-  name: string
-  registrationNumber?: string
-  email?: string
-  phone?: string
-  billingAddress?: string
-}
-const EXPLICIT_CUSTOMERS: readonly CustomerSpec[] = [
-  { key: "contact-mikkel", kind: "person", name: "Mikkel Sørensen", email: "mikkel.sorensen@example.dk", phone: "+45 20 11 88 04", billingAddress: "Ryesgade 14, 2. th.\n2200 København N" },
-  { key: "company-osterbro-housing", kind: "organisation", name: "Østerbro Housing", registrationNumber: "38112009", email: "service@osterbro-housing.example", billingAddress: "Østerbrogade 102\n2100 København Ø" },
-  { key: "company-harbor", kind: "organisation", name: "Harbor Offices ApS", registrationNumber: "43881209", billingAddress: "Dock 1, Nordhavn" },
-  { key: "customer-kab-bolig", kind: "organisation", name: "KAB Bolig", billingAddress: "Studiestræde 38\n1455 København K" },
-  { key: "customer-jeudan", kind: "organisation", name: "Jeudan A/S", billingAddress: "Bredgade 30\n1260 København K" },
-  { key: "customer-deas", kind: "organisation", name: "DEAS Ejendomme", billingAddress: "Dirch Passers Allé 76\n2000 Frederiksberg" },
-  { key: "customer-by-og-havn", kind: "organisation", name: "By & Havn", billingAddress: "Nordre Toldbod 7\n1259 København K" },
-  { key: "customer-harbor-properties", kind: "organisation", name: "Harbor Properties", billingAddress: "Dock 2, Nordhavn" },
-  { key: "customer-amager-district", kind: "organisation", name: "Amager District", billingAddress: "Amagerbrogade 150\n2300 København S" },
-  { key: "customer-municipality", kind: "organisation", name: "Københavns Kommune", billingAddress: "Københavns Rådhus, Rådhuspladsen 1\n1599 København V" },
-]
-
-/** The Owner and Payer labels the property fixtures use, on the customers above. `Private` is resolved per property. */
-const CUSTOMER_BY_LABEL: Readonly<Record<string, string>> = {
-  "Østerbro Housing": "company-osterbro-housing",
-  "Harbor Offices ApS": "company-harbor",
-  "KAB Bolig": "customer-kab-bolig",
-  "Jeudan A/S": "customer-jeudan",
-  "DEAS Ejendomme": "customer-deas",
-  "By & Havn": "customer-by-og-havn",
-  "Harbor Properties": "customer-harbor-properties",
-  "Amager District": "customer-amager-district",
-  "Municipal payer": "customer-municipality",
-}
-const PRIVATE = "Private"
 
 type PropertySpec = {
   key: string
@@ -404,12 +178,6 @@ type PropertySpec = {
   kind: PropertyKind
   status: PropertyStatus
   notes: string | null
-  /** A fixture label: a customer's name, or `Private`. */
-  owner: string
-  /** A fixture label, or null when the payer is unconfirmed. */
-  payer: string | null
-  /** A customer key: who occupies it, where that is not the owner. */
-  tenant?: string
 }
 
 const PARKVEJ_18: PropertySpec = {
@@ -421,11 +189,9 @@ const PARKVEJ_18: PropertySpec = {
   kind: "residential",
   status: "active",
   notes: "Multi-unit residential property with locked-yard access and organic, paper, and residual services.",
-  owner: "Østerbro Housing",
-  payer: "Østerbro Housing",
 }
 
-// A Prospect: not served yet, so `inactive`, its payer unconfirmed. Placed by
+// A Prospect: not served yet, so `inactive`. Placed by
 // BIN-77104's Address and Property facts, since "Dock 4, Nordhavn" is on no
 // gazetteer street.
 const DOCK_4: PropertySpec = {
@@ -437,10 +203,7 @@ const DOCK_4: PropertySpec = {
   registryId: "CPH-004201",
   kind: "commercial",
   status: "inactive",
-  notes: "Commercial property awaiting payer confirmation and container capacity review.",
-  owner: "Harbor Properties",
-  payer: null,
-  tenant: "company-harbor",
+  notes: "Commercial property awaiting container capacity review.",
 }
 
 // A Data issue in the prototype: still served, so `active`. Its record names
@@ -454,8 +217,6 @@ const SUNDBYVEJ_91: PropertySpec = {
   kind: "commercial",
   status: "active",
   notes: "Registry synchronization found a duplicate service address and conflicting building identifier.",
-  owner: PRIVATE,
-  payer: "Amager District",
 }
 
 const EXPLICIT_PROPERTIES: readonly PropertySpec[] = [PARKVEJ_18, DOCK_4, SUNDBYVEJ_91]
@@ -485,112 +246,22 @@ function seededPropertySpec(index: number): PropertySpec {
     kind: SEEDED_PROPERTY_KINDS[seeded.propertyType],
     status: SEEDED_PROPERTY_STATUSES[seeded.status],
     notes: null,
-    owner: seeded.owner,
-    payer: seeded.payer,
   }
 }
 
-/** The first day every seeded party holds its role (#374): the seeded agreements' year. */
-const PARTIES_FROM = "2026-01-01"
-
 const PROPERTIES: readonly PropertySpec[] = [...EXPLICIT_PROPERTIES, ...Array.from({ length: SEEDED_PROPERTY_COUNT }, (_, index) => seededPropertySpec(index))]
-const SEEDED_PROPERTIES: readonly PropertySpec[] = PROPERTIES.slice(EXPLICIT_PROPERTIES.length)
 
-/** The person a `Private` owner is: one Customer per privately owned property. */
-const privateOwnerKey = (propertySpec: PropertySpec): string => `owner-${propertySpec.key}`
-
-function customerKeyOf(label: string, of: PropertySpec): string {
-  if (label === PRIVATE) return privateOwnerKey(of)
-  const key = CUSTOMER_BY_LABEL[label]
-  if (!key) throw new Error(`registry seed: no customer is named ${label} (on ${of.key})`)
-  return key
-}
-
-const CUSTOMERS: readonly CustomerSpec[] = [
-  ...EXPLICIT_CUSTOMERS,
-  ...PROPERTIES.filter((spec) => spec.owner === PRIVATE).map(
-    // A household is billed at the home it owns: the property's address is its billing address.
-    (spec): CustomerSpec => ({ key: privateOwnerKey(spec), kind: "person", name: `Private owner · ${spec.name}`, billingAddress: spec.address }),
-  ),
-]
-
-/** A group: its rule for the properties of its own project. */
-type Gathering = { project: RegistryProject; members: (spec: PropertySpec) => boolean }
-
-const memberOf = (gathering: Gathering, spec: PropertySpec): boolean => spec.project === gathering.project && gathering.members(spec)
-
-type GroupSpec = Gathering & {
-  key: string
-  name: string
-  purpose: (typeof propertyGroup.$inferInsert)["purpose"]
-  responsibleCustomer: string | null
-  status: (typeof propertyGroup.$inferInsert)["status"]
-}
-const OSTERBRO_EAST: GroupSpec = {
-  key: "group-osterbro-east",
-  project: "copenhagen",
-  name: "Østerbro East Portfolio",
-  purpose: "administration",
-  responsibleCustomer: "company-osterbro-housing",
-  status: "active",
-  members: (spec) => spec.owner === "Østerbro Housing",
-}
-const VALBY_ORGANIC: GroupSpec = {
-  key: "group-valby-organic",
-  project: "copenhagen",
-  name: "Valby Organic Service Group",
-  purpose: "service",
-  responsibleCustomer: null,
-  status: "active",
-  members: (spec) => spec.address.endsWith("2500 Valby"),
-}
-const GROUPS: readonly GroupSpec[] = [OSTERBRO_EAST, VALBY_ORGANIC]
-
-type AgreementSpec = {
-  number: string
-  project: RegistryProject
-  customer: string
-  payer: string
-  status: AgreementStatus
-  validFrom: string
-  validTo: string | null
-}
-const AGREEMENTS: readonly AgreementSpec[] = [
-  // "1 Jan–31 Dec 2026": the end is the first day out of force.
-  { number: "AGR-2408", project: "copenhagen", customer: "company-osterbro-housing", payer: "company-osterbro-housing", status: "active", validFrom: "2026-01-01", validTo: "2027-01-01" },
-  // "Payer unconfirmed" in the fixture: `payer_customer_id` is NOT NULL, so
-  // the payer is the customer until one is confirmed.
-  { number: "AGR-2512", project: "harbor", customer: "company-harbor", payer: "company-harbor", status: "draft", validFrom: "2026-09-01", validTo: null },
-  { number: "AGR-2188", project: "copenhagen", customer: privateOwnerKey(SUNDBYVEJ_91), payer: "customer-amager-district", status: "active", validFrom: "2026-01-01", validTo: null },
-  // One per seeded property, from its "Agreement AGR-n" fact; the property's
-  // owner is the customer and its payer the payer.
-  ...SEEDED_PROPERTIES.map((spec, index): AgreementSpec => {
-    const { agreementNumber, status } = seededProperty(index)
-    return {
-      number: agreementNumber,
-      project: spec.project,
-      customer: customerKeyOf(spec.owner, spec),
-      payer: customerKeyOf(spec.payer ?? spec.owner, spec),
-      status: status === "Prospect" ? "draft" : "active",
-      validFrom: status === "Prospect" ? "2026-10-01" : "2026-01-01",
-      validTo: null,
-    }
-  }),
-]
-
-/** The subscriptions a fixture agreement names without a container under them. */
-const EXPLICIT_SUBSCRIPTIONS: readonly { agreement: string; product: string; property: string }[] = [
-  { agreement: "AGR-2408", product: "product-res-240", property: PARKVEJ_18.key },
-  { agreement: "AGR-2408", product: "product-card-660", property: PARKVEJ_18.key },
-]
+/** The first day a seeded container stands at its property, unless its record says a later one. */
+const PLACED_FROM = "2026-01-01"
+/** The first day of a container the prototype marks Future, and of one at a Prospect. */
+const FUTURE_PLACEMENT_FROM = "2026-10-01"
 
 type StandsSpec = {
   property: string
-  agreement: string
   fraction: WasteFractionKey
   frequency: ServiceFrequencyId | null
-  /** The prototype's Future: installed for a placement that starts later. */
-  future?: boolean
+  /** The first day it stands there. */
+  from: string
 }
 /**
  * Where the prototype's map places a container, and the planning area its
@@ -626,20 +297,20 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     rfid: "E2003412",
     serialNumber: "OTTO-24-82014",
     ownership: "company",
-    stands: { property: PARKVEJ_18.key, agreement: "AGR-2408", fraction: "organic", frequency: "freq-every-2-weeks" },
+    stands: { property: PARKVEJ_18.key, fraction: "organic", frequency: "freq-every-2-weeks", from: PLACED_FROM },
     mapped: { area: "area-osterbro-contract", address: "Parkvej 18, 2100 Copenhagen Ø", seed: "Parkvej 18" },
   },
   {
     key: "asset-44831",
     project: "copenhagen",
     label: "BIN-44831",
-    // Under the glass igloo product, so an igloo (#797); the fixture's 1,100 L bin was not one the product collects.
+    // Glass is collected in an igloo (`PLACED_AS`), not in the fixture's 1,100 L bin.
     containerType: "igloo-2500",
     barcode: "WH44831",
     rfid: null,
     serialNumber: "SULO-22-44831",
     ownership: "customer",
-    stands: { property: SUNDBYVEJ_91.key, agreement: "AGR-2188", fraction: "glass", frequency: "freq-monthly" },
+    stands: { property: SUNDBYVEJ_91.key, fraction: "glass", frequency: "freq-monthly", from: PLACED_FROM },
     mapped: { area: "area-amager-1", address: "Sundbyvej 91, 2300 Copenhagen S", seed: "Sundbyvej 91" },
   },
   {
@@ -658,13 +329,13 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
     key: "asset-77104",
     project: "harbor",
     label: "BIN-77104",
-    // Under the 660 L cardboard product, so a 660 L bin (#797); the fixture's 1,100 L bin was not one the product collects.
+    // Cardboard is collected in a 660 L bin (`PLACED_AS`), not in the fixture's 1,100 L one.
     containerType: "four-wheel-660",
     barcode: "WH77104",
     rfid: "E20077104",
     serialNumber: "SULO-26-77104",
     ownership: "company",
-    stands: { property: DOCK_4.key, agreement: "AGR-2512", fraction: "cardboard", frequency: "freq-weekly" },
+    stands: { property: DOCK_4.key, fraction: "cardboard", frequency: "freq-weekly", from: "2026-09-01" },
     mapped: { area: "area-harbor-1", address: "Harbor Offices, Dock 4", seed: "Harbor Offices" },
   },
   {
@@ -708,10 +379,10 @@ const EXPLICIT_CONTAINERS: readonly ContainerSpec[] = [
 ]
 
 // The seeded containers, read from @waste/fixtures' generator: the property
-// it stands at and that property's agreement, its fraction and type found by
-// the names the catalogue above spells, its ownership, its frequency promise,
-// whether the prototype's status cycle puts it in storage (unplaced, off the
-// map) or in the future, and, in service, the planning area it files under
+// it stands at, its fraction and type found by the names the catalogue above
+// spells, its ownership, its frequency promise, whether the prototype's status
+// cycle puts it in storage (unplaced, off the map) or in the future, and, in
+// service, the planning area it files under
 // and the address the map places it at, its property's.
 const SEEDED_OWNERSHIPS = {
   "Company owned": "company",
@@ -730,16 +401,9 @@ function containerTypeKeyNamed(name: string): ContainerTypeKey {
   return key
 }
 
-/**
- * The type a seeded container is seeded as: its product's, where it stands
- * placed under a product that names one (#754, #797), and otherwise the type
- * the fixture's rotation gives it.
- */
-function seededContainerTypeOf(seeded: SeededContainer): ContainerTypeKey {
-  const productKey = seeded.inService ? PRODUCT_BY_FRACTION[wasteFractionKeyNamed(seeded.fraction)] : undefined
-  const named = productKey ? PRODUCTS.find((spec) => spec.key === productKey)?.containerType : null
-  return named ?? containerTypeKeyNamed(seeded.containerType)
-}
+/** The type a seeded container is seeded as: the one its fraction is placed in, where it stands placed, and otherwise the type the fixture's rotation gives it. */
+const seededContainerTypeOf = (seeded: SeededContainer): ContainerTypeKey =>
+  (seeded.inService ? PLACED_AS[wasteFractionKeyNamed(seeded.fraction)]?.containerType : undefined) ?? containerTypeKeyNamed(seeded.containerType)
 
 function seededContainerSpec(index: number): ContainerSpec {
   const seeded = seededContainer(index)
@@ -756,10 +420,9 @@ function seededContainerSpec(index: number): ContainerSpec {
     stands: seeded.inService
       ? {
           property: standsAt.recordId,
-          agreement: standsAt.agreementNumber,
           fraction: wasteFractionKeyNamed(seeded.fraction),
           frequency: seeded.serviceFrequencyId,
-          future: seeded.status === "Future",
+          from: seeded.status === "Future" || standsAt.status === "Prospect" ? FUTURE_PLACEMENT_FROM : PLACED_FROM,
         }
       : null,
     mapped: seeded.planningArea ? { area: seeded.planningArea.id, address: standsAt.address, seed: standsAt.name } : null,
@@ -768,8 +431,6 @@ function seededContainerSpec(index: number): ContainerSpec {
 
 const CONTAINERS: readonly ContainerSpec[] = [...EXPLICIT_CONTAINERS, ...Array.from({ length: SEEDED_CONTAINER_COUNT }, (_, index) => seededContainerSpec(index))]
 
-const FUTURE_PLACEMENT_FROM = "2026-10-01"
-
 /** The spec keyed `key`, or this file's own sentence: never a TypeError from a Map. */
 function requiredSpec<T>(specs: ReadonlyMap<string, T>, key: string, what: string): T {
   const spec = specs.get(key)
@@ -777,23 +438,12 @@ function requiredSpec<T>(specs: ReadonlyMap<string, T>, key: string, what: strin
   return spec
 }
 
-/** Every Registry id, keyed by the prototype's record id (or the number, name or membership it goes by). */
+/** Every Registry id, keyed by the prototype's record id (or the name it goes by). */
 export type RegistryIds = {
   wasteFractions: Readonly<Record<string, string>>
   containerTypes: Readonly<Record<string, string>>
   serviceFrequencies: Readonly<Record<RegistryProject, Readonly<Record<string, string>>>>
-  products: Readonly<Record<RegistryProject, Readonly<Record<string, string>>>>
-  customers: Readonly<Record<string, string>>
   properties: Readonly<Record<string, string>>
-  /** `<property>:<customer>:<role>` */
-  propertyParties: Readonly<Record<string, string>>
-  propertyGroups: Readonly<Record<string, string>>
-  /** `<group>:<property>` */
-  propertyGroupMembers: Readonly<Record<string, string>>
-  /** By agreement number: `AGR-2408`. */
-  agreements: Readonly<Record<string, string>>
-  /** `<agreement number>:<product>:<property>` */
-  subscriptions: Readonly<Record<string, string>>
   containers: Readonly<Record<string, string>>
   /** By the container placed. */
   containerServicePlacements: Readonly<Record<string, string>>
@@ -803,14 +453,7 @@ type RegistryRows = {
   wasteFractions: (typeof wasteFraction.$inferInsert)[]
   containerTypes: (typeof containerType.$inferInsert)[]
   serviceFrequencies: (typeof serviceFrequency.$inferInsert)[]
-  products: (typeof product.$inferInsert)[]
-  customers: (typeof customer.$inferInsert)[]
   properties: (typeof property.$inferInsert)[]
-  propertyParties: (typeof propertyParty.$inferInsert)[]
-  propertyGroups: (typeof propertyGroup.$inferInsert)[]
-  propertyGroupMembers: (typeof propertyGroupMember.$inferInsert)[]
-  agreements: (typeof agreement.$inferInsert)[]
-  subscriptions: (typeof subscription.$inferInsert)[]
   containers: (typeof container.$inferInsert)[]
   containerServicePlacements: (typeof containerServicePlacement.$inferInsert)[]
 }
@@ -831,28 +474,15 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
     "serviceFrequency",
     SERVICE_FREQUENCIES.map((definition) => definition.id),
   )
-  const productIds = perProject(
-    "product",
-    PRODUCTS.map((spec) => spec.key),
-  )
-  const customerIds = keyed(CUSTOMERS, (spec) => spec.key, "customer")
   const propertyIds = keyed(PROPERTIES, (spec) => spec.key, "property")
   const propertyByKey = new Map(PROPERTIES.map((spec) => [spec.key, spec]))
-  const groupIds = keyed(GROUPS, (spec) => spec.key, "propertyGroup")
-  const agreementIds = keyed(AGREEMENTS, (spec) => spec.number, "agreement")
-  const agreementByNumber = new Map(AGREEMENTS.map((spec) => [spec.number, spec]))
   const containerIds = keyed(CONTAINERS, (spec) => spec.key, "container")
-  const productByKey = new Map(PRODUCTS.map((spec) => [spec.key, spec]))
 
   const wasteFractionId = (key: string) => required(wasteFractionIds, key, "waste fraction")
   const containerTypeId = (key: string) => required(containerTypeIds, key, "container type")
   const serviceFrequencyId = (project: RegistryProject, key: string) => required(serviceFrequencyIds[project], key, `${project} service frequency`)
-  const productId = (project: RegistryProject, key: string) => required(productIds[project], key, `${project} product`)
-  const customerId = (key: string) => required(customerIds, key, "customer")
   const propertyId = (key: string) => required(propertyIds, key, "property")
   const propertyOf = (key: string) => requiredSpec(propertyByKey, key, "property")
-  const agreementOf = (number: string) => requiredSpec(agreementByNumber, number, "agreement")
-  const productOf = (key: string) => requiredSpec(productByKey, key, "product")
 
   const rows: RegistryRows = {
     wasteFractions: WASTE_FRACTIONS.map(([key, name, wasteCode, treatment, densityKgPerCubicMetre]) => ({ id: wasteFractionId(key), companyId: COMPANY_ID, key, name, wasteCode, treatment, densityKgPerCubicMetre })),
@@ -871,35 +501,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
         daysBetween,
       })),
     ),
-    products: REGISTRY_PROJECTS.flatMap((project) =>
-      PRODUCTS.map((spec) => ({
-        id: productId(project, spec.key),
-        companyId: COMPANY_ID,
-        projectId: projectIdOf(project),
-        name: spec.name,
-        kind: spec.kind,
-        status: spec.status,
-        unit: spec.unit,
-        containerTypeId: spec.containerType ? containerTypeId(spec.containerType) : null,
-        wasteFractionId: spec.wasteFraction ? wasteFractionId(spec.wasteFraction) : null,
-        serviceFrequencyId: spec.serviceFrequency ? serviceFrequencyId(project, spec.serviceFrequency) : null,
-        invoiceName: spec.invoiceName,
-        invoiceCode: spec.invoiceCode,
-        vatPercent: spec.vatPercent,
-      })),
-    ),
-    customers: CUSTOMERS.map((spec) => ({
-      id: customerId(spec.key),
-      companyId: COMPANY_ID,
-      kind: spec.kind,
-      name: spec.name,
-      registrationNumber: spec.registrationNumber ?? null,
-      email: spec.email ?? null,
-      phone: spec.phone ?? null,
-      billingAddress: spec.billingAddress ?? null,
-      serviceMessagesAllowed: true,
-      status: "active",
-    })),
     properties: PROPERTIES.map((spec) => ({
       id: propertyId(spec.key),
       companyId: COMPANY_ID,
@@ -912,32 +513,6 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       notes: spec.notes,
       status: spec.status,
     })),
-    propertyParties: [],
-    propertyGroups: GROUPS.map((spec) => ({
-      id: required(groupIds, spec.key, "property group"),
-      companyId: COMPANY_ID,
-      projectId: projectIdOf(spec.project),
-      name: spec.name,
-      purpose: spec.purpose,
-      responsibleCustomerId: spec.responsibleCustomer ? customerId(spec.responsibleCustomer) : null,
-      status: spec.status,
-    })),
-    propertyGroupMembers: [],
-    agreements: AGREEMENTS.map((spec) => ({
-      id: required(agreementIds, spec.number, "agreement"),
-      companyId: COMPANY_ID,
-      projectId: projectIdOf(spec.project),
-      validFrom: spec.validFrom,
-      validTo: spec.validTo,
-      number: spec.number,
-      customerId: customerId(spec.customer),
-      payerCustomerId: customerId(spec.payer),
-      status: spec.status,
-      billingCadence: "monthly",
-      currency: "DKK",
-      notes: null,
-    })),
-    subscriptions: [],
     containers: CONTAINERS.map((spec) => ({
       id: required(containerIds, spec.key, "container"),
       companyId: COMPANY_ID,
@@ -953,112 +528,25 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
     containerServicePlacements: [],
   }
 
-  type Party = { property: string; customer: string; role: PropertyPartyRole }
-  const parties: Party[] = []
-  for (const spec of PROPERTIES) {
-    parties.push({ property: spec.key, customer: customerKeyOf(spec.owner, spec), role: "owner" })
-    if (spec.payer) parties.push({ property: spec.key, customer: customerKeyOf(spec.payer, spec), role: "payer" })
-    if (spec.tenant) parties.push({ property: spec.key, customer: spec.tenant, role: "tenant" })
-    if (memberOf(OSTERBRO_EAST, spec)) parties.push({ property: spec.key, customer: "contact-mikkel", role: "service-contact" })
-  }
-  const partyKey = (party: Party): string => `${party.property}:${party.customer}:${party.role}`
-  const partyIds = keyed(parties, partyKey, "propertyParty")
-  rows.propertyParties = parties.map((party) => ({
-    id: required(partyIds, partyKey(party), "party"),
-    companyId: COMPANY_ID,
-    projectId: projectIdOf(propertyOf(party.property).project),
-    propertyId: propertyId(party.property),
-    customerId: customerId(party.customer),
-    role: party.role,
-    validFrom: PARTIES_FROM,
-  }))
-
-  type Membership = { of: string; property: string }
-  const memberKey = (membership: Membership): string => `${membership.of}:${membership.property}`
-  const gathered = (gatherings: readonly (Gathering & { key: string })[]): Membership[] =>
-    gatherings.flatMap((gathering) => PROPERTIES.filter((spec) => memberOf(gathering, spec)).map((spec) => ({ of: gathering.key, property: spec.key })))
-  const groupMembers = gathered(GROUPS)
-  const groupMemberIds = keyed(groupMembers, memberKey, "propertyGroupMember")
-  rows.propertyGroupMembers = groupMembers.map((membership) => ({
-    id: required(groupMemberIds, memberKey(membership), "group membership"),
-    companyId: COMPANY_ID,
-    projectId: projectIdOf(propertyOf(membership.property).project),
-    propertyGroupId: required(groupIds, membership.of, "property group"),
-    propertyId: propertyId(membership.property),
-    role: "member",
-  }))
-  type SubscriptionKey = { agreement: string; product: string; property: string }
-  type Subscribed = { key: SubscriptionKey; placed: number }
-  const subscriptionKey = (key: SubscriptionKey): string => `${key.agreement}:${key.product}:${key.property}`
-  const subscribed = new Map<string, Subscribed>()
-  const subscribe = (key: SubscriptionKey): { spelled: string; entry: Subscribed } => {
-    const spelled = subscriptionKey(key)
-    let entry = subscribed.get(spelled)
-    if (!entry) {
-      entry = { key, placed: 0 }
-      subscribed.set(spelled, entry)
-    }
-    return { spelled, entry }
-  }
-  for (const explicit of EXPLICIT_SUBSCRIPTIONS) subscribe(explicit)
-
-  type Placement = { container: ContainerSpec; stands: StandsSpec; subscription: string; product: ProductSpec }
-  const placements: Placement[] = []
-  for (const spec of CONTAINERS) {
-    if (!spec.stands) continue
-    const productKey = PRODUCT_BY_FRACTION[spec.stands.fraction]
-    if (!productKey) continue // no fixture product collects this fraction: unplaced by design
-    agreementOf(spec.stands.agreement)
-    propertyOf(spec.stands.property)
-    const { spelled, entry } = subscribe({ agreement: spec.stands.agreement, product: productKey, property: spec.stands.property })
-    entry.placed += 1
-    placements.push({ container: spec, stands: spec.stands, subscription: spelled, product: productOf(productKey) })
-  }
-
-  type Period = { validFrom: string; validTo: string | null }
-  const subscriptions = [...subscribed.values()]
-  const subscriptionIds = keyed(subscriptions, ({ key }) => subscriptionKey(key), "subscription")
-  const subscriptionPeriods = new Map<string, Period>()
-  rows.subscriptions = subscriptions.map(({ key, placed }) => {
-    const under = agreementOf(key.agreement)
-    const at = propertyOf(key.property)
-    if (at.project !== under.project) throw new Error(`registry seed: ${key.property} is not in ${key.agreement}'s project`)
-    const spelled = subscriptionKey(key)
-    subscriptionPeriods.set(spelled, { validFrom: under.validFrom, validTo: under.validTo })
-    return {
-      id: required(subscriptionIds, spelled, "subscription"),
-      companyId: COMPANY_ID,
-      projectId: projectIdOf(under.project),
-      validFrom: under.validFrom,
-      validTo: under.validTo,
-      agreementId: required(agreementIds, key.agreement, "agreement"),
-      productId: productId(under.project, key.product),
-      propertyId: propertyId(key.property),
-      quantity: Math.max(1, placed),
-    }
+  type Placement = { container: ContainerSpec; stands: StandsSpec; fraction: WasteFractionKey }
+  const placements = CONTAINERS.flatMap((spec): Placement[] => {
+    const placed = spec.stands ? PLACED_AS[spec.stands.fraction] : undefined
+    return spec.stands && placed ? [{ container: spec, stands: spec.stands, fraction: placed.fraction }] : []
   })
-
   const placementIds = keyed(placements, ({ container: spec }) => spec.key, "containerServicePlacement")
-  rows.containerServicePlacements = placements.map(({ container: spec, stands, subscription: spelled, product: under }) => {
-    // Inside its subscription's period: the same start, or the Future start,
-    // and the same end. Two `YYYY-MM-DD` strings compare as days.
-    const period = requiredSpec(subscriptionPeriods, spelled, "subscription")
-    const validFrom = stands.future ? FUTURE_PLACEMENT_FROM : period.validFrom
-    if (validFrom < period.validFrom || (period.validTo !== null && validFrom >= period.validTo)) {
-      throw new Error(`registry seed: ${spec.key} would be placed from ${validFrom}, outside its subscription ${spelled} (${period.validFrom} to ${period.validTo})`)
-    }
-    const overrides = stands.frequency !== null && stands.frequency !== under.serviceFrequency ? stands.frequency : null
+  rows.containerServicePlacements = placements.map(({ container: spec, stands, fraction }) => {
+    const at = propertyOf(stands.property)
+    if (at.project !== spec.project) throw new Error(`registry seed: ${stands.property} is not in ${spec.key}'s project`)
     return {
       id: required(placementIds, spec.key, "placement"),
       companyId: COMPANY_ID,
       projectId: projectIdOf(spec.project),
-      validFrom,
-      validTo: period.validTo,
+      validFrom: stands.from,
+      validTo: null,
       containerId: required(containerIds, spec.key, "container"),
-      subscriptionId: required(subscriptionIds, spelled, "subscription"),
-      // The fraction its product collects, where the product names one (#792, #797): a Paper container under the cardboard product is placed for Cardboard.
-      wasteFractionId: wasteFractionId(under.wasteFraction ?? stands.fraction),
-      serviceFrequencyId: overrides ? serviceFrequencyId(spec.project, overrides) : null,
+      propertyId: propertyId(stands.property),
+      wasteFractionId: wasteFractionId(fraction),
+      serviceFrequencyId: stands.frequency === null ? null : serviceFrequencyId(spec.project, stands.frequency),
     }
   })
 
@@ -1067,14 +555,7 @@ function build(): { ids: RegistryIds; rows: RegistryRows } {
       wasteFractions: wasteFractionIds,
       containerTypes: containerTypeIds,
       serviceFrequencies: serviceFrequencyIds,
-      products: productIds,
-      customers: customerIds,
       properties: propertyIds,
-      propertyParties: partyIds,
-      propertyGroups: groupIds,
-      propertyGroupMembers: groupMemberIds,
-      agreements: agreementIds,
-      subscriptions: subscriptionIds,
       containers: containerIds,
       containerServicePlacements: placementIds,
     },
@@ -1106,7 +587,7 @@ export const REGISTRY_COUNTS: RegistryCounts = Object.fromEntries(Object.entries
  * Writes the Registry into an open transaction, table by table in the order
  * the keys demand, and answers how many rows it changed. Upserts only: a row
  * the fixtures no longer name is left as it is, since nothing here is deleted
- * (an agreement ends, a container's placement ends).
+ * (a container's placement ends).
  */
 export async function applyRegistry(tx: Tx): Promise<number> {
   const rows = REGISTRY_ROWS
@@ -1121,29 +602,6 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     serviceFrequency.weeksBetween,
     serviceFrequency.daysBetween,
   ])
-  changed += await upsertOwned(tx, product, rows.products, [
-    product.name,
-    product.kind,
-    product.status,
-    product.unit,
-    product.containerTypeId,
-    product.wasteFractionId,
-    product.serviceFrequencyId,
-    product.invoiceName,
-    product.invoiceCode,
-    product.vatPercent,
-  ])
-  changed += await upsertOwned(tx, customer, rows.customers, [
-    customer.kind,
-    customer.name,
-    customer.registrationNumber,
-    customer.email,
-    customer.phone,
-    customer.serviceMessagesAllowed,
-    customer.status,
-  ])
-  // The billing address only where the customer has none: a person maintains it, and the seed restores no column another actor writes (upsert.ts); the demo still needs one to invoice.
-  changed += await fillWhereMissing(tx, customer, rows.customers, customer.billingAddress)
   changed += await upsertOwned(tx, property, rows.properties, [
     property.name,
     property.address,
@@ -1152,33 +610,6 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     property.location,
     property.notes,
     property.status,
-  ])
-  // A party's end is the office's (a move ends it), so a run never puts an ended one back; its first day is the seed's.
-  changed += await upsertOwned(tx, propertyParty, rows.propertyParties, [propertyParty.propertyId, propertyParty.customerId, propertyParty.role, propertyParty.validFrom])
-  changed += await upsertOwned(tx, propertyGroup, rows.propertyGroups, [propertyGroup.name, propertyGroup.purpose, propertyGroup.responsibleCustomerId, propertyGroup.status])
-  changed += await upsertOwned(tx, propertyGroupMember, rows.propertyGroupMembers, [
-    propertyGroupMember.propertyGroupId,
-    propertyGroupMember.propertyId,
-    propertyGroupMember.role,
-  ])
-  changed += await upsertOwned(tx, agreement, rows.agreements, [
-    agreement.validFrom,
-    agreement.validTo,
-    agreement.number,
-    agreement.customerId,
-    agreement.payerCustomerId,
-    agreement.status,
-    agreement.billingCadence,
-    agreement.currency,
-    agreement.notes,
-  ])
-  changed += await upsertOwned(tx, subscription, rows.subscriptions, [
-    subscription.validFrom,
-    subscription.validTo,
-    subscription.agreementId,
-    subscription.productId,
-    subscription.propertyId,
-    subscription.quantity,
   ])
   changed += await upsertOwned(tx, container, rows.containers, [
     container.label,
@@ -1193,7 +624,7 @@ export async function applyRegistry(tx: Tx): Promise<number> {
     containerServicePlacement.validFrom,
     containerServicePlacement.validTo,
     containerServicePlacement.containerId,
-    containerServicePlacement.subscriptionId,
+    containerServicePlacement.propertyId,
     containerServicePlacement.wasteFractionId,
     containerServicePlacement.serviceFrequencyId,
   ])

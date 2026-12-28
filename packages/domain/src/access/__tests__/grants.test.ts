@@ -77,7 +77,7 @@ describe("mergeGrants", () => {
         { moduleKey: "operate.tickets", actions: ["create", "view"] },
         { moduleKey: "fleet.drivers", actions: ["edit"] },
         { moduleKey: "operate.tickets", actions: ["delete"] },
-        { moduleKey: "customers.groups", actions: [] },
+        { moduleKey: "customers.properties", actions: [] },
       ]),
       [
         { moduleKey: "fleet.drivers", actions: ["edit"] },

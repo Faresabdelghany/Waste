@@ -1,27 +1,10 @@
-"use client"
-
 import Image from "next/image"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
-import { isPublicPath } from "@/lib/api/landing"
 
-// An address no page answers, and a page's own notFound(). A public page under
-// `/p/` keeps the plain sentence a visitor has always read there and offers no
-// way into the office.
+// An address no page answers, and a page's own notFound().
 export default function NotFound() {
-  const pathname = usePathname() ?? ""
-  if (isPublicPath(pathname)) {
-    return (
-      <main className="public-page flex min-h-svh items-center justify-center bg-background px-4 py-10">
-        <div className="text-center">
-          <h1 className="text-2xl font-semibold">404</h1>
-          <p className="mt-2 text-sm text-muted-foreground">This page could not be found.</p>
-        </div>
-      </main>
-    )
-  }
   return (
     <main className="flex min-h-svh items-center justify-center bg-muted/30 px-4 py-10">
       <div className="w-full max-w-md overflow-hidden rounded-3xl border border-border bg-background shadow-2xl">

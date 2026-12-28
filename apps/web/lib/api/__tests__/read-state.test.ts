@@ -23,8 +23,8 @@ const formerModule = (answer: { pending: boolean; notGranted: boolean; problem: 
 const formerRead = (viewed: boolean, problem: string | null, answered: boolean, noun: string, notShown = noun, verb = "are") =>
   !viewed ? `The ${notShown} ${verb} not shown to your role.` : problem !== null ? `The ${noun} could not be loaded: ${problem}` : !answered ? `Loading the ${noun}…` : null
 
-const MODULE_NOUNS: readonly [string, string?, string?][] = [["planning areas"], ["master data", undefined, "is"], ["projects"], ["products"], ["price lists"], ["holiday lists"], ["ticket types"], ["teams", "ticket teams"]]
-const READ_NOUNS: readonly [string, string?, string?][] = [["rules", "exception charges"], ["templates", "message templates"], ["SLA", "ticket SLA", "is"], ["default teams"], ["ticket charges"], ["counting rules"], ["notification zones"], ["pickup exceptions"], ["tanks"]]
+const MODULE_NOUNS: readonly [string, string?, string?][] = [["planning areas"], ["master data", undefined, "is"], ["projects"], ["holiday lists"], ["ticket types"], ["teams", "ticket teams"]]
+const READ_NOUNS: readonly [string, string?, string?][] = [["SLA", "ticket SLA", "is"], ["default teams"], ["counting rules"], ["notification zones"], ["pickup exceptions"], ["tanks"]]
 
 describe("a pane over a module's records", () => {
   test("says what each pane said, in every state its read can be in", () => {
@@ -44,7 +44,7 @@ describe("a read a surface asks itself", () => {
   })
 
   test("and the role's refusal alone, where a pane says it before its project", () => {
-    assert.equal(notShownSentence("exception charges"), "The exception charges are not shown to your role.")
+    assert.equal(notShownSentence("counting rules"), "The counting rules are not shown to your role.")
     assert.equal(notShownSentence("ticket SLA", { is: true }), "The ticket SLA is not shown to your role.")
   })
 })
@@ -54,27 +54,17 @@ const WAITING: readonly (readonly [string, string, string, boolean])[] = [
   ["The alerts are still loading; their commands follow.", "alerts", "their commands follow", false],
   ["The tickets are still loading; the ticket's commands follow.", "tickets", "the ticket's commands follow", false],
   ["The allocations are still loading; their commands follow.", "allocations", "their commands follow", false],
-  ["The applications are still loading; their commands follow.", "applications", "their commands follow", false],
   ["The service areas are still loading; their actions follow.", "service areas", "their actions follow", false],
-  ["The prices are still loading; their actions follow.", "prices", "their actions follow", false],
-  ["The settlements are still loading; their commands follow.", "settlements", "their commands follow", false],
   ["The weights are still loading; their reviews follow.", "weights", "their reviews follow", false],
-  ["The provider prices are still loading; Preview follows.", "provider prices", "Preview follows", false],
-  ["The agreements are still loading; their commands follow.", "agreements", "their commands follow", false],
-  ["The subscriptions are still loading; their commands follow.", "subscriptions", "their commands follow", false],
   ["The containers are still loading; their commands follow.", "containers", "their commands follow", false],
-  ["The price rows are still loading; the edit follows.", "price rows", "the edit follows", false],
-  ["The events are still loading; their commands follow.", "events", "their commands follow", false],
   ["The rows are still loading; the edit follows.", "rows", "the edit follows", false],
   ["The routes are still loading; their commands follow.", "routes", "their commands follow", false],
   ["The stops are still loading; their commands follow.", "stops", "their commands follow", false],
-  ["The bookings are still loading; their commands follow.", "bookings", "their commands follow", false],
   ["The inspections are still loading; their commands follow.", "inspections", "their commands follow", false],
   ["The team is still loading; its commands follow.", "team", "its commands follow", true],
   ["The register is still loading; its commands follow.", "register", "its commands follow", true],
   ["The ledger is still loading; its commands follow.", "ledger", "its commands follow", true],
   ["The rows are still loading; the vehicle's maintenance follows.", "rows", "the vehicle's maintenance follows", false],
-  ["The payments are still loading; their commands follow.", "payments", "their commands follow", false],
   ["The activities are still loading; their commands follow.", "activities", "their commands follow", false],
   ["The rows are still loading; what they are away for follows.", "rows", "what they are away for follows", false],
   ["The window is still loading; its commands follow.", "window", "its commands follow", true],

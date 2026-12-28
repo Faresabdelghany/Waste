@@ -66,7 +66,6 @@ test("an operator adds a company, a project inside it, and changes both", async 
   await form.getByLabel("Name", { exact: true }).fill("Bymidten")
   await pick(form, page, "Kind", "Contract")
   await pick(form, page, "Timezone", "Europe/Copenhagen")
-  await pick(form, page, "Currency", "DKK · Danish Krone")
   const projects = `/platform/companies/${company.id}/projects`
   const [added] = await Promise.all([answerOf(page, "POST", projects), form.getByRole("button", { name: "Add project" }).click()])
   expect(added.status(), await added.text()).toBe(201)

@@ -3,8 +3,8 @@
 // The Automation tab of a ticket type (#546 of #544): per trigger — the ticket
 // opened, or reaching a status — the actions the system takes on a ticket of
 // the type, in order. Each trigger offers the kinds of action it takes
-// (`actionKindsFor`): a ticket a completion or a rejection closed is written
-// to or followed up, never changed, and a plan in a route is offered where a
+// (`actionKindsFor`): a ticket a completion or a rejection closed is
+// followed up, never changed, and a plan in a route is offered where a
 // stop naming the ticket's container answers the type's kind. The pickers
 // offer the teams, people, ticket types and vehicles the store holds, each by
 // its web id, which the adapter turns into the API's on save.
@@ -13,13 +13,13 @@ import { ArrowDown, ArrowUp, Plus, Trash } from "@phosphor-icons/react/dist/ssr"
 
 import type { TicketTypeAction } from "@waste/contracts/ticket-types"
 import { PLAN_DAYS_AHEAD_MAX } from "@waste/domain/resolution/automation"
-import { TICKET_ACTION_TRIGGERS, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketKind, type TicketMessageRecipient, type TicketPriority, type TicketResolution } from "@waste/domain/resolution/vocabulary"
+import { TICKET_ACTION_TRIGGERS, type TicketActionCommand, type TicketActionKind, type TicketActionTrigger, type TicketKind, type TicketPriority, type TicketResolution } from "@waste/domain/resolution/vocabulary"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { BusinessFormOption } from "@/lib/data/business-form-types"
-import { ACTION_COMMAND_OPTIONS, ACTION_KIND_LABELS, actionKindsFor, newAction, PRIORITY_OPTIONS, RECIPIENT_OPTIONS, RESOLUTION_OPTIONS, TRIGGER_HEADINGS } from "@/lib/data/ticket-types"
+import { ACTION_COMMAND_OPTIONS, ACTION_KIND_LABELS, actionKindsFor, newAction, PRIORITY_OPTIONS, RESOLUTION_OPTIONS, TRIGGER_HEADINGS } from "@/lib/data/ticket-types"
 
 /** What the pickers offer, each row by its web id and name. */
 export type AutomationChoices = { teams: readonly BusinessFormOption[]; people: readonly BusinessFormOption[]; types: readonly BusinessFormOption[]; vehicles: readonly BusinessFormOption[] }
@@ -59,16 +59,6 @@ function ActionParameters({ action, id, choices, onChange }: { action: TicketTyp
         <div className="grid gap-3 sm:grid-cols-2">
           <Pick id={`${id}-command`} label="Move to" value={action.command} options={ACTION_COMMAND_OPTIONS} onChange={(command) => onChange({ command: command as TicketActionCommand, resolution: command === "complete" ? (action.resolution ?? "serviced") : null })} />
           {action.command === "complete" && <Pick id={`${id}-resolution`} label="Resolution" value={action.resolution} options={RESOLUTION_OPTIONS} onChange={(resolution) => onChange({ resolution: resolution as TicketResolution })} />}
-        </div>
-      )
-    case "send-message":
-      return (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-template`}>Message template</Label>
-            <Input id={`${id}-template`} value={action.messageTemplateName ?? ""} placeholder="The template's name in the ticket's project" onChange={(event) => onChange({ messageTemplateName: event.target.value === "" ? null : event.target.value })} />
-          </div>
-          <Pick id={`${id}-recipient`} label="To" value={action.recipient} options={RECIPIENT_OPTIONS} onChange={(recipient) => onChange({ recipient: recipient as TicketMessageRecipient })} />
         </div>
       )
     case "open-follow-up":

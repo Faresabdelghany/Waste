@@ -30,11 +30,10 @@ import { migrateDatabase } from "../migrate"
 import { assetStateOf, assetStatus } from "../query/asset-state"
 import { API_ROLE } from "../roles"
 import { role, userAccount } from "../schema/access"
-import { agreement, subscription } from "../schema/agreements"
 import { vehicleAllocation, vehicleAllocationEvent } from "../schema/allocations"
-import { containerType, product, wasteFraction } from "../schema/catalogue"
+import { containerType, wasteFraction } from "../schema/catalogue"
 import { container, containerServicePlacement } from "../schema/containers"
-import { customer, property } from "../schema/customers"
+import { property } from "../schema/properties"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "../schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
 import { company, project, serviceProvider } from "../schema/organisation"
@@ -61,11 +60,7 @@ const ids = (n: "a" | "b") => ({
   /** A second container, with no movement. */
   unmoved: `018f7c31-${n}000-7000-8000-000000000008`,
   serviceProvider: `018f7c31-${n}000-7000-8000-000000000009`,
-  customer: `018f7c31-${n}000-7000-8000-00000000000a`,
   property: `018f7c31-${n}000-7000-8000-00000000000b`,
-  agreement: `018f7c31-${n}000-7000-8000-00000000000c`,
-  product: `018f7c31-${n}000-7000-8000-00000000000d`,
-  subscription: `018f7c31-${n}000-7000-8000-00000000000e`,
   placement: `018f7c31-${n}000-7000-8000-00000000000f`,
   vehicleType: `018f7c31-${n}000-7000-8000-000000000010`,
   compatibility: `018f7c31-${n}000-7000-8000-000000000011`,
@@ -127,7 +122,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   const tenant = { companyId: own.company }
   const scoped = { ...tenant, projectId: own.project }
   await tx.insert(company).values({ id: own.company, ...tenant, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
-  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(role).values({ id: own.role, ...tenant, name: "Planner", scope: "Company", description: "Plans", system: false })
   await tx.insert(userAccount).values({ id: own.account, ...tenant, email: `planner@${n}.example`, fullName: "Pia Planner", roleId: own.role })
   await tx.insert(wasteFraction).values({ id: own.wasteFraction, ...tenant, key: "residual", name: "Residual waste" })
@@ -137,12 +132,8 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
     { id: own.unmoved, ...scoped, label: "BIN-82015", containerTypeId: own.containerType, ownership: "company" },
   ])
   await tx.insert(serviceProvider).values({ id: own.serviceProvider, ...tenant, legalName: "NordRen ApS", registrationNumber: `4000000${n}`, country: "DK", contactName: "Lars Mikkelsen", contactEmail: `lars@${n}.example` })
-  await tx.insert(customer).values({ id: own.customer, ...tenant, kind: "organisation", name: "Kystbyen Boligforening", status: "active" })
   await tx.insert(property).values({ id: own.property, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active" })
-  await tx.insert(agreement).values({ id: own.agreement, ...scoped, validFrom: OPENED, number: "AGR-1", customerId: own.customer, payerCustomerId: own.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
-  await tx.insert(product).values({ id: own.product, ...scoped, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup" })
-  await tx.insert(subscription).values({ id: own.subscription, ...scoped, validFrom: OPENED, agreementId: own.agreement, productId: own.product, propertyId: own.property })
-  await tx.insert(containerServicePlacement).values({ id: own.placement, ...scoped, validFrom: OPENED, containerId: own.container, subscriptionId: own.subscription, wasteFractionId: own.wasteFraction })
+  await tx.insert(containerServicePlacement).values({ id: own.placement, ...scoped, validFrom: OPENED, containerId: own.container, propertyId: own.property, wasteFractionId: own.wasteFraction })
   await tx.insert(vehicleType).values({ id: own.vehicleType, ...tenant, key: "rear-loader", name: "Rear loader" })
   await tx.insert(containerTypeVehicleType).values({ id: own.compatibility, ...tenant, containerTypeId: own.containerType, vehicleTypeId: own.vehicleType })
   await tx.insert(depot).values({ id: own.depot, ...scoped, code: "DEP-NORD", name: "Nordhavn", address: "Sundkrogsgade 1", location: NORDHAVN, ownership: "company", status: "active" })
@@ -329,7 +320,7 @@ describe("the Resources tables against a fresh database", { skip: database.skip 
   test("a vehicle, a driver, a warehouse or a movement cannot name the depot or warehouse of another project of its own company (23503)", () =>
     seeded(async (tx) => {
       // A second project of company a, with a depot and a warehouse of its own. The tenant is the same, so only the project_id in the key stands between them.
-      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+      await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
       await tx.insert(depot).values({ id: a.harborDepot, companyId: a.company, projectId: a.harbor, code: "DEP-HAV", name: "Havnen", address: "Havnegade 1", location: AMAGER, ownership: "company", status: "active" })
       await tx.insert(warehouse).values({ id: a.harborWarehouse, companyId: a.company, projectId: a.harbor, code: "WH-HAV", name: "Havnen warehouse", address: "Havnegade 1", status: "active" })
 

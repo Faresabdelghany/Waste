@@ -68,8 +68,6 @@ const loadColumns = {
   receivingTicket: outboundLoad.receivingTicket,
   receivedNetKg: outboundLoad.receivedNetKg,
   receivedAt: outboundLoad.receivedAt,
-  haulCostMinor: outboundLoad.haulCostMinor,
-  disposalCostMinor: outboundLoad.disposalCostMinor,
   status: outboundLoad.status,
   note: outboundLoad.note,
   createdAt: outboundLoad.createdAt,
@@ -236,7 +234,7 @@ export function outboundLoadRoutes(deps: RouteDeps) {
         operationId: "createOutboundLoad",
         summary: "Send a load on",
         description:
-          "Records a load leaving a transfer station for another station of the company, usually an external plant: the fraction, the carrier — our vehicle of the project, whose plate is the load's unless the body gives one, or a hauler with the plate — when it left, our out-weighing, and the haul and disposal costs in the project's currency where they are known. Costs are recorded and never billed or settled. The load departs; the server mints the id.",
+          "Records a load leaving a transfer station for another station of the company, usually an external plant: the fraction, the carrier — our vehicle of the project, whose plate is the load's unless the body gives one, or a hauler with the plate — when it left, and our out-weighing. The load departs; the server mints the id.",
         module: MODULE,
         action: "create",
         body: OutboundLoadCreate,
@@ -308,9 +306,9 @@ export function outboundLoadRoutes(deps: RouteDeps) {
       "/outbound-loads/:id",
       {
         operationId: "patchOutboundLoad",
-        summary: "Record a load's costs, ticket or note",
+        summary: "Record a load's ticket or note",
         description:
-          "Records the haul and disposal costs, our weighbridge's ticket or the note as they become known, in any status but cancelled. The stations, the carrier and the weights are the load's: a wrong one is cancelled and sent again. A disputed load keeps a note, since it says why.",
+          "Records our weighbridge's ticket or the note as they become known, in any status but cancelled. The stations, the carrier and the weights are the load's: a wrong one is cancelled and sent again. A disputed load keeps a note, since it says why.",
         module: MODULE,
         action: "edit",
         params: IdParam,

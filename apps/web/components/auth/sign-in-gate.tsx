@@ -8,16 +8,13 @@
 // to /login, carrying where they were going unless their session ended by a
 // sign-out or a refusal, and a Service Provider's account on an
 // office page is sent to its own landing (lib/api/landing.ts holds the rules
-// and their tests). A portal session (#382) is kept to the portal's pages
-// (lib/api/portal-session.ts), and a visitor to them signs in at the
-// portal's own sign-in.
+// and their tests).
 import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useEffect, type ReactNode } from "react"
 
 import { ShellFrame } from "@/components/shell-frame"
 import { useApiConfigured, useApiSession } from "@/components/platform/api-session-store"
 import { gateOf, isFramed, landingRedirectOf, signInTarget } from "@/lib/api/landing"
-import { portalRedirectOf } from "@/lib/api/portal-session"
 
 export function SignInGate({ children }: { children: ReactNode }) {
   if (!useApiConfigured()) return children
@@ -31,12 +28,12 @@ export function SignInGate({ children }: { children: ReactNode }) {
 }
 
 function PilotGate({ children }: { children: ReactNode }) {
-  const { hydrated, session, ended, me, portal } = useApiSession()
+  const { hydrated, session, ended, me } = useApiSession()
   const pathname = usePathname()
   const router = useRouter()
   const gate = gateOf({ configured: true, hydrated, signedIn: session !== null }, pathname)
-  // A portal session (#382) lives under /portal alone, and a Service Provider's account on an office page goes to its own landing (#704); a portal session has no /me, so the second never sends it.
-  const elsewhere = gate === "show" && session !== null ? (portalRedirectOf(portal, pathname) ?? landingRedirectOf(me, pathname)) : null
+  // A Service Provider's account on an office page goes to its own landing (#704).
+  const elsewhere = gate === "show" && session !== null ? landingRedirectOf(me, pathname) : null
 
   const open = gate === "show" && elsewhere === null
 

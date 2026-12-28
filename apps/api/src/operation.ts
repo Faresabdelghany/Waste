@@ -14,12 +14,8 @@
 // service holds no transaction across the call (#124 §4), so its guard is
 // `identify`, and it opens short ones of its own: `c.get("transact")` for rows
 // the audit keeps, `c.get("fenced")` for the rest.
-// A public route names its `door` (ADR-0010) and takes no token. A portal
-// route says `portal: true` (#382): its guard is the portal's door, which
-// takes a portal token and no other, and it asks no grant, since a Portal
-// Account has no role; the Customer's Properties are its whole reach.
 // A Platform Operator's route says `operator: true` (ADR-0015): it asks no
-// grant either, and opens its transactions itself, in the company it names.
+// grant, and opens its transactions itself, in the company it names.
 import { Id } from "@waste/contracts/ids"
 import { PageRequest } from "@waste/contracts/pagination"
 import type { Action, ModuleKey } from "@waste/domain/access/modules"
@@ -30,8 +26,6 @@ import * as z from "zod"
 
 import { BEARER_SECURITY, type AuthEnv, type IdentifiedEnv, type Principal } from "./auth/principal"
 import type { OperatorEnv } from "./auth/operator"
-import type { PortalEnv } from "./auth/portal"
-import type { PublicEnv } from "./auth/public-door"
 import { requireGrant, requireGrantOf } from "./auth/require"
 import { describeProblem, validate } from "./problem"
 
@@ -67,8 +61,8 @@ export function describeCreated(description: string, schema: Schema) {
  * as docs/architecture/backend-architecture.md deploys it — so `/projects/<id>`
  * resolves against any origin it is reached by; a base path would be a
  * change here, not in every route. `collection` is where the row is read, not
- * where it was posted: a subscription made under `/agreements/:id/subscriptions`
- * is at `/subscriptions/<id>`. A command (`deactivate`, `reactivate`,
+ * where it was posted: a placement made under `/containers/:id/placements`
+ * is at `/placements/<id>`. A command (`deactivate`, `reactivate`,
  * `make-primary-administrator`) and a set replacement answer 200 and carry
  * no header, since nothing new is anywhere.
  */
@@ -85,14 +79,10 @@ export type Operation = {
   /** The module whose grant the route asks, or the account's choice of two (`requireGrantOf`); absent where the guard alone admits. */
   module?: ModuleKey | ((principal: Principal) => ModuleKey)
   action?: Action
-  /** A second grant the route asks after the first: a report's rows, a move's agreements. */
+  /** A second grant the route asks after the first: a report's rows. */
   also?: readonly [ModuleKey, Action]
   /** `false` where the route calls another service: `identify`'s checks, and no transaction held across the call. */
   transaction?: false
-  /** A public route's door (ADR-0010): no token, no grant, read as `wms_public`. */
-  door?: MiddlewareHandler<PublicEnv>
-  /** A citizen portal route (#382): the portal's door, a portal token and no other, and no grant. */
-  portal?: true
   /** A Platform Operator's route (ADR-0015): the operator's door, no grant, and `inCompany` for the company the path names. */
   operator?: true
   /** Run before the guard: a body's bound, a register read before the transaction opens. */
@@ -117,16 +107,8 @@ type Sent<S extends Operation> = (S extends { params: infer P extends z.ZodType 
   (S extends { query: infer Q extends z.ZodType } ? { query: z.input<Q> } : object) &
   (S extends { body: infer B extends z.ZodType } ? { json: z.input<B> } : object)
 
-/** What the handler's context carries: the request's transaction, or for `transaction: false` the means to open one, or a public door's project. */
-export type EnvOf<S extends Operation> = S extends { door: MiddlewareHandler<PublicEnv> }
-  ? PublicEnv
-  : S extends { portal: true }
-    ? PortalEnv
-    : S extends { operator: true }
-      ? OperatorEnv
-      : S extends { transaction: false }
-        ? IdentifiedEnv
-        : AuthEnv
+/** What the handler's context carries: the request's transaction, or for `transaction: false` the means to open one. */
+export type EnvOf<S extends Operation> = S extends { operator: true } ? OperatorEnv : S extends { transaction: false } ? IdentifiedEnv : AuthEnv
 
 export type OperationHandler<Path extends string, S extends Operation> = Handler<EnvOf<S>, Path, { in: Sent<S>; out: Validated<S> }>
 
@@ -134,8 +116,6 @@ export type OperationHandler<Path extends string, S extends Operation> = Handler
 export type Guards = {
   authenticate: MiddlewareHandler<AuthEnv>
   identify: MiddlewareHandler<IdentifiedEnv>
-  /** The citizen portal's door (#382). */
-  portal: MiddlewareHandler<PortalEnv>
   /** The Platform Operator's door (ADR-0015). */
   operator: MiddlewareHandler<OperatorEnv>
 }
@@ -144,9 +124,6 @@ export type Guards = {
 const NOT_AN_OPERATOR_HERE = "No active account here, or the account is not a platform operator."
 
 const NO_TOKEN = "No usable token (see WWW-Authenticate)."
-
-/** What the portal's door refuses, as every portal route's 403 says it. */
-const NO_PORTAL_ACCOUNT_HERE = "No active portal account is bound to this login for the customer its token names: an office token, or a Portal Account deactivated or never bound."
 
 /**
  * The 403 a route earns, in the words every route has used: the account; the
@@ -188,9 +165,7 @@ function documented(operation: Operation): Parameters<typeof describeRoute>[0] {
     if (responses[400] !== undefined) throw new Error(`${operationId}: a 400 is stated through \`invalid\`, not beside it`)
     responses[400] = describeProblem(refusalSentence(clauses))
   }
-  if (operation.door !== undefined) return { operationId, summary, description, responses }
   responses[401] ??= describeProblem(NO_TOKEN)
-  if (operation.portal === true) responses[403] ??= describeProblem(NO_PORTAL_ACCOUNT_HERE)
   if (operation.operator === true) responses[403] ??= describeProblem(NOT_AN_OPERATOR_HERE)
   if (responses[403] === undefined) responses[403] = describeProblem(forbiddenSentence(operation))
   return { operationId, summary, description, security: BEARER_SECURITY, responses }
@@ -228,13 +203,10 @@ export class Routes {
     const { module, action, also } = operation
     if ((module === undefined) !== (action === undefined)) throw new Error(`${operation.operationId}: a grant names both its module and its action`)
     if (also !== undefined && module === undefined) throw new Error(`${operation.operationId}: a second grant without a first`)
-    if (operation.portal === true && (module !== undefined || operation.door !== undefined || operation.transaction === false)) {
-      throw new Error(`${operation.operationId}: a portal route asks no grant, names no other door and keeps its transaction`)
+    if (operation.operator === true && (module !== undefined || operation.transaction === false)) {
+      throw new Error(`${operation.operationId}: an operator's route asks no grant and opens its own transactions`)
     }
-    if (operation.operator === true && (module !== undefined || operation.door !== undefined || operation.portal === true || operation.transaction === false)) {
-      throw new Error(`${operation.operationId}: an operator's route asks no grant, names no other door and opens its own transactions`)
-    }
-    const guard = operation.door ?? (operation.portal === true ? this.guards.portal : operation.operator === true ? this.guards.operator : operation.transaction === false ? this.guards.identify : this.guards.authenticate)
+    const guard = operation.operator === true ? this.guards.operator : operation.transaction === false ? this.guards.identify : this.guards.authenticate
     const grant = module === undefined || action === undefined ? [] : [typeof module === "function" ? requireGrantOf(module, action) : requireGrant(module, action)]
     if (also !== undefined) grant.push(requireGrant(...also))
     const validators = [

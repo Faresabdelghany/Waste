@@ -16,7 +16,7 @@ import type { ModuleIdOf, ModuleLocation, WorkspaceId } from "./keys"
 /**
  * Where the office shows a module: a tab of its workspace's page, under the
  * page's More, a surface of its own and not its workspace's page (the module's
- * `deepLink`: the citizen portal, a provider's own workspace, Control Center),
+ * `deepLink`: a provider's own workspace, Control Center),
  * an app of its own, which is not on the web (the Driver App), or a Settings pane. A pane's module whose records are kept
  * on other panes by their kind names where a record opens (`opens`). A
  * `grant` module is shown nowhere: its key is a grant alone, governing what
@@ -33,7 +33,7 @@ export type ModulePlacement =
   | { readonly pane: SettingsPaneId; readonly opens?: (recordId: string) => SettingsAddress }
 
 /** A page of the service provider's own workspace (`/service-provider-workspace/<page>`). */
-export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team" | "settlements"
+export type ProviderPageId = "routes" | "fleet" | "tickets" | "activities" | "team"
 
 /**
  * The facts a module's Timeline is drawn from: the first of `start` a record
@@ -154,7 +154,7 @@ export type ModuleSpec = {
   details?: ModuleDetails
   writes?: ModuleWrites
   filters?: ModuleFilters
-  /** Its rows are a party's own (a provider's fleet, routes, awards, money): a provider's scope offers its own alone, never the unattributed ones. */
+  /** Its rows are a party's own (a provider's fleet, routes, awards): a provider's scope offers its own alone, never the unattributed ones. */
   providerOperated?: true
   providerForm?: ProviderForm
   picked?: ModulePicked
@@ -186,8 +186,6 @@ export type ModuleSpec = {
    * and no record links to it; fixture mode shows its records as before.
    */
   onApi?: false
-  /** A preview of its form opens that surface once it is ready (the citizen portal's); any other preview stays where it was asked. */
-  previewOpens?: "deepLink"
   /** The fixture records of a module still on the browser's path; a switched module has none. */
   records?: BusinessRecord[]
   lifecycle: string[]

@@ -19,7 +19,7 @@ export function SiteFooter() {
         <div>
           <Wordmark />
           <p className="site-footer__line">
-            Operations for waste and recycling services, from the Agreement to the Invoice.
+            Operations for waste and recycling services, from the container to the closed Ticket.
           </p>
         </div>
         <nav aria-label="Platform">

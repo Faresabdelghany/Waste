@@ -66,8 +66,8 @@ describe("routeEta: the Plan's arithmetic", () => {
     assert.equal(finish(input), "07:26")
   })
 
-  test("a vehicle early for a window waits for it to open, as the optimiser's does; a window met, or one that cannot be, waits for nothing", () => {
-    const input = planned({ stops: [stop(1), stop(2, { window: [at("08:00"), at("10:00")] }), stop(3, { window: "disjoint" })] })
+  test("a vehicle early for a window waits for it to open, as the optimiser's does; a window met waits for nothing", () => {
+    const input = planned({ stops: [stop(1), stop(2, { window: [at("08:00"), at("10:00")] }), stop(3)] })
     assert.deepEqual(etas(input), ["07:10", "07:22", "08:12"], "arrives at 2 at 07:22, served from 08:00 to 08:02, then 10 minutes")
     assert.deepEqual(etas(planned({ stops: [stop(1), stop(2, { window: [at("07:00"), at("10:00")] }), stop(3)] })), ["07:10", "07:22", "07:34"])
   })

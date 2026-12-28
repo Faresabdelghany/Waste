@@ -2,8 +2,8 @@
 // database of this file's own so that "migration 0009 applies to a clean
 // database" is proved — the second `ALTER TABLE company` and the outbox's
 // replaced checks included — and nothing depends on what the shared local
-// database holds: the composite keys refuse another company's customer,
-// agreement and account and another project's route, pickup, property,
+// database holds: the composite keys refuse another company's
+// account and another project's route, pickup, property,
 // container, driver and parent ticket, and a pickup of another route of the
 // same project; each shape check refuses its pair; the history's CASE agrees
 // with the domain's `ticketEventShape` on every kind with each column set and
@@ -29,10 +29,9 @@ import { createDb, type Database, type Tx } from "../client"
 import { migrateDatabase } from "../migrate"
 import { API_ROLE } from "../roles"
 import { role, userAccount } from "../schema/access"
-import { agreement } from "../schema/agreements"
 import { containerType, wasteFraction } from "../schema/catalogue"
 import { container } from "../schema/containers"
-import { customer, property } from "../schema/customers"
+import { property } from "../schema/properties"
 import { outboxEvent, pickup, route } from "../schema/execution"
 import { driver, vehicle } from "../schema/fleet"
 import { vehicleType } from "../schema/fleet-types"
@@ -61,9 +60,7 @@ const ids = (n: "a" | "b") => ({
   wasteFraction: `018f7c33-${n}000-7000-8000-000000000006`,
   containerType: `018f7c33-${n}000-7000-8000-000000000007`,
   container: `018f7c33-${n}000-7000-8000-000000000008`,
-  customer: `018f7c33-${n}000-7000-8000-000000000009`,
   property: `018f7c33-${n}000-7000-8000-00000000000a`,
-  agreement: `018f7c33-${n}000-7000-8000-00000000000c`,
   vehicleType: `018f7c33-${n}000-7000-8000-00000000000d`,
   depot: `018f7c33-${n}000-7000-8000-00000000000e`,
   vehicle: `018f7c33-${n}000-7000-8000-00000000000f`,
@@ -98,7 +95,6 @@ const ids = (n: "a" | "b") => ({
   harborRoute: `018f7c33-${n}000-7000-8000-0000000000f8`,
   harborPickup: `018f7c33-${n}000-7000-8000-0000000000f9`,
   harborTicket: `018f7c33-${n}000-7000-8000-0000000000fa`,
-  harborAgreement: `018f7c33-${n}000-7000-8000-0000000000fb`,
 })
 const a = ids("a")
 const b = ids("b")
@@ -123,7 +119,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   const tenant = { companyId: own.company }
   const scoped = { ...tenant, projectId: own.project }
   await tx.insert(company).values({ id: own.company, ...tenant, name: `Company ${n}`, legalName: `Company ${n} A/S`, registrationNumber: `1000000${n}`, country: "DK", status: "active" })
-  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: own.project, ...tenant, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(role).values({ id: own.role, ...tenant, name: "Dispatcher", scope: "Company", description: "Dispatches", system: false })
   await tx.insert(ticketType).values(defaultTypes(own.company))
   await tx.insert(userAccount).values([
@@ -133,9 +129,7 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
   await tx.insert(wasteFraction).values({ id: own.wasteFraction, ...tenant, key: "residual", name: "Residual waste" })
   await tx.insert(containerType).values({ id: own.containerType, ...tenant, name: "240 L bin", volumeLitres: 240 })
   await tx.insert(container).values({ id: own.container, ...scoped, label: "BIN-82014", containerTypeId: own.containerType, ownership: "company" })
-  await tx.insert(customer).values({ id: own.customer, ...tenant, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: `3000000${n}`, email: `post@${n}.example`, status: "active" })
   await tx.insert(property).values({ id: own.property, ...scoped, name: "Parkvej 18", address: "Parkvej 18", kind: "residential", status: "active", location: NORDHAVN })
-  await tx.insert(agreement).values({ id: own.agreement, ...scoped, validFrom: OPENED, number: "AGR-2408", customerId: own.customer, payerCustomerId: own.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
   await tx.insert(vehicleType).values({ id: own.vehicleType, ...tenant, key: "rear-loader", name: "Rear loader" })
   await tx.insert(depot).values({ id: own.depot, ...scoped, code: "DEP-NORD", name: "Nordhavn", address: "Sundkrogsgade 1", location: NORDHAVN, ownership: "company", status: "active" })
   await tx.insert(vehicle).values({ id: own.vehicle, ...scoped, registration: `CN 42 01${n === "a" ? 8 : 9}`, callsign: "WH-24", kind: "powered-vehicle", vehicleTypeId: own.vehicleType, ownership: "company", status: "active", requiredLicenceClass: "c", homeDepotId: own.depot })
@@ -166,18 +160,16 @@ async function seed(tx: Tx, n: "a" | "b"): Promise<void> {
     pickupId: own.pickup,
     containerId: own.container,
     propertyId: own.property,
-    customerId: own.customer,
-    agreementId: own.agreement,
     driverId: own.driver,
   })
   await tx.insert(ticketEvent).values({ id: own.event, ...scoped, ticketId: own.ticket, kind: "created", status: "open", recordedBy: own.account })
   await tx.insert(alert).values({ id: own.alert, ...scoped, kind: "route-exception", severity: "high", source: "manual", title: "Route RC-1042 ended with a stop uncollected", details: "One failed pickup at Parkvej 18", detectedAt: at(14), routeId: own.route, raisedBy: own.account })
 }
 
-/** A second project of company a, with a property, a container, a driver, a vehicle, a route with a pickup, an agreement and a ticket of its own. */
+/** A second project of company a, with a property, a container, a driver, a vehicle, a route with a pickup and a ticket of its own. */
 async function seedHarbor(tx: Tx): Promise<void> {
   const scoped = { companyId: a.company, projectId: a.harbor }
-  await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+  await tx.insert(project).values({ id: a.harbor, companyId: a.company, name: "Harbor", kind: "Contract", language: "da", timezone: "Europe/Copenhagen", status: "active" })
   await tx.insert(property).values({ id: a.harborProperty, ...scoped, name: "Havnegade 2", address: "Havnegade 2", kind: "commercial", status: "active" })
   await tx.insert(container).values({ id: a.harborContainer, ...scoped, label: "BIN-90001", containerTypeId: a.containerType, ownership: "company" })
   await tx.insert(driver).values({ id: a.harborDriver, ...scoped, name: "Jonas Lind", employment: "employee", licenceClass: "ce", status: "active" })
@@ -186,7 +178,6 @@ async function seedHarbor(tx: Tx): Promise<void> {
   await tx.insert(collectionGroup).values({ id: a.harborGroup, ...scoped, routeSchemeId: a.harborScheme, name: "Harbor", position: 1, days: ["tuesday"], stopSource: "rule" })
   await tx.insert(route).values({ id: a.harborRoute, ...scoped, routeSchemeId: a.harborScheme, collectionGroupId: a.harborGroup, serviceDate: "2026-10-06", operatingDate: "2026-10-06", number: 1050 })
   await tx.insert(pickup).values({ id: a.harborPickup, ...scoped, routeId: a.harborRoute, containerId: a.harborContainer, position: 1, propertyId: a.harborProperty, wasteFractionId: a.wasteFraction })
-  await tx.insert(agreement).values({ id: a.harborAgreement, ...scoped, validFrom: OPENED, number: "AGR-3000", customerId: a.customer, payerCustomerId: a.customer, status: "active", billingCadence: "monthly", currency: "DKK" })
   await tx.insert(ticket).values({ id: a.harborTicket, ...scoped, number: 9000, kind: "internal-task", ticketTypeId: typeOf(a.company, "internal-task"), source: "office", subject: "Check the harbor gate", description: "The gate code changed", occurredAt: at(9), createdBy: a.account })
 }
 
@@ -199,7 +190,7 @@ const opened = (values: Partial<typeof ticket.$inferInsert>): typeof ticket.$inf
     number: 8900,
     kind: "internal-task",
     source: "office",
-    subject: "Call the customer back",
+    subject: "Call the caretaker back",
     description: "About the container request",
     occurredAt: at(9),
     createdBy: a.account,
@@ -216,7 +207,7 @@ const comment = (values: Partial<typeof ticketEvent.$inferInsert>): typeof ticke
   ticketId: a.ticket,
   kind: "comment",
   status: "open",
-  body: "Called the customer",
+  body: "Called the caretaker",
   recordedBy: a.account,
   ...values,
 })
@@ -276,8 +267,6 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
     assert.deepEqual(
       [...counters],
       [
-        // 0010 (Issue #112) added the third counter; a fresh database migrated to the head carries all three.
-        { column: "next_invoice_number", default: "1000", nullable: "NO" },
         { column: "next_route_number", default: "1000", nullable: "NO" },
         // The scale house's (M16a of #293), added later; a fresh database migrated to the head carries it too.
         { column: "next_scale_ticket_number", default: "1000", nullable: "NO" },
@@ -356,16 +345,14 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
       assert.equal((await tx.delete(ticketEvent).where(eq(ticketEvent.id, a.spare)).returning()).length, 1)
     }))
 
-  test("a ticket cannot name another company's customer, agreement or account (23503): every key carries the tenant", () =>
+  test("a ticket cannot name another company's account (23503): every key carries the tenant", () =>
     seeded(async (tx) => {
-      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ customerId: b.customer }))), refusedWith("23503", /ticket_customer_id_fk/))
-      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ agreementId: b.agreement }))), refusedWith("23503", /ticket_agreement_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ assigneeUserAccountId: b.account }))), refusedWith("23503", /ticket_assignee_user_account_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ createdBy: b.account }))), refusedWith("23503", /ticket_created_by_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ recordedBy: b.account }))), refusedWith("23503", /ticket_event_recorded_by_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(alert).values(raised({ raisedBy: b.account }))), refusedWith("23503", /alert_raised_by_fk/))
       // The same rows land when every id they name is their own company's.
-      await tx.insert(ticket).values(opened({ customerId: a.customer, agreementId: a.agreement, assigneeUserAccountId: a.secondAccount }))
+      await tx.insert(ticket).values(opened({ assigneeUserAccountId: a.secondAccount }))
     }))
 
   test("nor another project's route, pickup, property, container, driver or parent ticket of its own company (23503): every project-scoped key carries the project", () =>
@@ -377,7 +364,6 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ containerId: a.harborContainer }))), refusedWith("23503", /ticket_container_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ driverId: a.harborDriver }))), refusedWith("23503", /ticket_driver_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ parentTicketId: a.harborTicket }))), refusedWith("23503", /ticket_parent_ticket_id_fk/))
-      await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ agreementId: a.harborAgreement }))), refusedWith("23503", /ticket_agreement_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticket).values(opened({ recollectionRouteId: a.harborRoute, status: "completed", resolution: "recollected", closedAt: at(16) }))), refusedWith("23503", /ticket_recollection_route_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ ticketId: a.harborTicket }))), refusedWith("23503", /ticket_event_ticket_id_fk/))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(alert).values(raised({ vehicleId: a.harborVehicle }))), refusedWith("23503", /alert_vehicle_id_fk/))
@@ -447,7 +433,7 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
   test("the history's kind CASE agrees with the domain's ticketEventShape over every kind with each column set and unset (23514 ticket_event_kind_shape)", () =>
     seeded(async (tx) => {
       /** The whole row for a kind: what the row says of the five columns, on a completed status. */
-      const full = { body: "Re-collected on Friday", objectKey: `${a.company}/${a.ticket}/${a.spare}.jpg`, changes: { priority: ["none", "high"] }, visibility: "customer", resolution: "recollected" } as const
+      const full = { body: "Re-collected on Friday", objectKey: `${a.company}/${a.ticket}/${a.spare}.jpg`, changes: { priority: ["none", "high"] }, visibility: "service-provider", resolution: "recollected" } as const
       const exemplar = (kind: TicketEventKind): TicketEventRow => {
         const shape = TICKET_EVENT_SHAPES[kind]
         return {
@@ -485,7 +471,7 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
           rows += 1
         }
       }
-      assert.equal(rows, 110, "five kinds, twenty-two rows each: the provider's thread is the third visibility (#291 slice 23b), an edit's changes the third column (#767)")
+      assert.equal(rows, 105, "five kinds, twenty-one rows each")
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ kind: outside("message") }))), refusedWith("23514", /ticket_event_kind_one_of|ticket_event_kind_shape/), "the glossary's Avoid: a comment")
     }))
 
@@ -494,7 +480,7 @@ describe("the Resolution tables against a fresh database", { skip: database.skip
       // The consumer's comment: a rejection folded into the driver's open case, no person, the event's id.
       await tx.insert(ticketEvent).values(comment({ body: "Rejected command: Pickup 1 is already completed", recordedBy: null, sourceEventId: a.outbox }))
       await assert.rejects(tx.transaction((savepoint) => savepoint.insert(ticketEvent).values(comment({ id: a.other, body: "the same rejection again", recordedBy: null, sourceEventId: a.outbox }))), refusedWith("23505", /ticket_event_source_event_id_idx/))
-      await tx.insert(ticketEvent).values([comment({ id: a.other }), comment({ id: a.third, body: "And again", visibility: "customer" })])
+      await tx.insert(ticketEvent).values([comment({ id: a.other }), comment({ id: a.third, body: "And again", visibility: "service-provider" })])
       const history = await tx.select({ id: ticketEvent.id, kind: ticketEvent.kind }).from(ticketEvent).where(and(eq(ticketEvent.companyId, a.company), eq(ticketEvent.ticketId, a.ticket))).orderBy(ticketEvent.id)
       assert.deepEqual(history.map((row) => row.kind), ["created", "comment", "comment", "comment"])
       assert.equal(history[0].id, a.event)

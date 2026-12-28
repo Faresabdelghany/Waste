@@ -9,7 +9,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { ContainerType, ServiceFrequency, WasteFraction } from "@waste/contracts/catalogue"
-import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, SubscriptionMove, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
+import { ContainerCreate, ContainerPatch, ContainerServicePlacementCreate, ContainerServicePlacementPatch, type Container, type ContainerServicePlacement } from "@waste/contracts/containers"
 import type { Project } from "@waste/contracts/organisation"
 import { Adjust, Decommission, Receive, Return, Transfer, type DecommissionReason, type StockMovement } from "@waste/contracts/stock"
 import { WAREHOUSE_WITH_A_STOCK_PLACE } from "@waste/domain/resources/asset-state"
@@ -35,7 +35,7 @@ const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
 
 // The seeded rows as the API answers them (packages/db/src/seed/registry.ts).
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const harbor: Project = { ...copenhagen, id: "01a0d2a4-a280-7002-8000-000000000002", name: "Harbor Commercial" }
 const residual: WasteFraction = { id: "01a0d2a4-a280-7007-8000-000000000001", ...STAMPS, key: "residual", name: "Residual", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const organic: WasteFraction = { ...residual, id: "01a0d2a4-a280-7007-8000-000000000002", key: "organic", name: "Organic" }
@@ -43,7 +43,8 @@ const wornOut: DecommissionReason = { id: "01a0d2a4-a280-70ae-8000-000000000001"
 const bin240: ContainerType = { id: "01a0d2a4-a280-7008-8000-000000000002", ...STAMPS, name: "Two-wheel bin · 240 L", volumeLitres: 240, serviceSeconds: null }
 const bin660: ContainerType = { ...bin240, id: "01a0d2a4-a280-7008-8000-000000000003", name: "Four-wheel bin · 660 L", volumeLitres: 660 }
 const warehouseId = "01a0d2a4-a280-7021-8000-000000000001"
-const subscriptionId = "01a0d2a4-a280-7013-8000-000000000001"
+const propertyId = "01a0d2a4-a280-700c-8000-000000000001"
+const propertyWebId = `property-${propertyId}`
 
 const bin91007: Container = {
   id: "01a0d2a4-a280-7014-8000-000000000007",
@@ -63,10 +64,9 @@ const placed: ContainerServicePlacement = {
   ...STAMPS,
   projectId: copenhagen.id,
   containerId: bin91007.id,
-  subscriptionId,
+  propertyId,
   wasteFractionId: residual.id,
   serviceFrequencyId: null,
-  effectiveServiceFrequencyId: null,
   validFrom: "2026-01-01",
   validTo: null,
 }
@@ -177,7 +177,6 @@ describe("a container", () => {
     assert.equal(record.facts.Project, "Copenhagen Central")
     assert.equal(record.facts["Waste fractions"], "Residual")
     assert.equal(record.facts.Placement, "From 2026-01-01, open")
-    assert.equal(record.facts.Subscription, NAME_AWAITED, "no id chip while the subscriptions are not read (#720)")
     assert.equal(stocked.facts.Warehouse, NAME_AWAITED, "no id chip while the warehouses are not read (#720)")
     assert.equal(stocked.facts.Placement, "From 2026-01-01 to 2026-08-31", "the last day in, as every period in the web reads")
     assert.equal(stocked.facts.Notes, "Dented lid")
@@ -207,14 +206,14 @@ describe("a container", () => {
       assetStatus: "",
       warehouseId: "",
       placementId: placed.id,
-      subscriptionId: `subscription-${subscriptionId}`,
       wasteFraction: masterRecords[0].id,
       serviceFrequencyId: "",
       [PROMISED_RATE_KEY]: "",
       placementFrom: "2026-01-01",
       placementTo: "",
-      // Its subscription is not loaded here, so it serves on no day the record can say (container-places.test.ts reads the place).
-      serving: JSON.stringify({ asOf: "2026-09-30", periods: [] }),
+      propertyId: propertyWebId,
+      // Its property is not loaded here, so its period names no place and no area (container-places.test.ts reads them).
+      serving: JSON.stringify({ asOf: "2026-09-30", periods: [{ from: "2026-01-01", until: null, areaIds: [], areaNames: [], fractions: ["Residual"], shown: true }] }),
     })
     assert.equal(stocked.submittedValues?.assetStatus, "in-warehouse")
     assert.equal(stocked.submittedValues?.warehouseId, `warehouse-${warehouseId}`)
@@ -339,21 +338,8 @@ describe("the container's commands", () => {
 
   const bodyFor = (name: string, input: Record<string, unknown>, row: BusinessRecord = record) => containerAdapter.commands?.[name]?.toBody?.(input, row, context())
 
-  test("the container has the ledger's five commands, the one door into service and the move to another subscription (#771)", () => {
-    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "moveSubscription", "receive", "return", "transfer"])
-  })
-
-  test("a move to another subscription posts the subscription and the day to the container's path, then reads the row back, and names no ledger: nothing moved (#771)", async () => {
-    const { fetch, calls } = scripted([() => json({ id: "01a0d2a4-a280-7015-8000-000000000009" }, 201), () => json(bin91007), () => pageOf([])])
-    const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "moveSubscription", { from: "2026-12-14", toSubscriptionId: `subscription-${subscriptionId}` }, options)
-    assert.deepEqual(
-      calls.map((call) => `${call.init.method} ${call.url}`),
-      [`POST http://api.test/containers/${bin91007.id}/subscription-move`, `GET http://api.test/containers/${bin91007.id}`, `GET http://api.test/placements?limit=200&containerId=${bin91007.id}`],
-    )
-    assert.deepEqual(bodyOf(calls[0]), { subscriptionId, on: "2026-12-14" })
-    assert.ok(SubscriptionMove.safeParse(bodyOf(calls[0])).success)
-    assert.equal(outcome.kind, "done")
-    assert.equal(containerAdapter.commands?.moveSubscription?.touches, undefined)
+  test("the container has the ledger's five commands and the one door into service", () => {
+    assert.deepEqual(Object.keys(containerAdapter.commands ?? {}).sort(), ["adjust", "decommission", "issue", "receive", "return", "transfer"])
   })
 
   test("receive posts the warehouse to the container's command path, then the row is read back with the ledger's reading", async () => {
@@ -371,9 +357,9 @@ describe("the container's commands", () => {
     assert.equal(outcome.record.status, "In warehouse")
   })
 
-  test("every command but the move to another subscription names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
+  test("every command names the ledger it appends to, and a done command hands it to the store to read again (#198)", async () => {
     const ledger = moduleKeyOf(INVENTORY_MODULE.workspaceId, INVENTORY_MODULE.moduleId)
-    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) if (name !== "moveSubscription") assert.deepEqual(command.touches, [ledger], name)
+    for (const [name, command] of Object.entries(containerAdapter.commands ?? {})) assert.deepEqual(command.touches, [ledger], name)
     const { fetch } = scripted([() => json(movement, 201), () => json(received), () => pageOf([])])
     const outcome = await commandRecord(clientOver(fetch), containersModule, current, record, "receive", { warehouseId: nordhavn.webId }, options)
     assert.equal(outcome.kind, "done")
@@ -395,7 +381,7 @@ describe("the container's commands", () => {
       ["adjust", { toKind: "warehouse", warehouseId: nordhavn.webId, reason: "Imported without its receipt" }, Adjust, { toKind: "warehouse", warehouseId, reason: "Imported without its receipt" }],
       // The movement it corrects by the web id Inventory shows it under, and when it happened on the project's clock (Copenhagen, summer time).
       ["adjust", { toKind: "scrap", reason: "Wrong receipt", correctsMovementId: `movement-${movement.id}`, occurredAt: "2026-09-30T10:00" }, Adjust, { toKind: "scrap", warehouseId: null, reason: "Wrong receipt", correctsMovementId: movement.id, occurredAt: "2026-09-30T08:00:00.000Z" }],
-      ["issue", { subscriptionId: `subscription-${subscriptionId}`, wasteFractionId: organicWebId, validFrom: "2026-10-01" }, ContainerServicePlacementCreate, { subscriptionId, wasteFractionId: organic.id, validFrom: "2026-10-01" }],
+      ["issue", { propertyId: propertyWebId, wasteFractionId: organicWebId, validFrom: "2026-10-01" }, ContainerServicePlacementCreate, { propertyId, wasteFractionId: organic.id, validFrom: "2026-10-01" }],
     ]
     for (const [name, input, schema, expected] of cases) {
       const body = bodyFor(name, input)
@@ -408,16 +394,16 @@ describe("the container's commands", () => {
     assert.deepEqual(bodyFor("receive", {}), { path: "warehouseId", message: "Pick a warehouse" })
     assert.deepEqual(bodyFor("receive", { warehouseId: "warehouse-west" }), { path: "warehouseId", message: "Pick a warehouse" }, "a fixture warehouse is no row of the API's")
     assert.deepEqual(bodyFor("receive", { warehouseId: organicWebId }), { path: "warehouseId", message: "Pick a warehouse" }, "a row the store holds, of another kind")
-    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: bin240WebId, validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" }, "a container type is no fraction")
+    assert.deepEqual(bodyFor("issue", { propertyId: propertyWebId, wasteFractionId: bin240WebId, validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" }, "a container type is no fraction")
     assert.deepEqual(bodyFor("return", { warehouseId: nordhavn.webId }), { path: "lastDay", message: "Give the last day it serves" })
     assert.deepEqual(bodyFor("transfer", { warehouseId: nordhavn.webId, toKind: "service" }), { path: "toKind", message: "It arrives in a warehouse or in maintenance at one" })
     assert.deepEqual(bodyFor("decommission", { reason: "Burnt out" }), { path: "decommissionReasonId", message: "Pick a decommission reason" })
     assert.deepEqual(bodyFor("decommission", { decommissionReasonId: organicWebId }), { path: "decommissionReasonId", message: "Pick a decommission reason" }, "a fraction is no reason")
     assert.deepEqual(bodyFor("adjust", { toKind: "scrap", warehouseId: nordhavn.webId, reason: "x" }), { path: "warehouseId", message: WAREHOUSE_WITH_A_STOCK_PLACE }, "the contract's own sentence")
     assert.deepEqual(bodyFor("adjust", { toKind: "maintenance", reason: "x" }), { path: "warehouseId", message: WAREHOUSE_WITH_A_STOCK_PLACE })
-    assert.deepEqual(bodyFor("issue", { wasteFractionId: organicWebId, validFrom: "2026-10-01" }), { path: "subscriptionId", message: "Give the subscription's id" })
-    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" })
-    assert.deepEqual(bodyFor("issue", { subscriptionId, wasteFractionId: organicWebId, validFrom: "1 Oct" }), { path: "validFrom", message: "Give the first day it serves" })
+    assert.deepEqual(bodyFor("issue", { wasteFractionId: organicWebId, validFrom: "2026-10-01" }), { path: "propertyId", message: "Pick the property it stands at" })
+    assert.deepEqual(bodyFor("issue", { propertyId: propertyWebId, wasteFractionId: "organic", validFrom: "2026-10-01" }), { path: "wasteFractionId", message: "Pick a waste fraction" })
+    assert.deepEqual(bodyFor("issue", { propertyId: propertyWebId, wasteFractionId: organicWebId, validFrom: "1 Oct" }), { path: "validFrom", message: "Give the first day it serves" })
   })
 
   test("a return or a decommission whose last day comes before its placement's first is refused at the last day, as the API would by the wire's validTo", () => {
@@ -436,7 +422,7 @@ describe("the container's commands", () => {
     const opened: ContainerServicePlacement = { ...placed, id: "01a0d2a4-a280-7015-8000-000000000200", containerId: inStock.id, wasteFractionId: organic.id, validFrom: "2026-10-01" }
     const inService: Container = { ...inStock, assetState: { status: "in-service", warehouseId: null, placementId: opened.id, since: "2026-09-30T12:00:00.000Z", movementId: "01a0d2a4-a280-7022-8000-000000000003" } }
     const { fetch, calls } = scripted([() => json(opened, 201, { location: `/placements/${opened.id}` }), () => json(inService), () => pageOf([retiredPlacement, opened])])
-    const outcome = await commandRecord(clientOver(fetch), containersModule, current, stocked, "issue", { subscriptionId, wasteFractionId: organicWebId, validFrom: "2026-10-01" }, options)
+    const outcome = await commandRecord(clientOver(fetch), containersModule, current, stocked, "issue", { propertyId: propertyWebId, wasteFractionId: organicWebId, validFrom: "2026-10-01" }, options)
     assert.equal(calls[0].url, `http://api.test/containers/${inStock.id}/placements`)
     assert.equal(calls[0].init.method, "POST")
     assert.equal(outcome.kind, "done")
@@ -585,13 +571,13 @@ describe("a placed container's promised service frequency (O22 of #290)", () => 
     recordFrom(containerAdapter, { ...bin91007, placements: placement === undefined ? [] : [placement] }, context(resolverOver(withFrequencies)))
 
   test("is the API's interval as collections per week, which the scheme preview reconciles against rather than the fixture catalog", () => {
-    const record = read({ ...placed, effectiveServiceFrequencyId: twiceWeekly.id })
+    const record = read({ ...placed, serviceFrequencyId: twiceWeekly.id })
     assert.equal(record.submittedValues?.[PROMISED_RATE_KEY], "2")
     assert.deepEqual(schemeFrequencyPromiseOfRecord(record), { containerName: "BIN-91007", promisedName: "Twice a week", promisedRate: 2 })
   })
 
   test("is none for an on-demand frequency, a placement without one, and a container serving nowhere", () => {
-    for (const record of [read({ ...placed, effectiveServiceFrequencyId: onDemand.id }), read(placed), read(undefined)]) {
+    for (const record of [read({ ...placed, serviceFrequencyId: onDemand.id }), read(placed), read(undefined)]) {
       assert.equal(record.submittedValues?.[PROMISED_RATE_KEY], "")
       assert.equal(schemeFrequencyPromiseOfRecord(record), null)
     }

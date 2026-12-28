@@ -3,8 +3,8 @@
 //
 // `tank_installation` is one tank, current state with the trigger: the
 // Property it serves and the Container that stands for it in the plan — one
-// to one, so a tank is planned, stopped at, emptied and billed exactly as any
-// container is, through its placement and subscription — what it is, how much
+// to one, so a tank is planned, stopped at and emptied exactly as any
+// container is, through its placement — what it is, how much
 // it holds, where it lets its water out, and its due-from-last cadence: the
 // months between emptyings and, for a tank emptied before the platform knew
 // it, the day that was. The next emptying is reckoned from the last completed
@@ -26,7 +26,7 @@ import { userAccount } from "./access"
 import { oneOf, positive } from "./checks"
 import { id, projectScoped, recorded, timestamps, validity, validPeriod } from "./columns"
 import { container } from "./containers"
-import { property } from "./customers"
+import { property } from "./properties"
 import { company, project } from "./organisation"
 import { policies } from "./policies"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference } from "./references"

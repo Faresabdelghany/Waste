@@ -8,8 +8,8 @@
 // resolver reads beside the loaded modules and never a module: each under the
 // web id the organisation module gives it (`projectWebIdOf`), so a row names
 // its project as it would for an administrator. The pinned scope derives from
-// the same projects (`projectScopeOfMe`). Each carries its timezone and its
-// currency as the organisation's record does, so a row is read on its
+// the same projects (`projectScopeOfMe`). Each carries its timezone
+// as the organisation's record does, so a row is read on its
 // project's clock whatever the role views, and its calendar — its weekend, its
 // holiday list's name and the list's days (#777) — so a scheme's holidays and
 // its preview's dates are the project's for a role that views neither the
@@ -37,7 +37,7 @@ export function projectWebIdOf(project: Pick<MeProject, "id">): string {
 
 /**
  * A project as the resolver reads it: its web id and name, its clock and
- * currency and its weekend and holiday list under the organisation record's
+ * its weekend and holiday list under the organisation record's
  * keys, and the list's days under a holiday list record's (`holidayDates`,
  * `holidayNames`), which `resolveProjectCalendar` reads where no list record
  * is held; nothing else its read would add.
@@ -55,7 +55,7 @@ export function projectRecordOf(project: MeProject): BusinessRecord {
     value: "",
     updated: "",
     description: "",
-    facts: { Currency: project.currency, Timezone: project.timezone },
+    facts: { Timezone: project.timezone },
     related: [],
     source: "Waste API",
     freshness: "",
@@ -63,7 +63,6 @@ export function projectRecordOf(project: MeProject): BusinessRecord {
     recordKind: "Project",
     submittedValues: {
       timezone: project.timezone,
-      currency: project.currency,
       // As the organisation's mapping spells it: an empty text is a project that works every day.
       weekend: project.weekend.join(", "),
       ...(list === null || days === null

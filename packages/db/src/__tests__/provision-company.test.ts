@@ -36,7 +36,7 @@ describe("provisioning a company", { skip: database.skip }, () => {
 
   const provision = (over: Partial<{ registrationNumber: string; email: string }> = {}): CompanyProvision => ({
     company: { name: "Fjordby Affald", legalName: "Fjordby Affald A/S", registrationNumber: over.registrationNumber ?? "87654321", country: "DK", language: "da" },
-    project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen" },
+    project: { name: "Fjordby Kommune", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen" },
     administrator: { email: over.email ?? "Ida.Holm@fjordby.example", fullName: "Ida Holm" },
   })
 

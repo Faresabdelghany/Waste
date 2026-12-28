@@ -9,10 +9,9 @@
 // Its label (`T-1001`) is the case's name in every sentence the API says, a
 // fact of its own (`TICKET_NUMBER_FACT`), since the table's title column is
 // already headed Ticket (#253); its subject is the row's name. The row's
-// context is what the module's column heads it, Customer · property: the
-// customer and the place the ticket names, each once, and nothing where it
-// names neither; its other links are facts of their own, the route and the
-// container among the table's columns.
+// context is what the module's column heads it, the property the ticket names,
+// and nothing where it names none; its other links are facts of their own, the
+// route and the container among the table's columns.
 //
 // The status moves by command alone: `assign` moves the assignee and
 // `start`, `wait`, `hold`, `complete`, `reject` and `reopen` the status
@@ -26,14 +25,11 @@
 // default type, and a patch moves the type and sends the values an edit
 // changed, a cleared one as null. A comment
 // is appended to the history and changes nothing of the row: an action
-// answering the event (`commentOnTicket`), not a command. A reply with the
-// stop's record (M6 of #293) is a command, since it may complete the case:
-// the API answers the ticket with its history, which replaces the row.
+// answering the event (`commentOnTicket`), not a command.
 //
-// Relations by web id through the store's resolver, the eight links each
+// Relations by web id through the store's resolver, the six links each
 // under its module's prefix: a route and a pickup (#179), a container (5b),
-// a property (9b), a customer, an agreement (9a), a
-// driver (5a) and the parent ticket, by name once loaded and as an id chip
+// a property (9b), a driver (5a) and the parent ticket, by name once loaded and as an id chip
 // until then; the assignee is a User Account of Users & roles. The assignee's
 // server id rides beside its web id (`ASSIGNEE_ACCOUNT_KEY`), since what the
 // list's "Mine" compares with is `/me`'s account, a server id.
@@ -43,11 +39,11 @@ import { aheadOfClock } from "@waste/domain/execution/commands"
 import { slaStateOf, type SlaState } from "@waste/domain/resolution/sla"
 import { OCCURRED_NOT_AHEAD } from "@waste/domain/resolution/tickets"
 import { ticketTransition } from "@waste/domain/resolution/transitions"
-import { isBillableResolution, OFFICE_TICKET_SOURCES, TICKET_COMMANDS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_VISIBILITIES, type TicketCommand, type TicketResolution, type TicketStatus } from "@waste/domain/resolution/vocabulary"
+import { OFFICE_TICKET_SOURCES, TICKET_COMMANDS, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS, TICKET_VISIBILITIES, type TicketCommand, type TicketStatus } from "@waste/domain/resolution/vocabulary"
 
-import { isAgreementRecord } from "@/lib/data/agreements"
 import { type BusinessRecord } from "@/lib/data/business-modules"
-import { isPropertyRecord, NO_ONE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/form-values"
+import { isPropertyRecord } from "@/lib/data/properties"
 import { TICKET_TEAM_PREFIX, TICKET_TYPE_PREFIX } from "@/lib/modules/configure"
 import { fieldValuesFromForm } from "@/lib/data/ticket-types"
 import { A_POINT, LOCATION_FACT, pointFromText, pointText, TICKET_LOCATION_FIELD } from "@/lib/data/ticket-location"
@@ -60,14 +56,12 @@ import { projectTimezoneOf } from "./clock"
 import { instantOn, shownOn, wallClockIn } from "@/lib/format/clock"
 import { containerAdapter } from "./containers"
 import { driverAdapter } from "./fleet"
-import { isCompanyRecord, userAdapter } from "./organisation"
+import { userAdapter } from "./organisation"
 import { pickupAdapter } from "./pickups"
 import { projectServerIdOf, referenced, refusal } from "./places"
-import { productAdapter } from "./pricing"
 import { isTicketTeamRecord } from "./ticket-teams"
 import { isTicketTypeRecord } from "./ticket-types"
 import { referencedServerId, webIdVia } from "./references"
-import { customerAdapter } from "./registry"
 import { routeAdapter } from "./routes"
 import type { ActionOutcome, SendAction } from "./server-records"
 
@@ -79,12 +73,9 @@ export const SLA_STATE_LABELS: Readonly<Record<SlaState, string>> = { overdue: "
 /** What opening a ticket is told, on the row the write left (#283): its number once the API has answered with it, as every other ticket toast names it; its subject only where that row is not known. A missed collection its stop's record answered (M6 of #293) comes back completed, and says so. */
 export function ticketOpened(record: Pick<BusinessRecord, "name" | "facts" | "status">): { title: string; description: string } {
   const number = record.facts[TICKET_NUMBER_FACT]
-  if (number !== undefined && statusToken(record.status) === "completed") return { title: "Ticket answered", description: `${number} was answered with the stop's record; the reply is on the customer's thread.` }
+  if (number !== undefined && statusToken(record.status) === "completed") return { title: "Ticket answered", description: `${number} was answered with the stop's record.` }
   return { title: "Ticket opened", description: number === undefined ? `${record.name} is open; its number follows once it is saved.` : `${number} is open.` }
 }
-
-/** The links the module's "Customer · property" column shows, in its order: whom and where a case is about. */
-const CONTEXT_LINKS: ReadonlyArray<keyof TicketLinks> = ["customerId", "propertyId"]
 
 /** The submitted value a ticket record carries its type's fields' values under (#545 of #544): the wire's object as JSON, which an edit of the fields replaces and the patch reads the change of. */
 export const TICKET_FIELD_VALUES_KEY = "fieldValuesJson"
@@ -95,13 +86,7 @@ export type TicketCommandName = typeof ASSIGN_TICKET | TicketCommand
 /** The comment, an action on the ticket answering its history row. */
 export const COMMENT_ON_TICKET = "comment"
 
-/** The reply quoting the stop's record, a command: with `complete` it closes the case `answered`. */
-export const REPLY_WITH_EVIDENCE = "reply-with-evidence"
-
 export const isTicketRecord = ofKind(TICKET_PREFIX, ["Ticket"])
-
-/** A customer of the contacts module, a person or an organisation, never the tenant's own company. */
-const isCustomer = (record: BusinessRecord) => customerAdapter.owns(record) && !isCompanyRecord(record)
 
 /** What a ticket is about, link by link: the body's key, the id chip's prefix, the fact it is shown under, and the rule a loaded row is held to — its module adapter's own. */
 export const TICKET_LINKS: ReadonlyArray<readonly [keyof TicketLinks, string, string, (record: BusinessRecord) => boolean]> = [
@@ -109,13 +94,11 @@ export const TICKET_LINKS: ReadonlyArray<readonly [keyof TicketLinks, string, st
   ["pickupId", "pickup", "Pickup", pickupAdapter.owns],
   ["containerId", "asset", "Container", containerAdapter.owns],
   ["propertyId", "property", "Property", isPropertyRecord],
-  ["customerId", "customer", "Customer", isCustomer],
-  ["agreementId", "agreement", "Agreement", isAgreementRecord],
   ["driverId", "driver", "Driver", driverAdapter.owns],
   ["parentTicketId", TICKET_PREFIX, "Parent ticket", isTicketRecord],
 ]
 
-/** The links a ticket's body may name. The office's forms ask for five of them (`TICKET_LINK_KEYS`), the stop among its route's (M6 of #293); the customer, the agreement and a parent are sent only where a record carries one. */
+/** The links a ticket's body may name. The office's forms ask for five of them (`TICKET_LINK_KEYS`), the stop among its route's (M6 of #293); a parent is sent only where a record carries one. */
 export const OFFICE_TICKET_LINKS = TICKET_LINKS
 
 function projectOf(projectId: string, context: MappingContext): { webId: string; name?: string; timezone?: string } {
@@ -126,8 +109,7 @@ function projectOf(projectId: string, context: MappingContext): { webId: string;
 
 /**
  * The name a ticket shows for a row it names: the row's own where the store holds it, else the name the API
- * answered the ticket with (`names`), which reaches a role that reads none of those modules — Customer Service
- * reads no users and no containers — and only then "…" or "—" (`unnamed`), never its id chip (#720).
+ * answered the ticket with (`names`), which reaches a role that reads none of those modules — and only then "…" or "—" (`unnamed`), never its id chip (#720).
  */
 export function ticketNameOf(context: MappingContext, names: TicketNames | undefined, prefix: string, serverId: string): string {
   const row = referenced(context, prefix, serverId)
@@ -171,8 +153,6 @@ export function toTicketRecord(ticket: TicketAnswered, context: MappingContext):
   // Where the case is (M12 of #293): fly-tipping's point, which a clearance booked for it drives to.
   if (ticket.location !== null) facts[LOCATION_FACT] = pointText(ticket.location)
   if (ticket.resolution !== null) facts.Resolution = statusLabel(ticket.resolution)
-  // The product its completion named its work charged at (#291 C3); none when the type's or the kind's charge applies.
-  if (ticket.chargeProductId !== null) facts["Charged at"] = named("product", ticket.chargeProductId)
   if (ticket.recollectionRouteId !== null) facts["Re-collection route"] = named("route", ticket.recollectionRouteId)
   if (ticket.recollectionPickupId !== null) facts["Re-collection stop"] = named("pickup", ticket.recollectionPickupId)
   // The stop the office booked to answer it (O3c of #290): the latest booking.
@@ -182,7 +162,7 @@ export function toTicketRecord(ticket: TicketAnswered, context: MappingContext):
   const linked = Object.fromEntries(TICKET_LINKS.map(([key, prefix]) => [key, ticket.links[key] === null ? "" : webIdVia(context, prefix, ticket.links[key] as string)]))
   return {
     name: ticket.subject,
-    context: CONTEXT_LINKS.flatMap((key) => links.find((link) => link.key === key)?.name ?? []).join(" · "),
+    context: links.find((link) => link.key === "propertyId")?.name ?? "",
     status: statusLabel(ticket.status),
     owner: assignee ?? "Unassigned",
     value: ticket.dueAt === null ? "No due date" : `Due ${shownOn(ticket.dueAt, project.timezone)}`,
@@ -490,14 +470,6 @@ const onTicket = (verb: string, past: string, toBody: NonNullable<RecordCommand<
 
 const withNote = (note: string | LocalRefusal, field = "note") => (isLocalRefusal(note) ? note : { [field]: note })
 
-/** The product a completion names its work charged at (#291 C3), by server id: with a resolution Finance charges for alone, picked from the products module and never typed; nothing for None. */
-function chargeOf(input: CommandInput, resolution: TicketResolution, context: MappingContext): { productId?: string } | LocalRefusal {
-  const webId = said(input, "productId")
-  if (!isBillableResolution(resolution) || webId === undefined || webId === NO_ONE) return {}
-  const productId = referencedServerId(webId, "product", context, { owns: productAdapter.owns })
-  return productId === undefined ? refusal("productId", "Pick a product") : { productId }
-}
-
 export const TICKET_COMMANDS_BY_NAME = {
   [ASSIGN_TICKET]: onTicket("assign", "assigned", (input, _record, context) => {
     const assignee = assigneeOf(said(input, "assigneeUserAccountId"), "assigneeUserAccountId", context)
@@ -509,7 +481,7 @@ export const TICKET_COMMANDS_BY_NAME = {
     const note = said(input, "note")
     return note === undefined ? {} : { note }
   }),
-  wait: onTicket("wait", "set waiting for the customer", (input) => withNote(needed(input, "note", "Say what the ticket waits for from the customer"))),
+  wait: onTicket("wait", "set waiting", (input) => withNote(needed(input, "note", "Say what the ticket waits for"))),
   hold: onTicket("hold", "put on hold", (input) => withNote(needed(input, "note", "Say what the ticket is held for"))),
   complete: onTicket("complete", "completed", (input, _record, context) => {
     const text = said(input, "resolution")
@@ -518,10 +490,7 @@ export const TICKET_COMMANDS_BY_NAME = {
     if (!(TICKET_RESOLUTIONS as readonly string[]).includes(resolution)) return refusal("resolution", RESOLUTION_SENTENCE)
     const note = needed(input, "note", "Say how the case was resolved")
     if (isLocalRefusal(note)) return note
-    // The product the work is charged at, with a re-collection or a service alone (#291 C3); None leaves the project's charge for the ticket's type, else its kind, to stand in.
-    const charge = chargeOf(input, resolution as TicketResolution, context)
-    if (isLocalRefusal(charge)) return charge
-    if (resolution !== "recollected") return { resolution, note, ...charge }
+    if (resolution !== "recollected") return { resolution, note }
     // A re-collection rides on a real Route, picked from the Routes module: never a typed label (#126).
     const routeWebId = said(input, "recollectionRouteId")
     if (routeWebId === undefined) return refusal("recollectionRouteId", "Pick the route the re-collection rides on")
@@ -529,13 +498,13 @@ export const TICKET_COMMANDS_BY_NAME = {
     if (recollectionRouteId === undefined) return refusal("recollectionRouteId", "Pick a route")
     // And, where the office added one for it, the stop of that route the re-collection is (#111); None names the route alone.
     const stopWebId = said(input, "recollectionPickupId")
-    if (stopWebId === undefined || stopWebId === NO_ONE) return { resolution, note, recollectionRouteId, ...charge }
+    if (stopWebId === undefined || stopWebId === NO_ONE) return { resolution, note, recollectionRouteId }
     const recollectionPickupId = referencedServerId(stopWebId, "pickup", context, { owns: pickupAdapter.owns })
     if (recollectionPickupId === undefined) return refusal("recollectionPickupId", "Pick a stop")
     // A stop picked before the route was changed is another route's, where its row is loaded to say so: refused here as the API would (400, Not a pickup of this route).
     const stopRouteId = routeOfStop(recollectionPickupId, context)
     if (stopRouteId !== undefined && stopRouteId !== recollectionRouteId) return refusal("recollectionPickupId", "Pick a stop on the re-collection route")
-    return { resolution, note, recollectionRouteId, recollectionPickupId, ...charge }
+    return { resolution, note, recollectionRouteId, recollectionPickupId }
   }),
   reject: onTicket("reject", "rejected", (input) => withNote(needed(input, "reason", "Say why the ticket is rejected"), "reason")),
   reopen: onTicket("reopen", "reopened", (input) => withNote(needed(input, "note", "Say why the ticket is reopened"))),
@@ -570,7 +539,7 @@ const COMMENT: RecordAction<TicketEvent> = {
   refused: (record) => `The comment on ${record.name} was not added`,
 }
 
-/** Appends a comment to a ticket's history — internal unless said to be the customer's — through the store's `sendAction`; the row stays as it is. */
+/** Appends a comment to a ticket's history — internal unless said to be the service provider's thread — through the store's `sendAction`; the row stays as it is. */
 export function commentOnTicket(sendAction: SendAction, recordId: string, input: { body: string; visibility: string }, options?: { report?: boolean }): Promise<ActionOutcome<TicketEvent>> {
   return sendAction(TICKETS_MODULE.workspaceId, TICKETS_MODULE.moduleId, recordId, COMMENT_ON_TICKET, input, options) as Promise<ActionOutcome<TicketEvent>>
 }
@@ -626,22 +595,7 @@ export function ticketDetail(client: Client, serverId: string): Promise<TicketDe
   return get<TicketDetail>(client, `/tickets/${serverId}`)
 }
 
-/**
- * The reply quoting the stop's record (M6 of #293): the office's note after
- * it where one is said, and the case completed `answered` where asked. The
- * API answers the ticket with its history, a ticket still, which replaces
- * the row.
- */
-const REPLY: RecordCommand<Ticket> = {
-  toBody: (input) => {
-    const note = said(input, "note")
-    return { ...(note === undefined ? {} : { note }), complete: input.complete === true }
-  },
-  run: (client, serverId, body) => command<Ticket>(client, `/tickets/${serverId}/reply-with-evidence`, body),
-  refused: (record) => `The reply on ${record.name} was not recorded`,
-}
-
-/** What the stop a ticket names recorded, and the reply that quotes it: null for a ticket about no stop. */
+/** What the stop a ticket names recorded: null for a ticket about no stop. */
 export async function ticketEvidence(client: Client, serverId: string): Promise<TicketEvidence["stop"]> {
   return (await get<TicketEvidence>(client, `/tickets/${serverId}/evidence`)).stop
 }
@@ -682,7 +636,7 @@ export const ticketAdapter: ResourceAdapter<TicketAnswered> = {
   toPatchBody: toTicketPatchBody,
   create: (client, body) => create<TicketAnswered>(client, "/tickets", body).then((created) => created.body),
   update: (client, serverId, body) => patch<TicketAnswered>(client, `/tickets/${serverId}`, body),
-  commands: { ...TICKET_COMMANDS_BY_NAME, [REPLY_WITH_EVIDENCE]: REPLY },
+  commands: TICKET_COMMANDS_BY_NAME,
   actions: { [COMMENT_ON_TICKET]: COMMENT },
 }
 

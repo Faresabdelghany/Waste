@@ -2,20 +2,17 @@
 // operating scope a municipality, a contract or a region is run in — made and
 // changed through `POST /projects` and `PATCH /projects/:id`, as rows of
 // `configure.organization` (lib/api/records/organisation.ts) written through
-// the store. A draft is what the pane asks. The rest stays as it was read: a
-// public slug and the branding are Settings › Portals & branding's, the
-// payment terms, the reference scheme and the hold for review Settings ›
-// Finance & invoicing's, and a new project is made on the API's defaults for
-// them. Its language is never asked: a new project speaks its company's
+// the store. A draft is what the pane asks, and the rest stays as it was
+// read. Its language is never asked: a new project speaks its company's
 // (`companyLanguageOf`), and one edited keeps its own. What is typed is
-// judged by the domain's own shapes, the ones the
-// contracts and the database read, so a value refused here is one the API
-// would refuse; the rest — a name taken, a holiday list the company does not
-// hold — is the API's to say.
+// judged by the domain's own shapes, the ones the contracts and the database
+// read, so a value refused here is one the API would refuse; the rest — a
+// name taken, a holiday list the company does not hold — is the API's to say.
 import { A_WORKING_DAY, WEEKEND_MAX } from "@waste/domain/access/projects"
 import { PROJECT_STATUSES, type ProjectStatus } from "@waste/domain/access/vocabulary"
-import { CURRENCY_PATTERN, CURRENCY_SHAPE, TIMEZONE_PATTERN, TIMEZONE_SHAPE, TIMEZONE_UNKNOWN, isKnownTimezone } from "@waste/domain/codes"
+import { TIMEZONE_PATTERN, TIMEZONE_SHAPE, TIMEZONE_UNKNOWN, isKnownTimezone } from "@waste/domain/codes"
 import { SERVICE_DAYS, type ServiceDay } from "@waste/domain/days"
+import { DEFAULT_WEIGHT_TOLERANCE_PERCENT, WEIGHT_TOLERANCE_PERCENT } from "@waste/domain/execution/unloads"
 import { DEFAULT_WEEKEND } from "@waste/domain/planning/vocabulary"
 import { LABEL_MAX } from "@waste/domain/text"
 
@@ -27,12 +24,22 @@ export type ProjectDraft = {
   kind: string
   /** Its company's for a new project, its own as read for one edited; the pane never asks it. */
   language: string
-  currency: string
   timezone: string
   status: ProjectStatus
   weekend: ServiceDay[]
   /** The name of the company's holiday list it rests on; null is none. */
   holidayList: string | null
+  /** How far a weighbridge's net may differ from what the stops weighed on board, in whole percent, as typed. */
+  weightTolerancePercent: string
+}
+
+export const WEIGHT_TOLERANCE_REFUSAL = `Weight tolerance is a whole percent from ${WEIGHT_TOLERANCE_PERCENT.min} to ${WEIGHT_TOLERANCE_PERCENT.max}`
+
+/** Why a weight tolerance will not be taken, as typed, or null where it will. */
+export function weightToleranceRefusalOf(text: string): string | null {
+  const trimmed = text.trim()
+  const percent = Number(trimmed)
+  return /^\d+$/.test(trimmed) && percent >= WEIGHT_TOLERANCE_PERCENT.min && percent <= WEIGHT_TOLERANCE_PERCENT.max ? null : WEIGHT_TOLERANCE_REFUSAL
 }
 
 export type ProjectDraftField = Exclude<keyof ProjectDraft, "language" | "status" | "holidayList">
@@ -43,11 +50,11 @@ export function newProjectDraft(language = ""): ProjectDraft {
     name: "",
     kind: "",
     language,
-    currency: "",
     timezone: "",
     status: "onboarding",
     weekend: [...DEFAULT_WEEKEND],
     holidayList: null,
+    weightTolerancePercent: String(DEFAULT_WEIGHT_TOLERANCE_PERCENT),
   }
 }
 
@@ -66,11 +73,11 @@ export function projectDraftOf(record: BusinessRecord): ProjectDraft {
     name: valueOf(record, "name") || record.name,
     kind: valueOf(record, "kind"),
     language: valueOf(record, "language"),
-    currency: valueOf(record, "currency"),
     timezone: valueOf(record, "timezone"),
     status: PROJECT_STATUSES.find((status) => status === statusToken(record.status)) ?? "onboarding",
     weekend: SERVICE_DAYS.filter((day) => weekend.includes(day)),
     holidayList: holidayList === "" ? null : holidayList,
+    weightTolerancePercent: valueOf(record, "weightTolerancePercent"),
   }
 }
 
@@ -100,10 +107,10 @@ export function projectDraftRefusals(draft: ProjectDraft): Partial<Record<Projec
   const refusals: Partial<Record<ProjectDraftField, string | null>> = {
     name: labelRefusal(draft.name, "name"),
     kind: labelRefusal(draft.kind, "kind"),
-    currency: shapeRefusal(draft.currency, "currency", CURRENCY_PATTERN, CURRENCY_SHAPE),
     // A name of the shape is held to a zone Intl knows too, as the contract's KnownTimezone holds it.
     timezone: shapeRefusal(draft.timezone, "timezone", TIMEZONE_PATTERN, TIMEZONE_SHAPE) ?? (isKnownTimezone(draft.timezone.trim()) ? null : `A timezone is ${TIMEZONE_UNKNOWN}`),
     weekend: draft.weekend.length > WEEKEND_MAX ? A_WORKING_DAY : null,
+    weightTolerancePercent: weightToleranceRefusalOf(draft.weightTolerancePercent),
   }
   return Object.fromEntries(Object.entries(refusals).filter((entry): entry is [ProjectDraftField, string] => entry[1] !== null))
 }
@@ -126,10 +133,10 @@ export function projectRecordOf(draft: ProjectDraft, before: BusinessRecord | nu
     name,
     kind,
     language: draft.language.trim(),
-    currency: draft.currency.trim(),
     timezone: draft.timezone.trim(),
     // The days as the wire names them, in the week's order; none is a project that works every day.
     weekend: SERVICE_DAYS.filter((day) => draft.weekend.includes(day)).join(", "),
+    weightTolerancePercent: draft.weightTolerancePercent.trim(),
     ...(draft.holidayList === null ? {} : { holidayList: draft.holidayList }),
   }
   const base: BusinessRecord = before ?? {

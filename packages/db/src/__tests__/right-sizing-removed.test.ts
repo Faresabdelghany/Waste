@@ -1,11 +1,10 @@
 // `0137_right_sizing_removed` through the migrator: a database migrated to the
 // file before it is given a subscription with a proposal in SQL over the
-// columns the table had then (never through today's schema, which no longer
-// has it), a grant on the module, and the nightly run's queue with its
-// schedule and a job, and migrated to the head. It drops the table and
-// deletes the grants on the module, the queue with its schedule and jobs and
-// the table's audit trail, leaves every other row as it was, and a second
-// run applies nothing.
+// columns the table had then (never through today's schema, which no longer has
+// it), a grant on the module, and the nightly run's queue with its schedule and
+// a job, and migrated through it. It drops the table and deletes the grants on
+// the module, the queue with its schedule and jobs and the table's audit trail,
+// leaves every other row as it was, and a second run applies nothing.
 import assert from "node:assert/strict"
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -16,8 +15,9 @@ import { migrate } from "drizzle-orm/postgres-js/migrator"
 
 import { createDb, type Database } from "../client"
 import { MIGRATIONS_SCHEMA, MIGRATIONS_TABLE } from "../journal-check"
-import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER, migrateDatabase } from "../migrate"
+import { MIGRATION_SEARCH_PATH, MIGRATIONS_FOLDER } from "../migrate"
 import { databaseUnderTest, freshDatabase, type FreshDatabase } from "./database"
+import { migrateThrough } from "./migrate-through"
 
 const database = databaseUnderTest()
 
@@ -112,8 +112,8 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
     auditBefore = audited?.rows ?? 0
     untouchedBefore = await untouched()
     await owner.close()
-    ;({ applied } = await migrateDatabase(fresh.url))
-    ;({ applied: again } = await migrateDatabase(fresh.url))
+    ;({ applied } = await migrateThrough(fresh.url, REMOVAL))
+    ;({ applied: again } = await migrateThrough(fresh.url, REMOVAL))
     owner = createDb(fresh.url, { max: 1 })
   })
   after(async () => {
@@ -127,7 +127,7 @@ describe(`${REMOVAL}, through the migrator`, { skip: database.skip }, () => {
     assert.ok(auditBefore >= 1, `the proposal wrote its audit row (${auditBefore})`)
   })
 
-  test("the migrator applies it first, ahead of any later migration", () => {
+  test("the migrator applies it first", () => {
     assert.equal(applied[0], REMOVAL)
   })
 

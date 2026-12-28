@@ -1,8 +1,8 @@
 // A transfer station's haul-out in its details (M17 of #293): which station
 // is a transfer station, and the options and drafts its dialogs start from.
 // The station is the company's, so every dialog names the project whose
-// material it is: the projects the account works in, each with its clock and
-// currency for the instants and the costs typed. A load goes to another
+// material it is: the projects the account works in, each with its clock
+// for the instants typed. A load goes to another
 // station of the company that is not closed, of a fraction of the company's
 // master data, on our vehicle of the project or a hauler's plate.
 import { OUTBOUND_LOAD_COMMANDS, outboundLoadTransition, type OutboundLoadCommand } from "@waste/domain/execution/haul-out"
@@ -21,13 +21,13 @@ const typed = (record: Pick<BusinessRecord, "submittedValues">, key: string): un
 // The rule lives beside the module the pickers filter (`picked.offers`), so the module imports nothing of lib/data.
 export { isTransferStation } from "@/lib/modules/resources"
 
-/** A project as a dialog offers it, with what its instants and costs are typed in. */
-export type ProjectChoice = BusinessFormOption & { timezone: string; currency: string }
+/** A project as a dialog offers it, with the clock its instants are typed on. */
+export type ProjectChoice = BusinessFormOption & { timezone: string }
 
 export function projectChoices(records: readonly BusinessRecord[]): ProjectChoice[] {
   return records
     .filter((record) => record.recordKind === "Project")
-    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? ""), currency: String(typed(record, "currency") ?? "") }))
+    .map((record) => ({ value: record.id, label: record.name, timezone: String(typed(record, "timezone") ?? "") }))
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
@@ -61,8 +61,6 @@ export const sendDraft = (projectId: string, now: string) => ({
   grossKg: "",
   tareKg: "",
   outboundTicket: "",
-  haulCost: "",
-  disposalCost: "",
   note: "",
 })
 

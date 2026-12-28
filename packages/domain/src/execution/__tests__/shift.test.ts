@@ -12,7 +12,7 @@ import {
   SHIFT_ENDS_AFTER_IT_STARTS,
   shiftFit,
   shiftProblem,
-  stopWindow,
+ 
   timeOfDay,
   WINDOW_CLOSES_AFTER_IT_OPENS,
   type DriverShift,
@@ -55,33 +55,6 @@ describe("a driver's shift", () => {
   test("fits its break's minutes inside the break's window, or the shift without one", () => {
     assert.deepEqual(shiftProblem({ ...day, breakMinutes: 120 }), { sentence: BREAK_FITS, path: "breakMinutes" })
     assert.deepEqual(shiftProblem({ from: "07:00", to: "08:00", breakMinutes: 90, breakWindow: null }), { sentence: BREAK_FITS, path: "breakMinutes" })
-  })
-})
-
-describe("a stop's window", () => {
-  test("is none where nothing bounds it, and the one window where one does", () => {
-    assert.equal(stopWindow([null, null]), null)
-    assert.deepEqual(stopWindow([{ from: "07:00", to: "10:00" }, null]), { from: "07:00", to: "10:00" })
-  })
-
-  test("is where the property's hours and the agreement's promise overlap", () => {
-    assert.deepEqual(
-      stopWindow([
-        { from: "06:00", to: "12:00" },
-        { from: "08:00", to: "14:00" },
-      ]),
-      { from: "08:00", to: "12:00" },
-    )
-  })
-
-  test("is disjoint where they do not overlap, or only touch", () => {
-    assert.equal(
-      stopWindow([
-        { from: "06:00", to: "08:00" },
-        { from: "08:00", to: "14:00" },
-      ]),
-      "disjoint",
-    )
   })
 })
 

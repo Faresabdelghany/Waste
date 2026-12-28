@@ -36,7 +36,8 @@ import { FILL_LABELS } from "@/lib/data/fill-levels"
 import { MASTER_DATA_KIND_DETAILS, masterDataKindOf } from "@/lib/data/master-data-kinds"
 import { PICKUP_SERVICE_LABELS } from "@/lib/data/pickup-services"
 import { LOCATION_FACT, pointText } from "@/lib/data/ticket-location"
-import { NO_ONE } from "@/lib/data/properties"
+import { NO_ONE } from "@/lib/data/form-values"
+import { PROPERTY_PREFIX } from "@/lib/data/properties"
 import { workspaceHref } from "@/lib/data/workspace-href"
 
 import { command, get, listAll } from "../client"
@@ -44,7 +45,6 @@ import { said, type Client, type MappingContext, type RecordCommand, type Record
 import { moduleKeyOf } from "@/lib/modules/keys"
 import { NAME_UNKNOWN, ofKind, statusLabel, typed, webIdOf } from "@/lib/records/fields"
 import { shownOn, wallClockIn } from "@/lib/format/clock"
-import { PROPERTY_PREFIX, SUBSCRIPTION_PREFIX } from "@/lib/data/agreements"
 
 import { referenced, refusal } from "./places"
 import { nameVia, webIdVia } from "./references"
@@ -113,7 +113,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   const stop = stopNumber(pickup)
   const status = statusLabel(pickup.status)
   const facts: Record<string, string> = {
-    // A role that reads no routes (Customer Service) is told no route rather than its id.
+    // A role that reads no routes is told no route rather than its id.
     ...(route === undefined ? {} : { Route: route.name }),
     Stop: String(stop),
     // An emptying reads as the collection it always was; a work order by its service (O3 of #290).
@@ -139,7 +139,7 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
     facts.Address = point
   }
   // What a delivery, a removal or a swap books beside its container (O3b of #290): the ledger moves it so when the driver completes the stop.
-  if (pickup.subscriptionId != null) facts.Subscription = nameVia(context, SUBSCRIPTION_PREFIX, pickup.subscriptionId)
+  if (pickup.serviceFrequencyId != null) facts["Service frequency"] = nameVia(context, "frequency", pickup.serviceFrequencyId)
   if (pickup.replacementContainerId != null) {
     const replacement = context.resolve.byServerId(pickup.replacementContainerId)
     facts.Replacement = replacement?.facts["Container ID"] ?? replacement?.name ?? referenced(context, "asset", pickup.replacementContainerId).label
@@ -193,12 +193,12 @@ export function toPickupRecord(pickup: WireStop, context: MappingContext): Recor
   }
 }
 
-/** A command posted to its path on the stop, which answers the stop with its proofs. A stop removed or corrected moves its route's progress on the Routes table, and a bulky booking's stop where the booking stands (O11 of #290). */
+/** A command posted to its path on the stop, which answers the stop with its proofs. A stop removed or corrected moves its route's progress on the Routes table. */
 const onPickup = (path: string, verb: string, toBody: NonNullable<RecordCommand<Pickup>["toBody"]>): RecordCommand<Pickup> => ({
   toBody,
   run: (client, serverId, body) => command<PickupDetail>(client, `/pickups/${serverId}/${path}`, body),
   refused: (record) => `${record.name} was not ${verb}`,
-  touches: [moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId), moduleKeyOf("operate", "bulky-bookings")],
+  touches: [moduleKeyOf(ROUTES_MODULE.workspaceId, ROUTES_MODULE.moduleId)],
 })
 
 const isOneOf = <T extends string>(words: readonly T[], value: string): value is T => (words as readonly string[]).includes(value)

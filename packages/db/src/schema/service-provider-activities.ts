@@ -6,8 +6,7 @@
 // (ACTIVITY_MOVES) and audited by the trigger, which is its history: who
 // opened it, every correction while it was open, and who closed it and why.
 // Its `number` is the company's running count, `ACT-<n>` in a sentence, taken
-// as the highest plus one under the company's row lock, as an Application's
-// is. A proposal names the scheme and the Collection Group it is about, the
+// as the highest plus one under the company's row lock. A proposal names the scheme and the Collection Group it is about, the
 // days a route-day change asks the group to run on, or the vehicle and
 // driver a vehicle change asks it to run with, and the first day they apply;
 // an approved one names the scheme version its approval wrote. A compliance follow-up
@@ -26,7 +25,7 @@ import { tableObjectName } from "../names"
 import { userAccount } from "./access"
 import { oneOf, positive, subsetOf } from "./checks"
 import { id, projectScoped, timestamps } from "./columns"
-import { serviceArea } from "./finance"
+import { serviceArea } from "./service-areas"
 import { company, project, serviceProvider } from "./organisation"
 import { policies } from "./policies"
 import { companyReference, projectKey, projectReference, tenantIndex, tenantReference, tenantUnique } from "./references"

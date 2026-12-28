@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
-import { Property } from "@waste/contracts/customers"
+import { Property } from "@waste/contracts/properties"
 import type { Polygon } from "@waste/contracts/geojson"
 import { PlanningArea, PlanningAreasAt } from "@waste/contracts/planning-areas"
 import { createDb, type Database } from "@waste/db/client"
@@ -126,9 +126,9 @@ describe("the address → zone read", { skip: database.skip }, () => {
   })
 
   describe("GET /properties/:id/zones", () => {
-    test("answers the project's citizen zones holding the property today, in code order, two where two overlap", async () => {
+    test("answers the project's notification zones holding the property today, in code order, two where two overlap", async () => {
       const answer = await read(olivia, `/properties/${inTheDistrict.id}/zones`)
-      assert.deepEqual([answer.on, answer.purpose], ["2026-05-15", "notification"], "today on the project's clock, and the citizens' zones")
+      assert.deepEqual([answer.on, answer.purpose], ["2026-05-15", "notification"], "today on the project's clock, and the notification zones")
       assert.deepEqual(codes(answer), ["Z-CITY", "Z-DISTRICT"], "the city and the district, not Aarhus, not the route-planning area, not another project's or company's")
       assert.deepEqual(answer.items[1], districtZone, "the area as GET /planning-areas/{id} answers it")
       assert.deepEqual(codes(await read(olivia, `/properties/${inTheCity.id}/zones`)), ["Z-CITY"])

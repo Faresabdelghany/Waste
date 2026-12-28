@@ -13,12 +13,12 @@ import { getBusinessFormSchema } from "../business-form-schemas"
 import type { BusinessFormSchema, BusinessFormValidationRule, BusinessFormValues } from "../business-form-types"
 
 const schema: BusinessFormSchema = {
-  key: "commercial.price-rows",
+  key: "resources.containers",
   mode: "create",
-  recordKind: "Price row",
-  title: "Add price",
+  recordKind: "Reading",
+  title: "Add reading",
   description: "",
-  submitLabel: "Add price",
+  submitLabel: "Add reading",
   sections: [
     {
       id: "row",
@@ -104,14 +104,6 @@ describe("a filled rule", () => {
     return rule
   }
 
-  test("asks a person for an email address or a phone number, and an organisation for neither", () => {
-    const rule = filledRule("customers", "contacts")
-    assert.deepEqual(filledRuleBreaks(rule, { partyType: "person", email: "", phone: "" }), ["email"])
-    assert.deepEqual(filledRuleBreaks(rule, { partyType: "person", phone: "+45 12 34 56 78" }), [])
-    assert.deepEqual(filledRuleBreaks(rule, { partyType: "person", email: "anna@example.invalid" }), [])
-    assert.deepEqual(filledRuleBreaks(rule, { partyType: "company" }), [])
-  })
-
   test("allocates a vehicle to one route or one route scheme, never both and never neither", () => {
     const rule = filledRule("fleet", "vehicle-planning")
     assert.deepEqual(filledRuleBreaks(rule, { allocationAction: "allocate" }), ["routeId", "schemeId"])
@@ -125,13 +117,13 @@ describe("a refused submit", () => {
   const schema = {
     sections: [
       { id: "identity", title: "Identity", fields: [{ id: "name", label: "Name", type: "text" }, { id: "kind", label: "Kind", type: "select" }] },
-      { id: "billing", title: "Billing", fields: [{ id: "payer", label: "Payer", type: "select" }] },
+      { id: "place", title: "Place", fields: [{ id: "depot", label: "Depot", type: "select" }] },
     ],
   } as const satisfies Pick<BusinessFormSchema, "sections">
 
   test("is shown at the first field in error in the form's order, whatever order the errors were found in", () => {
-    assert.equal(firstFieldInError(schema, { payer: "Billing responsibility is required.", kind: "Kind is required." }), "kind")
-    assert.equal(firstFieldInError(schema, { payer: "Billing responsibility is required." }), "payer", "one below the fold")
+    assert.equal(firstFieldInError(schema, { depot: "Depot is required.", kind: "Kind is required." }), "kind")
+    assert.equal(firstFieldInError(schema, { depot: "Depot is required." }), "depot", "one below the fold")
     assert.equal(firstFieldInError(schema, {}), undefined)
     assert.equal(firstFieldInError(schema, { elsewhere: "Not a field of the form" }), undefined)
   })
@@ -142,12 +134,12 @@ describe("the rules the registry gives every form", () => {
     getBusinessFormSchema(workspace, moduleId)?.validationRules?.find((rule) => rule.type === "date-order" && rule.endField === endField)
 
   test("a pair of dates ends on its last day in force, so a one-day period may end on the day it starts", () => {
-    assert.deepEqual(dateOrder("customers", "agreements", "effectiveTo"), {
+    assert.deepEqual(dateOrder("service-providers", "service-areas", "validTo"), {
       type: "date-order",
-      startField: "effectiveFrom",
-      endField: "effectiveTo",
+      startField: "validFrom",
+      endField: "validTo",
       allowSame: true,
-      message: "Effective to must be on or after Effective from.",
+      message: "Ends must be on or after Starts.",
     })
   })
 

@@ -161,8 +161,8 @@ describe("a transfer station's haul-out", { skip: database.skip || owner.skip },
     test("leaves a transfer station for a plant that takes the fraction, our vehicle's plate read off it", async () => {
       const transfer = await station({ transfer: true })
       const { vehicleRegistration: _plate, ...withoutPlate } = loadFrom(transfer.id)
-      const load = await answered(await olivia("/outbound-loads", { method: "POST", body: { ...withoutPlate, vehicleId: fleet.vehicles.wh24.id, haulCostMinor: 185_000 } }), OutboundLoad, 201)
-      assert.deepEqual([load.status, load.vehicleRegistration, load.receipt, load.haulCostMinor], ["departed", "CN 42 018", null, 185_000])
+      const load = await answered(await olivia("/outbound-loads", { method: "POST", body: { ...withoutPlate, vehicleId: fleet.vehicles.wh24.id } }), OutboundLoad, 201)
+      assert.deepEqual([load.status, load.vehicleRegistration, load.receipt], ["departed", "CN 42 018", null])
       assert.equal(await refused(await olivia("/outbound-loads", { method: "POST", body: loadFrom(plant.id, { toStationId: transfer.id }) }), 409), notATransferStation(plant.name))
       const elsewhere = await station({ ownership: "external", wasteFractionIds: [ex.fractions.glass.id] })
       assert.match(await refused(await olivia("/outbound-loads", { method: "POST", body: loadFrom(transfer.id, { toStationId: elsewhere.id }) }), 409), /does not take/)
@@ -190,8 +190,6 @@ describe("a transfer station's haul-out", { skip: database.skip || owner.skip },
       assert.equal(reconciled.status, "reconciled")
       assert.equal((await act(load.id, "reconcile")).status, 200, "already reconciled")
       assert.equal(await refused(await act(load.id, "dispute", { note: "Again" }), 409), loadDoesNotChange("reconciled"))
-      const costed = await answered(await olivia(`/outbound-loads/${load.id}`, { method: "PATCH", body: { disposalCostMinor: 920_000 } }), OutboundLoad)
-      assert.equal(costed.disposalCostMinor, 920_000)
     })
 
     test("is cancelled before it is received, saying why, and then does not change", async () => {
@@ -200,7 +198,7 @@ describe("a transfer station's haul-out", { skip: database.skip || owner.skip },
       const cancelled = await answered(await act(load.id, "cancel", { note: "Never left" }), OutboundLoad)
       assert.deepEqual([cancelled.status, cancelled.note], ["cancelled", "Never left"])
       assert.equal(await refused(await act(load.id, "receive", receipt(20_000)), 409), loadDoesNotChange("cancelled"))
-      assert.equal((await olivia(`/outbound-loads/${load.id}`, { method: "PATCH", body: { haulCostMinor: 1 } })).status, 409)
+      assert.equal((await olivia(`/outbound-loads/${load.id}`, { method: "PATCH", body: { note: "Changed" } })).status, 409)
     })
 
     test("is absent to another company, and the role without the weights grant reads none", async () => {

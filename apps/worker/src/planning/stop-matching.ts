@@ -1,30 +1,23 @@
 // The one query that replaces the prototype's `resolveStopMatches` on the
 // server (Issue #97 part B, §5), and the reason the Registry's placements are
 // effective-dated: for every service date of a run, every container of the
-// scheme's project under a placement, a subscription and an agreement each
-// valid on that day — eligibility is the period three times over, the
-// "Active-agreement gate" the prototype approximated with a container status;
-// `agreement.status` gates nothing until #79 decides (#97 §6.22) — with the
-// placement's fraction and the subscription's place on that day, whether the
-// place has a location, and which of the run's planning areas — the scheme's
-// and its rule groups' own (O30 of #290) — hold that location inside their
-// boundary in force on that day. Geography is
+// scheme's project under a placement valid on that day — eligibility is the
+// placement's period and nothing else — with the placement's fraction and its
+// property on that day, whether the property has a location, and which of the
+// run's planning areas — the scheme's and its rule groups' own (O30 of #290) —
+// hold that location inside their boundary in force on that day. Geography is
 // containment in the boundary in force, never a stored area id: the
 // Registry's `container` carries none on purpose, and a boundary that moves
-// next month leaves this week's routes as they were. And whether a pause of
-// the subscription is in force that day (#291, slice 10): a paused row is
-// still a candidate, `paused`, so the domain passes it over in every group
-// without counting it unlocated, and what a rule matches — the drift stamp —
-// still sees it. And the tank installation it stands for that day (M11 of
-// #293), whose due-from-last cadence the domain judges each day by
+// next month leaves this week's routes as they were. And the tank
+// installation it stands for that day (M11 of #293), whose due-from-last
+// cadence the domain judges each day by
 // (`tankWaits`): its interval, and its last emptying — the container's latest
 // completed stop (`lastEmptyings`, @waste/db/query/tank-emptyings, the reading
 // the API's register answers too), else the register's word for one before
 // the platform — read once for the run's tanks after the statement.
 //
 // The placement in force is the one reading every reader asks (`inForceOn`,
-// @waste/db/query/placement-in-force): the placement, its subscription and
-// its agreement each valid on the day.
+// @waste/db/query/placement-in-force): the placement valid on the day.
 //
 // One statement for every day of the walk, `unnest` over the dates, so a
 // year's run is one round trip and not three hundred; the domain's
@@ -48,10 +41,9 @@ import type { Tx } from "@waste/db/client"
 import { inForceOn } from "@waste/db/query/placement-in-force"
 import { lastEmptyings } from "@waste/db/query/tank-emptyings"
 import { validOn } from "@waste/db/query/valid-on"
-import { agreement, subscription, subscriptionPause } from "@waste/db/schema/agreements"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
 import { planningAreaBoundary } from "@waste/db/schema/planning-areas"
+import { property } from "@waste/db/schema/properties"
 import { tankInstallation } from "@waste/db/schema/tanks"
 import type { StopCandidate } from "@waste/domain/planning/generation"
 import { sql } from "drizzle-orm"
@@ -62,10 +54,9 @@ type Row = {
   label: string
   container_type_id: string
   waste_fraction_id: string
-  property_id: string | null
+  property_id: string
   located: boolean
   contained_in: string[]
-  paused: boolean
   /** The interval of the tank it stands for that day; null for a container that stands for none. */
   tank_interval_months: number | null
   tank_last_emptied_on: string | null
@@ -83,14 +74,13 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
   const byDay = new Map<string, StopCandidate[]>(days.map((day) => [day, []]))
   if (days.length === 0) return byDay
   const place = sql`${property.location}`
-  const inForce = inForceOn(sql`d.day`)
   const rows = await tx.execute<Row>(sql`
     select d.day::text as service_date,
       ${container.id} as container_id,
       ${container.label} as label,
       ${container.containerTypeId} as container_type_id,
       ${containerServicePlacement.wasteFractionId} as waste_fraction_id,
-      ${subscription.propertyId} as property_id,
+      ${containerServicePlacement.propertyId} as property_id,
       (${place} is not null) as located,
       array(
         select ${planningAreaBoundary.planningAreaId}::text from ${planningAreaBoundary}
@@ -99,20 +89,14 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
           and ${place} is not null and extensions.st_contains(${planningAreaBoundary.boundary}, ${place})
         order by 1
       ) as contained_in,
-      exists (
-        select 1 from ${subscriptionPause}
-        where ${subscriptionPause.companyId} = ${subscription.companyId} and ${subscriptionPause.subscriptionId} = ${subscription.id} and ${validOn(subscriptionPause, sql`d.day`)}
-      ) as paused,
       tank.emptying_interval_months as tank_interval_months,
       tank.last_emptied_on::text as tank_last_emptied_on
     from unnest(${sql.param([...days])}::text[]::date[]) as d(day)
     join ${container} on ${container.companyId} = ${scope.companyId} and ${container.projectId} = ${scope.projectId}
     join ${containerServicePlacement}
       on ${containerServicePlacement.companyId} = ${container.companyId} and ${containerServicePlacement.projectId} = ${container.projectId} and ${containerServicePlacement.containerId} = ${container.id}
-      and ${inForce.placement}
-    join ${subscription} on ${inForce.subscription}
-    join ${agreement} on ${inForce.agreement}
-    join ${property} on ${property.companyId} = ${subscription.companyId} and ${property.id} = ${subscription.propertyId}
+      and ${inForceOn(sql`d.day`)}
+    join ${property} on ${property.companyId} = ${containerServicePlacement.companyId} and ${property.id} = ${containerServicePlacement.propertyId}
     left join lateral (
       select ${tankInstallation.emptyingIntervalMonths} as emptying_interval_months, ${tankInstallation.lastEmptiedOn} as last_emptied_on from ${tankInstallation}
       where ${tankInstallation.companyId} = ${container.companyId} and ${tankInstallation.containerId} = ${container.id} and ${validOn(tankInstallation, sql`d.day`)}
@@ -129,7 +113,6 @@ export async function stopCandidatesByDay(tx: Tx, scope: { companyId: string; pr
       propertyId: row.property_id,
       located: row.located,
       containedIn: row.contained_in,
-      paused: row.paused,
       tank: row.tank_interval_months === null ? null : { lastEmptiedOn: later(emptyings.get(row.container_id)?.on ?? null, row.tank_last_emptied_on), intervalMonths: row.tank_interval_months },
     })
   }

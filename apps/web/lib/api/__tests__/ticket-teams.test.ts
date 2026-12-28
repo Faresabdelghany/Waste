@@ -15,7 +15,7 @@ import { TicketPatch, type Ticket } from "@waste/contracts/tickets"
 import { TICKET_KINDS } from "@waste/domain/resolution/vocabulary"
 
 import { type BusinessRecord } from "../../data/business-modules"
-import { NO_ONE } from "../../data/properties"
+import { NO_ONE } from "../../data/form-values"
 import { createTicketTeamRecord, defaultsWithTeam, NO_TEAM, PICK_A_HELD_TEAM, pickedTeamOf, teamChoicesOf, teamDefaultRowsOf, teamOfScope, teamShownOf, updateTicketTeamRecord } from "../../data/ticket-teams"
 import { ticketListReaders, updateTicketRecord } from "../../data/tickets"
 import { NOTHING_RESOLVED, recordFrom, type MappingContext } from "../records/adapter"
@@ -31,7 +31,7 @@ import { NAME_AWAITED } from "@/lib/records/fields"
 const NOW = new Date("2026-10-28T10:00:00Z")
 const STAMPS = { createdAt: "2026-10-28T08:00:00.000Z", updatedAt: "2026-10-28T08:00:00.000Z" }
 
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 
 const oliviaId = "01a0d2a4-a280-7004-8000-000000000001"
@@ -129,11 +129,10 @@ describe("a ticket's team", () => {
     teamId: deskId,
     createdBy: oliviaId,
     sourceEventId: null,
-    links: { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+    links: { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null },
     resolution: null,
     recollectionRouteId: null,
     recollectionPickupId: null,
-    chargeProductId: null,
     closedAt: null,
     bookedRouteId: null,
     bookedPickupId: null, location: null, countedBy: null,

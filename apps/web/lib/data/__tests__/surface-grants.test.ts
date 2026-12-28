@@ -12,11 +12,8 @@ import { IMPORT_KIND_OPTIONS, importableKinds, mayImport, mayView } from "@/lib/
 import { modulesMayView } from "@/lib/modules/grants"
 
 import { countingRulesAccessOf } from "../counting-rules"
-import { templatesAccessOf } from "../message-templates"
 import { alertsWithheldBecause } from "../notification-preferences"
 import { historyReadable } from "../pickup-exception-history"
-import { ruleAccessOf } from "../pickup-exception-rules"
-import { moveOffered } from "../property-moves"
 import { zonesReadable } from "../property-zones"
 import { tanksEditable, tanksReadable } from "../tanks"
 import { slaAccessOf } from "../ticket-sla"
@@ -25,15 +22,12 @@ import { ticketTypesAccessOf } from "../ticket-types"
 
 const RULES = {
   countingRulesAccessOf,
-  templatesAccessOf,
-  ruleAccessOf,
   slaAccessOf,
   ticketTeamsAccessOf,
   ticketTypesAccessOf,
   historyReadable: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: historyReadable(grants) }),
   zonesReadable: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: zonesReadable(grants) }),
   tanks: (grants: Parameters<typeof zonesReadable>[0]) => ({ readable: tanksReadable(grants), editable: tanksEditable(grants) }),
-  moveOffered: (grants: Parameters<typeof zonesReadable>[0]) => ({ offered: moveOffered(grants) }),
   imports: (grants: Parameters<typeof zonesReadable>[0]) => ({ view: mayView(grants), run: mayImport(grants) }),
 }
 

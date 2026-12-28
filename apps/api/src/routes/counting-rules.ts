@@ -31,7 +31,7 @@ import { CountingRule, CountingRuleCreate, CountingRuleListQuery, CountingRulePa
 import { Page } from "@waste/contracts/pagination"
 import type { Tx } from "@waste/db/client"
 import { countedStops, stopOnItsRoute } from "@waste/db/commands/counting-rules"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { pickup, route } from "@waste/db/schema/execution"
 import { countingRule, team, ticket } from "@waste/db/schema/resolution"
 import { periodsOver, SIMULATION_TICKETS_SHOWN, wholePeriods } from "@waste/domain/resolution/counting-rules"

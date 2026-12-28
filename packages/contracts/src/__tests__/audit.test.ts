@@ -34,8 +34,8 @@ describe("the audit contract", () => {
   })
 
   test("a page is one row's history, with table and rowId together", () => {
-    assert.ok(AuditEventListQuery.safeParse({ table: "agreement", rowId: ROW }).success)
-    const half = AuditEventListQuery.safeParse({ table: "agreement" })
+    assert.ok(AuditEventListQuery.safeParse({ table: "container", rowId: ROW }).success)
+    const half = AuditEventListQuery.safeParse({ table: "container" })
     assert.ok(!half.success)
     assert.deepEqual(half.error.issues.map((issue) => issue.path), [["rowId"]])
     assert.ok(!AuditEventListQuery.safeParse({ rowId: ROW }).success)

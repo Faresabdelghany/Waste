@@ -93,7 +93,7 @@ describe("the holiday list endpoints (Settings › Holiday lists, 2026-11-05)", 
     const patch = await refused(await olivia(`/projects/${a.projects.cairo.id}`, { method: "PATCH", body: { holidayList: "Atlantis public holidays" } }), 400)
     assert.deepEqual(patch.errors?.map((error) => [error.path, error.message]), [["holidayList", NO_SUCH_HOLIDAY_LIST]])
     const create = await refused(
-      await olivia("/projects", { method: "POST", body: { name: `Giza ${testId().slice(-6)}`, kind: "Municipality", language: "ar", currency: "EGP", timezone: "Africa/Cairo", status: "active", holidayList: "Atlantis public holidays" } }),
+      await olivia("/projects", { method: "POST", body: { name: `Giza ${testId().slice(-6)}`, kind: "Municipality", language: "ar", timezone: "Africa/Cairo", status: "active", holidayList: "Atlantis public holidays" } }),
       400,
     )
     assert.deepEqual(create.errors?.map((error) => error.path), ["holidayList"])

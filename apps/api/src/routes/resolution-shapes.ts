@@ -60,7 +60,7 @@ export const PROVIDER_THREAD = "service-provider" satisfies TicketVisibility
 /**
  * The rows of a ticket's history the caller reads: every one for the office,
  * and for a Service Provider's account the comments of its thread alone
- * (`PROVIDER_THREAD`) — the office's internal notes, the customer's thread
+ * (`PROVIDER_THREAD`) — the office's internal notes
  * and the notes a command carried are the office's, and the ticket's own row
  * says where the case stands. Undefined, and so no condition, for the office.
  */

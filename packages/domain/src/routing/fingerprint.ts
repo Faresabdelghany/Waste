@@ -27,7 +27,7 @@ export const FINGERPRINT_DECIMALS = 5
 
 const FACTOR = 10 ** FINGERPRINT_DECIMALS
 
-/** Half away from zero, like finance/money.ts, so a negative ordinate rounds the same distance as its mirror. */
+/** Half away from zero, so a negative ordinate rounds the same distance as its mirror. */
 export const roundCoordinate = (ordinate: number): number => (ordinate < 0 ? -Math.round(-ordinate * FACTOR) : Math.round(ordinate * FACTOR)) / FACTOR
 
 /** `[longitude, latitude]`: the flat position a fingerprint reads; altitude never keys a route. */
@@ -56,9 +56,9 @@ export type FingerprintInputs = {
    * Each stop's window and seconds at the kerb (O14 of #290), by its index
    * into `stops`, where a window or a break can move the order; absent, a
    * stop keys by its place alone, as before. A window is seconds of the
-   * operating date, or `disjoint` where no time serves the stop.
+   * operating date.
    */
-  stopTimes?: readonly { window: readonly [number, number] | null | "disjoint"; serviceSeconds: number }[]
+  stopTimes?: readonly { window: readonly [number, number] | null; serviceSeconds: number }[]
   /** Every constraint that can affect the result, flat scalars only. */
   constraints?: Readonly<Record<string, string | number | boolean>>
   /**
@@ -79,7 +79,7 @@ const spellRecord = (record: Readonly<Record<string, string | number | boolean>>
 
 const spellTime = (time: NonNullable<FingerprintInputs["stopTimes"]>[number] | undefined): string => {
   if (time === undefined) return ""
-  const window = time.window === null ? "any" : time.window === "disjoint" ? "disjoint" : `${time.window[0]}-${time.window[1]}`
+  const window = time.window === null ? "any" : `${time.window[0]}-${time.window[1]}`
   return `@${window}+${time.serviceSeconds}`
 }
 

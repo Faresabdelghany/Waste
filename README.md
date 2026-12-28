@@ -2,7 +2,7 @@
 
 <p align="center">
   The operations platform for waste & recycling services —
-  covering daily operations, route planning, fleet, customers, assets, pricing and billing, and performance.
+  covering daily operations, route planning, fleet, properties, assets, and performance.
 </p>
 
 ---
@@ -13,9 +13,9 @@ This repository is the platform's monorepo: pnpm workspaces run through Turborep
 
 | Path | What it is |
 | --- | --- |
-| `apps/web` | The office's web app, the Driver App and the public pages — Next.js (App Router), Tailwind CSS v4, shadcn/ui |
+| `apps/web` | The office's web app and the service provider workspace — Next.js (App Router), Tailwind CSS v4, shadcn/ui |
 | `apps/api` | The Hono API over Postgres, the only way the web reaches domain data |
-| `apps/worker` | The pg-boss worker: route generation, the outbox relay and its consumers, scheduled billing |
+| `apps/worker` | The pg-boss worker: route generation, the outbox relay and its consumers, the scheduled sweeps |
 | `apps/site` | The public marketing website, a static Next.js export |
 | `apps/pilot` | The container that runs the API and the worker together on the Pilot, the hosted deployment |
 | `packages/` | Shared TypeScript source: the pure business rules (`domain`), the wire schemas (`contracts`), the schema and migrations (`db`), and the smaller packages beside them |
@@ -32,21 +32,18 @@ The office works in role- and domain-oriented workspaces, each rendered through 
 | Route | Workspace |
 | --- | --- |
 | `/performance` | Dashboard — performance; its other modules are at `/improve` |
-| `/tickets` | Tickets — tickets, bulky bookings, exceptions and alerts, scale house, inspections |
+| `/tickets` | Tickets — tickets, exceptions and alerts, scale house, inspections |
 | `/plan` | Map Planning — the container and property registry on the map, selected and handed to Route Scheme creation |
 | `/route-studio` | Route Studio — live operations, route schemes, routes, pickups, weight control |
 | `/fleet` | Fleet — vehicles, drivers, vehicle planning |
-| `/customers` | Customers — properties, customers, agreements, applications |
+| `/customers` | Properties — the addresses waste is collected from, and the containers that stand at each |
 | `/resources` | Assets & Inventory — containers, inventory, warehouses, depots and unloading, drop-off points |
 | `/service-providers` | Service providers — provider companies, awarded service areas, activities |
-| `/commercial` | Price Engine — products, prices, billable events, billing runs, invoices, settlements |
 | `/settings` | Settings — organization, access, master data and platform configuration |
 
-Restricted and public surfaces sit alongside the office's workspaces:
+One restricted surface sits alongside the office's workspaces:
 
-- `/portal` — customer portal
 - `/service-provider-workspace` — external service provider workspace
-- `/p/<slug>/…` — public pages that need no sign-in: the collection calendar and the drop-off points
 
 ## Architecture
 
@@ -58,7 +55,7 @@ Inside `apps/web`:
 - `components/platform/` — what every feature shares: the session and record stores, the form dialog generated from form schemas, the record views and list toolbar, the command-support hooks
 - `components/waste/` — the workspace shell machinery:
   - `business-workspace.tsx` — generic module list/table/detail rendering used by every workspace, by each module's spec in `lib/modules/`
-  - `restricted-workspace-shell.tsx` — shells for the customer portal and the service provider workspace
+  - `restricted-workspace-shell.tsx` — the shell of the service provider workspace
 - `lib/modules/` — the module manifest: one spec per module key, by workspace
 - `lib/api/` — the one client the web calls the API with, and under `records/` the adapter of each module switched onto it
 - `lib/data/` — the data registries:
@@ -72,7 +69,7 @@ The rules of each part live beside its code, in `CLAUDE.md` at the root and in `
 
 ### Domain language
 
-`CONTEXT.md` is the canonical glossary. Every term lists synonyms to avoid — use the exact terms in UI copy and identifiers (e.g. **Agreement** not Subscription, **Route Scheme** not Route, **Warehouse** not Depot, **Ticket** not Alert). In Waste language a **Project** is an operating scope (municipality, contract, region) — never a route.
+`CONTEXT.md` is the canonical glossary. Every term lists synonyms to avoid — use the exact terms in UI copy and identifiers (e.g. **Route Scheme** not Route, **Warehouse** not Depot, **Ticket** not Alert). In Waste language a **Project** is an operating scope (municipality, contract, region) — never a route.
 
 ## Getting Started
 

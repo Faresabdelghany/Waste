@@ -85,13 +85,12 @@ describe("the words of a stop", () => {
     const collected = pickup(1)
     const extra = pickup(4, { containerId: collected.containerId, origin: "office" })
     const older = { ...pickup(9), service: undefined } as unknown as typeof collected
-    const jobs = stopJobs([collected, extra, pickup(5, { service: "swap", replacementContainerLabel: "BIN-7", replacementContainerSize: { name: "660 L four-wheeled", volumeLitres: null } }), pickup(6, { service: "wash", containerLabel: null, containerSize: null }), pickup(7, { service: "bulky", bulkyItems: [{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }] }), pickup(8, { origin: "office" }), older])
-    assert.deepEqual([...jobs.keys()], [4, 5, 6, 7].map(pickupId), "a collection, an office emptying nothing else empties, and a stop from before the service have none")
+    const jobs = stopJobs([collected, extra, pickup(5, { service: "swap", replacementContainerLabel: "BIN-7", replacementContainerSize: { name: "660 L four-wheeled", volumeLitres: null } }), pickup(6, { service: "wash", containerLabel: null, containerSize: null }), pickup(8, { origin: "office" }), older])
+    assert.deepEqual([...jobs.keys()], [4, 5, 6].map(pickupId), "a collection, an office emptying nothing else empties, and a stop from before the service have none")
     assert.equal(jobs.get(pickupId(4))?.title, "Extra emptying")
     assert.deepEqual(jobs.get(pickupId(5))?.rows, [{ label: "Bring", value: "BIN-7" }, { label: "Take away", value: "BIN-91005" }, { label: "Size", value: "660 L four-wheeled, residual" }])
     assert.deepEqual(jobs.get(pickupId(6))?.rows, [])
     assert.deepEqual([5, 6].map((n) => jobs.get(pickupId(n))?.noContainer), [false, true])
-    assert.deepEqual(jobs.get(pickupId(7))?.items, ["1 Sofa", "2 Chair"])
     // Beside a stop the dispatcher took off, the office's emptying is the collection.
     assert.equal(stopJobs([pickup(1, { status: "skipped", reason: "removed-by-dispatcher" }), extra]).size, 0)
   })
@@ -110,7 +109,7 @@ describe("the words of a stop", () => {
     assert.deepEqual(stopJobs([repair]).get(pickupId(1))?.rows, [{ label: "Container", value: "BIN-91001" }])
     assert.equal(stopJobs([repair]).get(pickupId(1))?.fault, "The hinge on the lid is broken.")
     const older = { ...pickup(2, { service: "deliver" }), containerSize: undefined, fault: undefined } as unknown as typeof repair
-    assert.deepEqual(stopJobs([older]).get(pickupId(2)), { kind: "deliver", title: "Deliver a container", chip: "Deliver", rows: [{ label: "Bring", value: "BIN-91002" }], noContainer: false, items: [], fault: null })
+    assert.deepEqual(stopJobs([older]).get(pickupId(2)), { kind: "deliver", title: "Deliver a container", chip: "Deliver", rows: [{ label: "Bring", value: "BIN-91002" }], noContainer: false, fault: null })
   })
 
   test("a line beneath its street in the list: its place, its job, or what became of it, also where two stops share an address", () => {
@@ -120,14 +119,13 @@ describe("the words of a stop", () => {
       pickup(2, { address: shared }),
       pickup(3, { address: shared }),
       pickup(4, { service: "deliver", containerLabel: "BIN-93304" }),
-      pickup(5, { service: "bulky", containerId: null, containerLabel: null, containerSize: null, bulkyItems: [{ description: "Sofa", quantity: 1 }, { description: "Chair", quantity: 2 }] }),
       pickup(6, { service: "clear", containerId: null, containerLabel: null, containerSize: null }),
       pickup(7, { service: "repair" }),
       pickup(8, { status: "skipped", reason: "not-presented" }),
       pickup(9, { service: "swap", replacementContainerLabel: "BIN-93310" }),
     ]
     const jobs = stopJobs(stops)
-    assert.deepEqual([...stopLines(stops, jobs).values()], ["2100 København Ø", "1650 København V", "1650 København V", "Bring BIN-93304", "2 kinds of items", "No container", "BIN-91007", "Skipped, not presented", "Bring BIN-93310"])
+    assert.deepEqual([...stopLines(stops, jobs).values()], ["2100 København Ø", "1650 København V", "1650 København V", "Bring BIN-93304", "No container", "BIN-91007", "Skipped, not presented", "Bring BIN-93310"])
     assert.equal(bringLine(stops, jobs), "Bring 2 containers: BIN-93304 and BIN-93310.")
     assert.equal(bringLine([pickup(1)], stopJobs([pickup(1)])), null)
     assert.equal(isJobRoute(stops), false, "a route that collects too is not one of jobs alone")

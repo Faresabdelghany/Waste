@@ -15,9 +15,8 @@ import {
 import { SidebarActiveRoutes, SidebarBrand, SidebarPages, SidebarSearch } from "@/components/sidebar-parts"
 import {
   Tray,
-  Users,
+  House,
   ChartBar,
-  CreditCard,
   Gear,
   Layout,
   MapPinArea,
@@ -60,16 +59,14 @@ const navItemIcons: Record<NavItemId, React.ComponentType<{ className?: string }
   plan: MapPinArea,
   "route-studio": MapTrifold,
   fleet: Truck,
-  customers: Users,
+  customers: House,
   resources: Layout,
   "service-providers": Buildings,
-  commercial: CreditCard,
   improve: ChartBar,
 }
 
 const footerItemIcons: Record<SidebarFooterItemId, React.ComponentType<{ className?: string }>> = {
   settings: Gear,
-  templates: Layout,
 }
 
 // The office searches every module of its workspaces; the store holds rows only of those its role views.

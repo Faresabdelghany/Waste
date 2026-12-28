@@ -318,10 +318,10 @@ describe("the stop", () => {
     expect(stop(1).queryByText("Residual")).toBeNull()
   })
 
-  test("a bulky collection counts its items, and says there is no container", async () => {
-    await shown(active({ pickups: [pickup(1, { service: "bulky", containerId: null, containerLabel: null, containerSize: null, bulkyItems: [{ description: "sofa", quantity: 1 }, { description: "mattresses", quantity: 2 }] })] }))
+  test("a clearance names its job, and says there is no container", async () => {
+    await shown(active({ pickups: [pickup(1, { service: "clear", containerId: null, containerLabel: null, containerSize: null })] }))
     const job = within(screen.getByLabelText("Job"))
-    for (const line of ["No container at this stop", "1 sofa", "2 mattresses"]) expect(job.getByText(line)).toBeOnTheScreen()
+    for (const line of ["Clear dumped waste", "No container at this stop"]) expect(job.getByText(line)).toBeOnTheScreen()
   })
 })
 

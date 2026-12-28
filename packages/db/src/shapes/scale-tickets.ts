@@ -19,9 +19,6 @@ export const scaleTicketColumns = {
   trailerPlate: scaleTicket.trailerPlate,
   containerRef: scaleTicket.containerRef,
   vehicleId: scaleTicket.vehicleId,
-  party: scaleTicket.party,
-  customerId: scaleTicket.customerId,
-  agreementId: scaleTicket.agreementId,
   visitorName: scaleTicket.visitorName,
   grossKg: scaleTicket.grossKg,
   weighedInAt: scaleTicket.weighedInAt,
@@ -50,8 +47,6 @@ export const scaleLineColumns = {
   wasteFractionId: scaleTicketLine.wasteFractionId,
   originMunicipality: scaleTicketLine.originMunicipality,
   netKg: scaleTicketLine.netKg,
-  productId: scaleTicketLine.productId,
-  volumeLitres: scaleTicketLine.volumeLitres,
 }
 
 export type ScaleLineRow = Pick<typeof scaleTicketLine.$inferSelect, keyof typeof scaleLineColumns>
@@ -66,9 +61,6 @@ export const scaleTicketOf = (row: ScaleTicketRow, lines: readonly ScaleLineRow[
   trailerPlate: row.trailerPlate,
   containerRef: row.containerRef,
   vehicleId: row.vehicleId,
-  party: row.party,
-  customerId: row.customerId,
-  agreementId: row.agreementId,
   visitorName: row.visitorName,
   grossKg: row.grossKg,
   weighedInAt: row.weighedInAt.toISOString(),
@@ -78,7 +70,7 @@ export const scaleTicketOf = (row: ScaleTicketRow, lines: readonly ScaleLineRow[
   weighedOutAt: instantOf(row.weighedOutAt),
   netKg: row.netKg,
   status: row.status,
-  lines: lines.map((line) => ({ id: line.id, position: line.position, wasteFractionId: line.wasteFractionId, originMunicipality: line.originMunicipality, netKg: line.netKg, productId: line.productId, volumeLitres: line.volumeLitres })),
+  lines: lines.map((line) => ({ id: line.id, position: line.position, wasteFractionId: line.wasteFractionId, originMunicipality: line.originMunicipality, netKg: line.netKg })),
   routeId: row.routeId,
   unloadId: row.unloadId,
   unmatchedReason: row.unmatchedReason,

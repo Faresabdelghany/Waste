@@ -54,31 +54,31 @@ describe("the columns", () => {
   })
 
   test("a header names its column whatever its case, spacing, hyphens or underscores", () => {
-    for (const spelling of ["Registration number", "registration_number", " REGISTRATION-NUMBER ", "registration  number"]) {
-      assert.equal(columnOf("customers", spelling)?.header, "registration number", spelling)
+    for (const spelling of ["Registry id", "registry_id", " REGISTRY-ID ", "registry  id"]) {
+      assert.equal(columnOf("properties", spelling)?.header, "registry id", spelling)
     }
-    assert.equal(columnOf("customers", "cvr"), undefined)
+    assert.equal(columnOf("properties", "bfe"), undefined)
   })
 
   test("a header row is told the columns the kind does not know, the required ones it lacks and the ones it names twice", () => {
     assert.deepEqual(headerIssues("containers", ["Label", "colour", "label", ""]), { unknown: ["colour"], missing: ["container type"], repeated: ["label"] })
-    assert.deepEqual(headerIssues("customers", ["kind", "name"]), { unknown: [], missing: [], repeated: [] })
+    assert.deepEqual(headerIssues("properties", ["address", "name", "kind"]), { unknown: [], missing: [], repeated: [] })
   })
 })
 
 describe("importRows", () => {
   test("keys each row's non-empty cells by the kind's own headers, trimmed, with the header row's issues beside them", () => {
-    const file = importRows("customers", "Kind,Name,Registration_Number,Shoe size\norganisation, Østerbro Housing , 12345678,44\nperson,Anna Andersen,,\n")
+    const file = importRows("vehicle-types", "Key,Name,Description,Shoe size\nrear-loader, Rear loader , Two axles,44\nhook-lift,Hook lift,,\n")
     assert.deepEqual(file.rows, [
-      { row: 2, values: { kind: "organisation", name: "Østerbro Housing", "registration number": "12345678" } },
-      { row: 3, values: { kind: "person", name: "Anna Andersen" } },
+      { row: 2, values: { key: "rear-loader", name: "Rear loader", description: "Two axles" } },
+      { row: 3, values: { key: "hook-lift", name: "Hook lift" } },
     ])
     assert.deepEqual(file.issues, { unknown: ["Shoe size"], missing: [], repeated: [], unclosedQuote: null })
   })
 
   test("reads a cell an export guarded with an apostrophe without it, and leaves any other apostrophe as typed", () => {
-    const file = importRows("customers", "kind,name,phone,email\nperson,'=Anna,'+45 11 11 11 11,o'brien@example.com\n")
-    assert.deepEqual(file.rows[0]?.values, { kind: "person", name: "=Anna", phone: "+45 11 11 11 11", email: "o'brien@example.com" })
+    const file = importRows("vehicle-types", "key,name,description\nhook-lift,'=Hook,o'brien\n")
+    assert.deepEqual(file.rows[0]?.values, { key: "hook-lift", name: "=Hook", description: "o'brien" })
   })
 
   test("says the row a quoted field opened on when it never closes, since every row after it ran into it", () => {
@@ -119,8 +119,8 @@ describe("importTemplate", () => {
   test("guards a field a spreadsheet would run as a formula, and the reader takes the guard off again", () => {
     assert.equal(csvField("=SUM(A1)", ","), "'=SUM(A1)")
     assert.equal(csvField("@cmd,x", ","), '"\'@cmd,x"')
-    const file = importRows("customers", `kind,name\nperson,${csvField("=Anna", ",")}\n`)
-    assert.equal(file.rows[0]?.values.name, "=Anna")
+    const file = importRows("vehicle-types", `key,name\nhook-lift,${csvField("=Hook", ",")}\n`)
+    assert.equal(file.rows[0]?.values.name, "=Hook")
   })
 })
 

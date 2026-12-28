@@ -1,8 +1,8 @@
 "use client"
 
-// The restricted shells: the citizen portal, and the service provider's
-// workspace. In fixture mode both are pinned to their fixture persona —
-// NordRen ApS, its fixture role and its actor. On the Pilot the provider's
+// The restricted shell: the service provider's workspace. In fixture mode
+// it is pinned to its fixture persona —
+// NordRen ApS, its fixture role and its actor. On the Pilot it
 // is the signed-in account's (#291 C24): its provider and its name from
 // `/me`, its role's grants as `/me` answers them, and no pinned project,
 // since a provider's account works in none and the API fences every row it
@@ -14,23 +14,18 @@ import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { useApiSession } from "@/components/platform/api-session-store"
 import { BusinessWorkspace } from "@/components/waste/business-workspace"
-import { ProviderMoneyPage } from "@/components/waste/provider-money-page"
 import { useProviderWebId, useProviderWorkspace } from "@/components/platform/provider-account"
-import {
-  RestrictedPersonaSidebar,
-  type RestrictedPersona,
-} from "@/components/waste/restricted-persona-sidebar"
+import { RestrictedPersonaSidebar } from "@/components/waste/restricted-persona-sidebar"
 import {
   FIXTURE_PROJECT_IDS,
   FIXTURE_SERVICE_PROVIDER_IDS,
   type WorkspaceId,
 } from "@/lib/data/business-modules"
 import { problemOfError, problemSentence } from "@/lib/api/problem"
-import { moduleAt } from "@/lib/modules/keys"
 import { PROVIDER_PAGES } from "@/lib/modules/provider-pages"
 import { ALL_PROJECTS, type ProjectScope } from "@/lib/data/project-scope"
 import { NOT_A_PROVIDER_ACCOUNT } from "@/lib/data/provider-workspace"
-import { CITIZEN_IDENTITY, SERVICE_PROVIDER_IDENTITY } from "@/lib/data/fixture-identity"
+import { SERVICE_PROVIDER_IDENTITY } from "@/lib/data/fixture-identity"
 import { ShellIdentityProvider, type ShellIdentity } from "@/components/platform/shell-identity"
 import { PageTopBar } from "@/components/page-layout"
 import { Breadcrumbs } from "@/components/ui/breadcrumbs"
@@ -40,15 +35,12 @@ type RestrictedWorkspacePage = {
   workspaceId: WorkspaceId
   moduleId: string
   moduleIds: readonly string[]
-  recordIds?: readonly string[]
   workspaceLabel: string
   navigationBasePath: string
   showWorkspaceActions: boolean
   /** The primary action on the Pilot, where it differs (`PROVIDER_PAGES`). */
   showWorkspaceActionsOnApi?: boolean
   showFilters: boolean
-  /** Drawn by its own component, not its modules' lists (`PROVIDER_PAGES`' `ownView`). */
-  ownView?: boolean
 }
 
 type RestrictedWorkspaceDefinition = {
@@ -60,30 +52,7 @@ type RestrictedWorkspaceDefinition = {
   pages: readonly RestrictedWorkspacePage[]
 }
 
-/** The citizen's one page: the portal's module, its one property's records. */
-const CITIZEN_PORTAL = moduleAt("customers.citizen-portal")
-
-const restrictedWorkspaceDefinitions: Record<
-  RestrictedPersona,
-  RestrictedWorkspaceDefinition
-> = {
-  citizen: {
-    fixedProjectScope: FIXTURE_PROJECT_IDS.copenhagen,
-    fixedScopeLabel: "Østerbro Housing, Parkvej 18",
-    pages: [
-      {
-        id: "portal",
-        ...CITIZEN_PORTAL,
-        moduleIds: [CITIZEN_PORTAL.moduleId],
-        recordIds: ["portal-activity-parkvej"],
-        workspaceLabel: "Citizen portal",
-        navigationBasePath: "/portal",
-        showWorkspaceActions: false,
-        showFilters: false,
-      },
-    ],
-  },
-  "service-provider": {
+const PROVIDER_WORKSPACE: RestrictedWorkspaceDefinition = {
     fixedProjectScope: FIXTURE_PROJECT_IDS.copenhagen,
     fixedScopeLabel: "NordRen ApS, CA-Ø-2",
     serviceProviderScopeId: FIXTURE_SERVICE_PROVIDER_IDS.nordren,
@@ -97,13 +66,10 @@ const restrictedWorkspaceDefinitions: Record<
       showWorkspaceActions: page.showWorkspaceActions,
       showWorkspaceActionsOnApi: page.showWorkspaceActionsOnApi,
       showFilters: true,
-      ownView: page.ownView !== undefined,
     })),
-  },
 }
 
 type RestrictedWorkspaceShellProps = {
-  persona: RestrictedPersona
   pageId?: string
 }
 
@@ -115,17 +81,14 @@ type WorkspaceScope = {
   onApi: boolean
 }
 
-const RESTRICTED_SHELLS: Record<RestrictedPersona, ShellIdentity> = {
-  citizen: { fixture: CITIZEN_IDENTITY, offersSettings: false },
-  "service-provider": { fixture: SERVICE_PROVIDER_IDENTITY, offersSettings: false },
-}
+const PROVIDER_SHELL: ShellIdentity = { fixture: SERVICE_PROVIDER_IDENTITY, offersSettings: false }
 
-function RestrictedFrame({ persona, children }: { persona: RestrictedPersona; children: ReactNode }) {
+function RestrictedFrame({ children }: { children: ReactNode }) {
   return (
     <SidebarProvider>
-      <RestrictedPersonaSidebar persona={persona} />
+      <RestrictedPersonaSidebar />
       <SidebarInset>
-        <ShellIdentityProvider identity={RESTRICTED_SHELLS[persona]}>{children}</ShellIdentityProvider>
+        <ShellIdentityProvider identity={PROVIDER_SHELL}>{children}</ShellIdentityProvider>
       </SidebarInset>
     </SidebarProvider>
   )
@@ -171,21 +134,17 @@ function ReadingAccount() {
   )
 }
 
-export function RestrictedWorkspaceShell({
-  persona,
-  pageId,
-}: RestrictedWorkspaceShellProps) {
+export function RestrictedWorkspaceShell({ pageId }: RestrictedWorkspaceShellProps) {
   const { apiConfigured, me } = useApiSession()
-  const definition = restrictedWorkspaceDefinitions[persona]
-  const workspace = useProviderWorkspace()
-  const provider = persona === "service-provider" ? workspace : null
+  const definition = PROVIDER_WORKSPACE
+  const provider = useProviderWorkspace()
   const providerWebId = useProviderWebId(provider?.providerId)
 
-  if (persona === "service-provider" && apiConfigured) {
+  if (apiConfigured) {
     // `/me` has not answered yet: nothing is shown under another's name.
     if (me === null) {
       return (
-        <RestrictedFrame persona={persona}>
+        <RestrictedFrame>
           <AccountTopBar />
           <ReadingAccount />
         </RestrictedFrame>
@@ -193,7 +152,7 @@ export function RestrictedWorkspaceShell({
     }
     if (provider === null) {
       return (
-        <RestrictedFrame persona={persona}>
+        <RestrictedFrame>
           <AccountTopBar />
           <div className="space-y-3 p-6 text-sm">
             <p>{NOT_A_PROVIDER_ACCOUNT}</p>
@@ -225,24 +184,8 @@ export function RestrictedWorkspaceShell({
         }
   const showPrimaryAction = scope.onApi ? page.showWorkspaceActionsOnApi ?? page.showWorkspaceActions : page.showWorkspaceActions
 
-  // Prices & settlements reads the API's provider-facing reads; fixture mode holds no provider's money of its own.
-  if (page.ownView === true) {
-    return (
-      <RestrictedFrame persona={persona}>
-        {scope.onApi ? (
-          <ProviderMoneyPage />
-        ) : (
-          <>
-            <AccountTopBar />
-            <p className="p-6 text-sm text-muted-foreground">This demo does not include your prices and settlements. Sign in to a live workspace to see them.</p>
-          </>
-        )}
-      </RestrictedFrame>
-    )
-  }
-
   return (
-    <RestrictedFrame persona={persona}>
+    <RestrictedFrame>
       {/* Suspense above useSearchParams: under Cache Components the URL is request
           data, so the workspace streams in after the static shell. Keyed by the
           account, so another's sign-in starts the workspace afresh. */}
@@ -252,7 +195,6 @@ export function RestrictedWorkspaceShell({
           workspaceId={page.workspaceId}
           initialModuleId={page.moduleId}
           allowedModuleIds={page.moduleIds}
-          allowedRecordIds={page.recordIds}
           workspaceLabel={page.workspaceLabel}
           fixedProjectScope={scope.fixedProjectScope}
           fixedScopeLabel={scope.fixedScopeLabel}

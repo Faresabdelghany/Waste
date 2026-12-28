@@ -6,10 +6,9 @@
 // row, the refusals in the API's own sentence.
 //
 // `import_run` is current state, `timestamps` and the trigger: its counts
-// move as its batches land. It is the company's, since a Customers file
-// belongs to no project; a project's kinds name the project they were
-// imported into, a run of the company's kinds — the Customers and, since O30
-// of #290, the catalogue — none (`import_run_project_shape`). The
+// move as its batches land. It is the company's, since a catalogue
+// file belongs to no project; a project's kinds name the project they were
+// imported into, a run of the company's kinds, the catalogue's, none (`import_run_project_shape`). The
 // counts never pass the rows the file was said to hold
 // (`import_run_counts_shape`), and the run is complete when they reach it — a
 // reading, never a column. `import_run_row` is a ledger, `recorded` and the
@@ -19,10 +18,9 @@
 // the header being row 1. A refusal carries its sentence and names no record,
 // and every other outcome names the record it made or matched and carries no
 // sentence (`import_run_row_outcome_shape`). `resource_id` is a soft uuid, as
-// `outbox_event.aggregate_id` is: the record is a customer's, a property's, a
-// container's, an agreement's, a subscription's, a waste fraction's, a
-// container type's or a vehicle type's by the run's kind, and a
-// key could point at one table only.
+// `outbox_event.aggregate_id` is: the record is a property's, a container's, a waste
+// fraction's or another of the run's kind, and a key could point at one table
+// only.
 //
 // Neither table is audited: a run is the import's own log, as a generation
 // run is, and its rows a ledger, which carries its own history.
@@ -45,7 +43,7 @@ export const importRun = wms.table(
     ...id,
     ...tenant,
     ...timestamps,
-    /** The project the records were imported into; null for the company's Customers and catalogue. */
+    /** The project the records were imported into; null for the company's catalogue. */
     projectId: uuid(),
     kind: text({ enum: IMPORT_KINDS }).notNull(),
     /** The file's name as the browser read it. */
@@ -67,7 +65,7 @@ export const importRun = wms.table(
     tenantKey(t),
     oneOf(t.kind),
     positive(t.rowCount),
-    // A project's kinds name their project, the company's — its Customers and its catalogue (O30 of #290) — none.
+    // A project's kinds name their project, the company's, its catalogue (O30 of #290), none.
     check(tableObjectName(t.id.table, "project_shape", "importRun"), sql`(${t.kind} in (${sql.raw(COMPANY_IMPORT_KINDS.map(literal).join(", "))})) = (${t.projectId} is null)`),
     check(
       tableObjectName(t.id.table, "counts_shape", "importRun"),

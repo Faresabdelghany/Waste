@@ -1,6 +1,5 @@
 // Time windows and shifts on the wire (O14 of #290): a window of one day on
-// the project's clock — a property's access hours, an agreement's promised
-// window — and a driver's shift with its one break. Each is one member,
+// the project's clock — a property's access hours — and a driver's shift with its one break. Each is one member,
 // written whole or cleared with null, so the rules between its ends hold in
 // the body and never against a stored half. The rules and their sentences are
 // the domain's (@waste/domain/execution/shift), which the database's checks

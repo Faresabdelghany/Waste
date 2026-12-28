@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: deprecated
 date: 2026-12-11
 ---
 
 # The portal principal
+
+*Deprecated 2026-12-28: the portal door was removed with the Customers and their Portal Accounts, and nothing takes its place.*
 
 Until now every signed-in caller was a User Account: the office, a Service Provider's account or a driver, each with a role, grants and projects. The citizen portal (#291 C20, #382) is read by a Customer's people, who are not part of a company's staff. They have no role and no projects, and what they may see is set by the Customer they speak for. The portal needs its own kind of signed-in caller, and that caller must never reach an office route.
 

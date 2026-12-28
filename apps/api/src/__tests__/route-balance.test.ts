@@ -5,16 +5,13 @@
 // touched a new Plan; a day that changed since the preview, a move it did not
 // propose and a project the caller does not work in are refused.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
 import { RouteBalancePreview, RouteBalanceResult, RouteDetail } from "@waste/contracts/routes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
 import { ROUTING_MEASURE_QUEUE, ROUTING_OPTIMISE_QUEUE } from "@waste/db/commands/plans"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product, wasteFraction } from "@waste/db/schema/catalogue"
+import { wasteFraction } from "@waste/db/schema/catalogue"
 import { containerServicePlacement } from "@waste/db/schema/containers"
-import { customer } from "@waste/db/schema/customers"
 import { vehicle } from "@waste/db/schema/fleet"
 import { PGBOSS_SCHEMA } from "@waste/db/sql/pgboss"
 import { withCompany } from "@waste/db/tenant"
@@ -70,20 +67,12 @@ describe("balancing a day across vehicles", { skip: database.skip || owner.skip 
     // The three bins placed since January, as a moved stop is judged on its new route's service date; residual at 100 kg a cubic metre, each 240 L bin 24 kg, on a WH-24 that carries 50.
     const scoped = { companyId: a.companyId, projectId: a.projects.copenhagen.id }
     await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      const customerId = testId()
-      const productId = testId()
-      const agreementId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Københavns Boliger", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-O15", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
       for (const [bin, place] of [
         [ex.containers.bin1, ex.properties.parkvej],
         [ex.containers.bin2, ex.properties.havnegade],
         [ex.containers.bin3, ex.properties.norrebrogade],
       ] as const) {
-        const subscriptionId = testId()
-        await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId, productId, propertyId: place.id })
-        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, subscriptionId, wasteFractionId: ex.fractions.residual.id })
+        await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: bin.id, propertyId: place.id, wasteFractionId: ex.fractions.residual.id })
       }
       await tx.update(wasteFraction).set({ densityKgPerCubicMetre: 100 }).where(eq(wasteFraction.id, ex.fractions.residual.id))
       const [wh24] = await tx.select({ capacityKg: vehicle.capacityKg }).from(vehicle).where(eq(vehicle.id, fleet.vehicles.wh24.id))

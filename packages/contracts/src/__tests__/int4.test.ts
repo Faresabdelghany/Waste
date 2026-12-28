@@ -11,12 +11,11 @@ import { describe, test } from "node:test"
 import { INT4_MAX, INT4_MIN } from "@waste/domain/requests"
 import { importShippingModules } from "@waste/tooling/program"
 
-import { Int4, NonNegativeInt, NonNegativeMinor, NonNegativeTotal, PositiveInt } from "../resource"
-import { ServiceProviderPriceIndex } from "../service-provider-prices"
+import { Int4, NonNegativeInt, NonNegativeTotal, PositiveInt } from "../resource"
 
 describe("the shared whole numbers", () => {
   test("a positive and a non-negative one stop at the integer's bound, and a refusal names the bound", () => {
-    for (const schema of [PositiveInt, NonNegativeInt, NonNegativeMinor]) {
+    for (const schema of [PositiveInt, NonNegativeInt]) {
       assert.equal(schema.safeParse(INT4_MAX).success, true)
       const refused = schema.safeParse(INT4_MAX + 1)
       assert.equal(refused.success, false)
@@ -29,12 +28,6 @@ describe("the shared whole numbers", () => {
     assert.equal(Int4.safeParse(INT4_MIN - 1).success, false)
     assert.equal(Int4.safeParse(INT4_MAX + 1).success, false)
     assert.equal(NonNegativeTotal.safeParse(INT4_MAX + 1).success, true)
-  })
-
-  test("an index's basis points are an integer of either sign", () => {
-    const body = (basisPoints: number) => ({ label: "CPI", basisPoints, base: "bid", appliedFrom: "2026-07-01" })
-    assert.equal(ServiceProviderPriceIndex.safeParse(body(-500)).success, true)
-    assert.deepEqual(ServiceProviderPriceIndex.safeParse(body(INT4_MAX + 1)).error?.issues.map((issue) => issue.path.join(".")), ["basisPoints"])
   })
 })
 

@@ -54,22 +54,11 @@ describe("the seeded system roles", () => {
     for (const grant of administrator.grants) assert.deepEqual([...grant.actions], [...ACTIONS])
   })
 
-  test("Customer Service reads the catalogue it sells from: the products a subscription names and the price lists an agreement is priced under, to view and nothing more (#291)", () => {
+  test("Customer Service reads the projects and the fractions its panes name, and changes neither", () => {
     const service = SYSTEM_ROLES.find((role) => role.key === "customer-service")
     assert.ok(service)
     const actionsOn = (moduleKey: string) => service.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
-    assert.deepEqual(actionsOn("commercial.products"), ["view"])
-    assert.deepEqual(actionsOn("commercial.price-rows"), ["view"])
-    assert.deepEqual(actionsOn("commercial.invoices"), ["view"])
-    assert.equal(actionsOn("commercial.events"), undefined, "the money the work makes stays Finance's")
-    assert.deepEqual(actionsOn("customers.agreements"), ["view", "edit", "create"])
-  })
-
-  test("Customer Service reads the projects and the fractions its panes name, and changes neither: a project's public slug is the organisation's edit", () => {
-    const service = SYSTEM_ROLES.find((role) => role.key === "customer-service")
-    assert.ok(service)
-    const actionsOn = (moduleKey: string) => service.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
-    assert.deepEqual(actionsOn("configure.organization"), ["view"], "the projects, read: a project's public slug is the organisation's edit")
+    assert.deepEqual(actionsOn("configure.organization"), ["view"], "the projects, read")
     assert.deepEqual(actionsOn("configure.master"), ["view"], "the fractions, read")
   })
 
@@ -93,33 +82,11 @@ describe("the seeded system roles", () => {
     assert.deepEqual(actionsOn("operations-manager"), ["view", "edit"])
   })
 
-  test("the Applications (#293, M7) are the customers' workspace's: Customer Service receives and decides them, the administrator holds all, and the roles that view the customers read them", () => {
-    const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "customers.applications")?.actions
-    assert.deepEqual(actionsOn("customer-service"), ["view", "edit", "create"])
-    assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])
-    for (const key of ["operations-manager", "dispatcher", "route-planner", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
-    for (const key of ["service-provider-manager", "service-provider-foreman", "driver", "integration-writer"]) assert.equal(actionsOn(key), undefined, key)
-  })
-
   test("the Service Provider Activities (#474) are opened by both sides' managers and decided by the office: the Operations Manager and the provider's manager create, the foreman reads", () => {
     const actionsOn = (key: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === "service-providers.activities")?.actions
     assert.deepEqual(actionsOn("company-administrator"), ["view", "edit", "create", "delete"])
     for (const key of ["operations-manager", "service-provider-manager"]) assert.deepEqual(actionsOn(key), ["view", "edit", "create"], key)
     for (const key of ["service-provider-foreman", "finance-specialist"]) assert.deepEqual(actionsOn(key), ["view"], key)
-  })
-
-  test("what a provider is paid is read by both of its system roles and set by the office alone: the provider's manager and foreman view the provider prices and the settlements, never more, and the driver reads neither", () => {
-    const actionsOn = (key: string, moduleKey: string) => SYSTEM_ROLES.find((role) => role.key === key)?.grants.find((grant) => grant.moduleKey === moduleKey)?.actions
-    for (const moduleKey of ["commercial.service-provider-prices", "commercial.settlements"]) {
-      for (const key of ["service-provider-manager", "service-provider-foreman"]) assert.deepEqual(actionsOn(key, moduleKey), ["view"], `${key} on ${moduleKey}`)
-      for (const key of ["driver", "integration-writer"]) assert.equal(actionsOn(key, moduleKey), undefined, `${key} on ${moduleKey}`)
-    }
-    const foreman = SYSTEM_ROLES.find((role) => role.key === "service-provider-foreman")
-    assert.deepEqual(
-      foreman?.grants.filter((grant) => grant.moduleKey.startsWith("commercial.")).map((grant) => grant.moduleKey),
-      ["commercial.service-provider-prices", "commercial.settlements"],
-      "and no other module of the Price Engine: no customer price, event, run or invoice",
-    )
   })
 
   test("every office role that may move a route may make one: edit on route-studio.routes comes with create, the ad-hoc route being a dispatcher's daily job (#111); the provider's manager crews the routes it runs and makes none (#291 slice 23b)", () => {

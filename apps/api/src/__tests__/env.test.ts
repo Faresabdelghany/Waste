@@ -150,19 +150,6 @@ describe("parseEnv", () => {
     assert.throws(() => parseEnv({ ...base, ADDRESS_REGISTER_URL: "ftp://register.example" }), (error: unknown) => error instanceof Error && /ADDRESS_REGISTER_URL/.test(error.message))
   })
 
-  test("reads the public door's two knobs (ADR-0010): PUBLIC_REQUESTS_PER_MINUTE at least one, PUBLIC_TRUSTED_PROXIES zero or more, each absent unless set", () => {
-    assert.deepEqual(parseEnv({ ...base, PUBLIC_REQUESTS_PER_MINUTE: "", PUBLIC_TRUSTED_PROXIES: "" }), expected, "empty: not set")
-    assert.equal(parseEnv({ ...base, PUBLIC_REQUESTS_PER_MINUTE: "120" }).PUBLIC_REQUESTS_PER_MINUTE, 120)
-    assert.equal(parseEnv({ ...base, PUBLIC_TRUSTED_PROXIES: "0" }).PUBLIC_TRUSTED_PROXIES, 0)
-    assert.equal(parseEnv({ ...base, PUBLIC_TRUSTED_PROXIES: "1" }).PUBLIC_TRUSTED_PROXIES, 1)
-    for (const value of ["0", "-1", "2.5", "many"]) {
-      assert.throws(() => parseEnv({ ...base, PUBLIC_REQUESTS_PER_MINUTE: value }), (error: unknown) => error instanceof Error && /PUBLIC_REQUESTS_PER_MINUTE/.test(error.message), value)
-    }
-    for (const value of ["-1", "1.5", "one"]) {
-      assert.throws(() => parseEnv({ ...base, PUBLIC_TRUSTED_PROXIES: value }), (error: unknown) => error instanceof Error && /PUBLIC_TRUSTED_PROXIES/.test(error.message), value)
-    }
-  })
-
   test("reads API_KEY_REQUESTS_PER_MINUTE, each API Key's allowance (M8 of #293), as a whole number of at least one, absent — 600 — unless set", () => {
     assert.deepEqual(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "" }), expected, "empty: not set")
     assert.equal(parseEnv({ ...base, API_KEY_REQUESTS_PER_MINUTE: "60" }).API_KEY_REQUESTS_PER_MINUTE, 60)

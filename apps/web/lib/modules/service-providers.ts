@@ -23,7 +23,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       primaryAction: "New service provider",
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
       rules: [
-        "Service providers see only their own users, fleet, routes, proposals, performance, and permitted money.",
+        "Service providers see only their own users, fleet, routes, proposals, and performance.",
         "Protected master-data changes are proposals and never auto-apply.",
         "Service area responsibility is effective-dated and checked for gaps or overlaps.",
       ],
@@ -42,7 +42,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       lifecycle: ["Draft", "Upcoming", "Active", "Expiring", "Expired", "Terminated"],
       rules: [
         "Area responsibility is effective-dated and belongs to one service provider for the awarded service scope.",
-        "Boundaries, products, zones, and exceptions remain explicit.",
+        "Boundaries, zones, and exceptions remain explicit.",
         "Transfers preserve the prior award and start a new effective responsibility.",
       ],
     },
@@ -85,7 +85,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       view: { seededFactColumns: [], offersFactColumns: false, groupBy: ["Role"] },
       label: "Service Provider Workspace",
       title: "Users",
-      description: "Service provider-scoped company, fleet, users, route lists, proposals, performance, complaints, and manager-only commercial views.",
+      description: "Service provider-scoped company, fleet, users, route lists, proposals, performance, and complaints.",
       entityLabel: "User",
       contextLabel: "Service provider, role and scope",
       valueLabel: "Visible workspace",
@@ -94,7 +94,7 @@ export const SERVICE_PROVIDERS = workspaceSpec("service-providers", {
       lifecycle: ["Invited", "Active", "Deactive"],
       rules: [
         "Every service provider user is isolated to their own service provider, permitted projects, users, vehicles, routes, proposals, performance, and complaints.",
-        "Prices and settlement are visible only to service provider managers; foremen and drivers cannot see money or structural proposal controls.",
+        "Structural proposal controls are shown to service provider managers, never to foremen and drivers.",
         "Protected master-data changes remain proposals until an authorized Waste office user approves or rejects them.",
       ],
     },

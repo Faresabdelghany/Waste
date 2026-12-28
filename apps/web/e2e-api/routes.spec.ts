@@ -4,7 +4,7 @@ import { dayIn, dispatchedRouteFor, driverNamed, SEEDED_DRIVER } from "./dispatc
 import { asSeededDriver, driverRoute, sendCommands } from "./driver-door"
 import { E2E, uniqueName } from "./env"
 import { expect, freshContext, signIn, test } from "./fixtures"
-import { answerOf, dispatchFromPage, onCopenhagenClock, openRoute, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
+import { answerOf, dispatchFromPage, onCopenhagenClock, openRoute, PAST_THE_SEEDED_ROUTES, pick, routeCommand, routeMenu, routePage, routeRead, routeWithCrewFree, schemeWithRoutes, stopRows, toasts } from "./routes-support"
 import { ensureTester, listAll, roleNamed } from "./tester"
 
 // Route Studio's routes, stops and Live board on the API (Issue #179, slice
@@ -107,7 +107,7 @@ test("an address naming a route that is not there says so over the routes, rathe
 
 test("the dispatcher's commands: Dispatch waits on a planned driver, assign names the driver and the vehicle, reschedule moves the start, dispatch asks and makes it Ready, and cancel's reason is its deviation", async ({ api, page }) => {
   // WH-24 is a rear loader: the scheme's rule asks for one, so its routes hold no container WH-24 cannot lift (O7 of #290).
-  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatch"), 14, { vehicleType: "Rear loader" })
+  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatch"), PAST_THE_SEEDED_ROUTES, { vehicleType: "Rear loader" })
   const driver = await driverNamed(api, SEEDED_DRIVER.name)
   const vehicle = (await listAll<{ id: string; callsign: string | null }>(api, "/vehicles")).find((row) => row.callsign === "WH-24")
   const route = await routeWithCrewFree(api, routes, { driverId: driver.id, vehicleId: vehicle?.id })
@@ -333,7 +333,7 @@ test("Route Studio offers no Live Operations, and a route's page reads the route
 })
 
 test("a Dispatcher, who views neither the organisation nor the depots, sees the routes of their project and assigns one (#217)", async ({ api, browser }) => {
-  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatcher"))
+  const { routes } = await schemeWithRoutes(api, uniqueName("E2E Dispatcher"), PAST_THE_SEEDED_ROUTES)
   const { user } = await ensureTester(api, E2E.testerEmail)
   const dispatcher = await roleNamed(api, "Dispatcher")
   const moved = await api.patch(`/users/${user.id}`, { data: { roleId: dispatcher.id } })

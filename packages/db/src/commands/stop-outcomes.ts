@@ -10,13 +10,12 @@
 import type { PickupStatus } from "@waste/domain/execution/vocabulary"
 
 import type { Tx } from "../client"
-import type { Send } from "../jobs"
 import type { Actor } from "./shared"
 import { ticketHearsOfStop } from "./ticket-stops"
 import { ledgerHearsOfStop, type CompletedBy } from "./work-orders"
 
 /** A stop's outcome moved from `from` to `to`, when it happened and by whose door; `at` is the caller's clock, the note the correction's. */
-export async function stopOutcomeChanged(tx: Tx, actor: Actor, send: Send, pickupId: string, outcome: { from: PickupStatus; to: PickupStatus; note?: string; occurredAt: string; by: CompletedBy }, at: Date): Promise<void> {
-  await ledgerHearsOfStop(tx, actor, send, pickupId, outcome, at)
-  await ticketHearsOfStop(tx, actor, send, pickupId, outcome, new Date(outcome.occurredAt))
+export async function stopOutcomeChanged(tx: Tx, actor: Actor, pickupId: string, outcome: { from: PickupStatus; to: PickupStatus; note?: string; occurredAt: string; by: CompletedBy }, at: Date): Promise<void> {
+  await ledgerHearsOfStop(tx, actor, pickupId, outcome, at)
+  await ticketHearsOfStop(tx, actor, pickupId, outcome, new Date(outcome.occurredAt))
 }

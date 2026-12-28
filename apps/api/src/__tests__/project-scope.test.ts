@@ -47,8 +47,8 @@ describe("requireProject", () => {
   })
 
   test("names the field the caller gives it, and the query when that is where the id came from", () => {
-    const nested = refusal(() => requireProject(withNone, copenhagen, "subscriptions.0.projectId"))
-    assert.deepEqual(nested.body.errors?.map((error) => error.path), ["subscriptions.0.projectId"])
+    const nested = refusal(() => requireProject(withNone, copenhagen, "routes.0.projectId"))
+    assert.deepEqual(nested.body.errors?.map((error) => error.path), ["routes.0.projectId"])
     const filtered = refusal(() => requireProject(withNone, copenhagen, "projectId", "query"))
     assert.equal(filtered.body.detail, "The request query is invalid")
   })

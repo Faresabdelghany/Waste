@@ -13,7 +13,7 @@ import type { BusinessRecord } from "../../data/business-modules"
 import type { WriteOutcome } from "../records/server-records"
 
 const row = { id: "customer-1", name: "Østerbro Housing" } as BusinessRecord
-const refused: WriteOutcome = { kind: "refused", recordId: row.id, problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "This account's role does not allow edit on customers.contacts" } }
+const refused: WriteOutcome = { kind: "refused", recordId: row.id, problem: { type: "about:blank", title: "Forbidden", status: 403, detail: "This account's role does not allow edit on customers.properties" } }
 const updated: WriteOutcome = { kind: "updated", record: row, serverId: "01a0d2a4-a280-700b-8000-000000000002" }
 
 async function said(outcome: Promise<WriteOutcome> | undefined): Promise<string[]> {

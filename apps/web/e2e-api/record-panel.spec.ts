@@ -15,8 +15,8 @@ const boxOf = async (surface: Locator) => {
 }
 
 test("an edit opened from a record's panel stands on the panel's own area, and closing it leaves the panel open", async ({ page }) => {
-  await page.goto("/customers?module=contacts")
-  await page.getByRole("button", { name: /^Open Østerbro Housing/ }).click()
+  await page.goto("/customers?module=properties")
+  await page.getByRole("button", { name: /^Open Parkvej 18/ }).click()
   const panel = page.locator('[data-slot="sheet-content"]')
   await panel.getByRole("button", { name: /^Edit / }).click()
 
@@ -32,8 +32,8 @@ test("an edit opened from a record's panel stands on the panel's own area, and c
 })
 
 test("a dialog opened from the page, and the search opened over a panel, stand in the middle and dim what is behind", async ({ page }) => {
-  await page.goto("/customers?module=contacts")
-  await page.getByRole("button", { name: /^Open Østerbro Housing/ }).click()
+  await page.goto("/customers?module=properties")
+  await page.getByRole("button", { name: /^Open Parkvej 18/ }).click()
   await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible()
   await page.keyboard.press("ControlOrMeta+k")
   const search = page.getByRole("dialog", { name: "Search" })
@@ -43,9 +43,9 @@ test("a dialog opened from the page, and the search opened over a panel, stand i
 })
 
 test("a Settings row opens what its pencil opens, wherever it is clicked", async ({ page }) => {
-  await page.goto("/settings?pane=commercial-products")
+  await page.goto("/settings?pane=master-data")
   const row = page.getByRole("row").filter({ has: page.getByRole("button", { name: /^Edit / }) }).first()
   await expect(row.getByRole("button", { name: /^Edit / })).toBeEnabled()
   await row.getByRole("cell").nth(1).click()
-  await expect(page.getByRole("dialog").getByRole("heading", { name: /^Edit product/ })).toBeVisible()
+  await expect(page.getByRole("dialog").getByRole("heading", { name: /^Edit / })).toBeVisible()
 })

@@ -107,7 +107,7 @@ export const PositiveInt = z.int().positive().max(INT4_MAX)
 
 /**
  * A whole number of zero or more: a count of what a run did, of a route's
- * pickups, of a settlement's lines — where none yet is a count of zero and
+ * pickups, of a load's kilograms — where none yet is a count of zero and
  * not a missing one. `PositiveInt`'s sibling, spelled once for the same
  * reason; a module names it by what its field counts. At most `INT4_MAX`.
  */
@@ -120,16 +120,5 @@ export const NonNegativeInt = z.int().min(0).max(INT4_MAX)
  */
 export const NonNegativeTotal = z.int().min(0)
 
-/** A whole number of either sign that a body writes into an `integer` column: basis points, which a deflator makes negative. */
+/** A whole number of either sign that a body writes into an `integer` column: a stock count's correction, which may take away. */
 export const Int4 = z.int().min(INT4_MIN).max(INT4_MAX)
-
-/**
- * Money in minor units (Issue #112): a whole number of øre or cents, never a
- * decimal, so nothing is re-rounded downstream. `Minor` takes either sign,
- * since a reversal's and a credit line's amounts are negative;
- * `NonNegativeMinor` is a price, zero being a free service and not a missing
- * one — `NonNegativeInt` under the name a price reads by. The column is
- * `_minor` in the database and an integer there too.
- */
-export const Minor = z.int()
-export const NonNegativeMinor = NonNegativeInt

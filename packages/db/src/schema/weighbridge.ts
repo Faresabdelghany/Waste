@@ -1,6 +1,6 @@
 // A weighbridge's tickets read automatically (O27 of #290, row 8.8): what the
 // station's weighbridge said of one weighing — its ticket's number, the
-// vehicle's plate, when, the weights and the product — kept as itself, and
+// vehicle's plate, when, the weights and the material — kept as itself, and
 // matched to the route its vehicle was out on, where it is written as that
 // route's Unload (`source = integration`, the ledger's). A ticket the match
 // found no route for waits for the office, with the reason, until a person
@@ -50,7 +50,7 @@ export const weighbridgeTicket = wms.table(
     grossKg: integer(),
     tareKg: integer(),
     netKg: integer().notNull(),
-    /** The product as sent: a fraction's key, a waste code, or both. */
+    /** The material as sent: a fraction's key, a waste code, or both. */
     fractionKey: text(),
     wasteCode: text(),
     status: text({ enum: WEIGHBRIDGE_TICKET_STATUSES }).notNull(),

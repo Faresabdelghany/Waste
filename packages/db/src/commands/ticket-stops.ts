@@ -1,20 +1,17 @@
 // What a ticket hears of the stop booked to answer it (O3c of #290), in the
 // transaction that decides the stop: the driver's completion and the office's
 // correction of its outcome (`ticketHearsOfStop`, through `stopOutcomeChanged`,
-// stop-outcomes.ts). An outbox queue has one consumer, and the stop's
-// completion and correction are Finance's, so Resolution's part of them runs
-// here, in the same transaction, as the ledger's work orders do beside it
+// stop-outcomes.ts), as the ledger's work orders do beside it
 // (work-orders.ts); the misses — a stop skipped or failed by the driver, the
 // route's end or cancellation, or the office — reach the ticket through
 // Resolution's own consumer (open-tickets in the worker).
 //
 // A stop completed completes its open ticket as `serviced`: a
 // `status-changed` recorded by whoever completed the stop, naming it, and
-// `ticket-completed` emitted, so Finance prices the ticket once (C3a). A
-// ticket closed meanwhile is told in a comment instead, and so is a ticket
+// `ticket-completed` emitted. A ticket closed meanwhile is told in a comment instead, and so is a ticket
 // whose stop is corrected away from completed after serving it: the ledger of
-// cases is appended to, never taken back, and reopening — which has its own
-// charge — is the office's to decide.
+// cases is appended to, never taken back, and reopening is the office's to
+// decide.
 //
 // A stop booked for a ticket is written to the ticket here too
 // (`bookTicket`): the office's Add stop (apps/api's routes/ticket-stops.ts)
@@ -28,7 +25,6 @@ import { and, eq, inArray, type SQL } from "drizzle-orm"
 
 import type { Tx } from "../client"
 import { newId, type IdMinter } from "../ids"
-import type { Send } from "../jobs"
 import { pickup, route } from "../schema/execution"
 import { ticket, ticketBooking } from "../schema/resolution"
 import { appendTicketEvent, ticketRefOf } from "./open-ticket"
@@ -167,7 +163,7 @@ async function bookedStop(tx: Tx, companyId: string, pickupId: string): Promise<
  * (#422): a stop it was booked away from that services it names the stop
  * booked since, while that one is still planned.
  */
-export async function ticketHearsOfStop(tx: Tx, actor: Actor, send: Send, pickupId: string, outcome: { from: string; to: string; note?: string }, at: Date): Promise<void> {
+export async function ticketHearsOfStop(tx: Tx, actor: Actor, pickupId: string, outcome: { from: string; to: string; note?: string }, at: Date): Promise<void> {
   const completes = outcome.to === "completed" && outcome.from !== "completed"
   const uncompletes = outcome.from === "completed" && pickupMissed(outcome.to)
   if (!completes && !uncompletes) return
@@ -176,7 +172,7 @@ export async function ticketHearsOfStop(tx: Tx, actor: Actor, send: Send, pickup
   const stop = await bookedStop(tx, actor.companyId, pickupId)
   if (completes) {
     const since = booking.bookedPickupId === null || booking.bookedPickupId === pickupId ? undefined : await bookedStop(tx, actor.companyId, booking.bookedPickupId)
-    await serveBookedTicket(tx, actor, booking, stop, at, { send, by: actor.userAccountId }, since?.status === "planned" ? { position: since.position, route: since.routeLabel } : undefined)
+    await serveBookedTicket(tx, actor, booking, stop, at, { by: actor.userAccountId }, since?.status === "planned" ? { position: since.position, route: since.routeLabel } : undefined)
     return
   }
   await bookedStopUncompleted(tx, actor, booking, { ...stop, outcome: outcome.to as MissedPickupStatus, note: outcome.note ?? "" })

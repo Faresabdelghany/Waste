@@ -2,9 +2,8 @@
 // Operate › Tickets offers once it reads the API — the office's New ticket,
 // which asks for the case and what it is about and leaves the rest of
 // `TicketCreate` to the API, the edit of a case's own words, and
-// the dialogs of the commands that say something, the reply with the stop's
-// record among them (M6 of #293) — and the list's categories, read off a row
-// for the person looking.
+// the dialogs of the commands that say something — and the list's categories,
+// read off a row for the person looking.
 //
 // Every field id is a key the adapter reads (lib/api/records/tickets.ts):
 // the create's `toCreateBody`, a command's `toBody`. The pickers name rows by
@@ -15,7 +14,7 @@
 import { singleFilterValue, type FilterValueReaders } from "@/lib/prototype/business-filters"
 import { pickupMissed } from "@waste/domain/execution/vocabulary"
 import { DUE_BEFORE_OCCURRED, dueBeforeOccurred } from "@waste/domain/resolution/tickets"
-import { BILLABLE_RESOLUTIONS, OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
+import { OPEN_TICKET_STATUSES, TICKET_KINDS, TICKET_PRIORITIES, TICKET_RESOLUTIONS } from "@waste/domain/resolution/vocabulary"
 
 import { moduleAt } from "@/lib/modules/keys"
 import { statusLabel, statusToken, webIdOf } from "@/lib/records/fields"
@@ -24,9 +23,9 @@ import { DRIVERS_MODULE } from "./allocations"
 import type { BusinessFormField, BusinessFormOption, BusinessFormSchema, BusinessFormValues } from "./business-form-types"
 import type { BusinessRecord } from "./business-modules"
 import { formLabels } from "./business-form-records"
-import { PRODUCTS_MODULE } from "./commercial"
 import { CONTAINERS_MODULE, mintedRecord, ORGANISATION_MODULE } from "./containers"
-import { NO_ONE, PROPERTIES_MODULE } from "./properties"
+import { NO_ONE } from "./form-values"
+import { PROPERTIES_MODULE } from "./properties"
 import { PICKUPS_MODULE, ROUTES_MODULE } from "./routes"
 import { TICKET_LOCATION, TICKET_LOCATION_FIELD } from "./ticket-location"
 import { ticketTypeFormFields, TICKET_TYPES_MODULE } from "./ticket-types"
@@ -89,7 +88,7 @@ const assignee = (description?: string): BusinessFormField => ({ id: "assigneeUs
 
 /**
  * The accounts `GET /ticket-assignees` answers for a project, as the Assign picker offers them (QA of the Pilot's demo): a role that works
- * tickets and reads no users — Customer Service, a Dispatcher — picks among them by name, each under the id chip the record and the
+ * tickets and reads no users — a Dispatcher — picks among them by name, each under the id chip the record and the
  * `assign` command name an account it has not loaded by (`user-<uuid>`).
  */
 export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName: string }>): BusinessFormOption[] {
@@ -98,9 +97,8 @@ export function ticketAssigneeOptions(rows: ReadonlyArray<{ id: string; fullName
 
 /**
  * What the office says a ticket is about, field by field, each from its module: the route, the stop among its route's, the
- * container, the property and the driver, and whether the stop's record may answer the case. Never the customer or the
- * agreement, which the container and the property already say, nor a parent case: the wire's other three
- * links are the consumer's and the automation's to set, and no form or details of the office's asks for or shows them.
+ * container, the property and the driver, and whether the stop's record may answer the case. Never a parent case, which
+ * is the automation's to set, and no form or details of the office's asks for or shows it.
  */
 export const TICKET_LINK_FIELDS: readonly BusinessFormField[] = [
   { id: "routeId", label: "Route", type: "select", relation: ROUTES_MODULE },
@@ -201,19 +199,15 @@ const commandForm = (title: string, description: string, submitLabel: string, fi
 
 const note = (label: string, required: boolean): BusinessFormField => ({ id: "note", label, type: "textarea", required })
 const RECOLLECTED = { fieldId: "resolution", oneOf: ["recollected"] } as const
-/** The resolutions whose work Finance charges for (#291 C3): what a completion's product goes with. */
-const BILLABLE = { fieldId: "resolution", oneOf: [...BILLABLE_RESOLUTIONS] } as const
-
 /** Each command's dialog, its fields the keys its `toBody` reads. */
 export const TICKET_COMMAND_FORMS: Readonly<Record<TicketCommandWithForm, BusinessFormSchema>> = {
   assign: commandForm("Assign", "Who works the case: an account working in the ticket's project. None takes it off everyone.", "Assign", [assignee(), note("Note", false)]),
-  wait: commandForm("Waiting for the customer", "The case waits on the customer; say for what.", "Set waiting", [note("Waiting for", true)]),
+  wait: commandForm("Set waiting", "The case waits on someone outside the office; say for what.", "Set waiting", [note("Waiting for", true)]),
   hold: commandForm("Put on hold", "The case waits on the office; say for what.", "Put on hold", [note("Held for", true)]),
-  complete: commandForm("Complete", "What the case ended in. A re-collection rides on a route of the project that has not ended, and may name the stop of it the office added for it — both made in Route Studio, never here. A re-collection or a service may name the product its work is charged at.", "Complete", [
+  complete: commandForm("Complete", "What the case ended in. A re-collection rides on a route of the project that has not ended, and may name the stop of it the office added for it — both made in Route Studio, never here.", "Complete", [
     { id: "resolution", label: "Resolution", type: "select", required: true, options: tokenOptions(TICKET_RESOLUTIONS) },
     { id: "recollectionRouteId", label: "Re-collection route", type: "select", relation: ROUTES_MODULE, visibleWhen: RECOLLECTED, requiredWhen: RECOLLECTED, description: "The routes that have not ended." },
     { id: "recollectionPickupId", label: "Re-collection stop", type: "select", relation: PICKUPS_MODULE, visibleWhen: RECOLLECTED, description: "A stop on that route, planned or collected: the one the office added for it. None names the route alone." },
-    { id: "productId", label: "Charged at", type: "select", relation: PRODUCTS_MODULE, visibleWhen: BILLABLE, description: "A product of the ticket's project, never one sold by the month. None takes the charge Settings › Tickets › Charges sets for its type, else its kind." },
     note("How it was resolved", true),
   ]),
   reject: commandForm("Reject", "The case is not taken; the reason goes into its history.", "Reject", [{ id: "reason", label: "Reason", type: "textarea", required: true }]),
@@ -235,18 +229,6 @@ export function recollectionStopOptions(stops: readonly BusinessRecord[], routeW
 export function ticketStopOptions(stops: readonly BusinessRecord[], routeWebId: string | undefined): BusinessFormOption[] {
   const ofRoute = routeWebId === undefined || routeWebId === "" || routeWebId === NO_ONE ? [] : stops.filter((stop) => stop.submittedValues?.routeId === routeWebId)
   return [{ value: NO_ONE, label: "None" }, ...ofRoute.map((stop) => ({ value: stop.id, label: `${stop.name} · ${stop.status}` }))]
-}
-
-/**
- * Reply with the record (M6 of #293): the reply quoting what the stop
- * recorded goes on the customer's thread as the details show it, the note
- * after it; an open case may be completed `answered` in the same step, a
- * closed one takes the reply alone.
- */
-export function replyWithEvidenceForm(open: boolean): BusinessFormSchema {
-  const fields: BusinessFormField[] = [note("Note after the record", false)]
-  if (open) fields.push({ id: "complete", label: "Complete the case as answered", type: "checkbox", defaultValue: false })
-  return commandForm("Reply with the record", "The customer is told what the stop recorded, in the words shown under Evidence, then your note. It is recorded on the customer's thread; sending it is not part of the Pilot.", "Record reply", fields)
 }
 
 /** A ticket the New ticket form made: the generic create path's id and kind, so the adapter owns it until the API's answer replaces it. `extra` rides along unseen — the alert a ticket answers. */

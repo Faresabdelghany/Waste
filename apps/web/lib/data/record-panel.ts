@@ -46,7 +46,7 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
   "resources.containers": {
     key: ["Container type", "Asset state", "Ownership"],
     groups: [
-      ["Service", ["Placement", "Subscription", "Waste fractions", "Service frequency", "Warehouse", "State since"]],
+      ["Service", ["Serves at", "Placement", "Waste fractions", "Service frequency", "Warehouse", "State since"]],
       ["Identification", ["Container ID", "Barcode", "RFID", "Serial number", "Notes", "Project"]],
     ],
   },
@@ -62,78 +62,13 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
   "resources.drop-off-points": {
     key: ["Kind", "Holidays", "Project"],
     groups: [
-      ["Visiting", ["Opening", "Exceptions", "Takes", "Public note"]],
+      ["Visiting", ["Opening", "Exceptions", "Takes"]],
       ["Location", ["Address", "Coordinates", "Code"]],
     ],
   },
-  "customers.contacts": {
-    key: ["Phone", "Consent", "Kind"],
-    groups: [["Contact details", ["Email", "Billing address"]]],
-  },
   "customers.properties": {
-    key: ["Owners", "Payers", "Service contacts"],
-    groups: [["Location", ["Address", "Coordinates", "Address register", "Access hours", "Driver instructions"]]],
-  },
-  "customers.groups": { key: ["Purpose", "Responsible customer", "Project"] },
-  "customers.agreements": {
-    key: ["Customer", "Valid from", "Valid to"],
-    groups: [["Billing", ["Payer", "Billing", "Currency", "Price list"]]],
-  },
-  "customers.agreements#Subscription": {
-    key: ["Product", "Quantity", "Valid from"],
-    groups: [["Service", ["Property", "Agreement", "Valid to"]]],
-  },
-  "customers.applications": {
-    key: ["Decision", "In force", "Received"],
-    groups: [
-      ["Decision", ["Outcome", "Decided", "Conditions", "How to appeal"]],
-      ["Application", ["Customer", "Property", "Subscription", "Kind", "Channel", "Number", "Project"]],
-    ],
-  },
-  "commercial.products": {
-    key: ["Unit", "Service frequency", "VAT"],
-    groups: [
-      ["Service", ["Type", "Container type", "Waste fraction", "Free days", "Project"]],
-      ["Invoicing", ["Invoice name", "Invoice code"]],
-    ],
-  },
-  "commercial.price-rows": {
-    key: ["Amount", "Unit", "Effective from"],
-    groups: [["Applies to", ["Product", "Price list", "Zone", "Customer type", "Container type", "Waste fraction", "Negotiated customer", "From quantity", "Effective to"]]],
-  },
-  "commercial.price-rows#Price list": { key: ["Currency", "Valid from", "Valid to"] },
-  "commercial.events": {
-    key: ["Block reason", "Held for review", "Net", "Quantity", "Service date"],
-    groups: [
-      ["Billing", ["Customer", "Payer", "Agreement", "Product", "Unit price", "Net", "VAT", "Currency", "Weight", "Charge period", "Invoiced", "Cancelled"]],
-      ["Origin", ["Kind", "Route", "Origin", "Service date", "Ticket", "Unload", "Evidence", "Override reason", "Note"]],
-    ],
-  },
-  "commercial.billing": {
-    key: ["Net", "VAT", "Invoices"],
-    groups: [
-      ["Scope", ["Project", "Period", "Events", "Excluded customers"]],
-      ["Run", ["Requested by", "Completed", "Note"]],
-    ],
-  },
-  "commercial.invoices": {
-    key: ["Gross", "Outstanding", "Due"],
-    groups: [
-      ["Amounts", ["Net", "VAT", "Paid", "Payment", "Credit notes", "Currency"]],
-      ["Billing", ["Customer", "Period", "Billing run", "Credits", "Credit reason", "Note"]],
-    ],
-  },
-  "commercial.payments": {
-    key: ["Amount", "Allocated", "Unallocated"],
-    groups: [["Payment", ["Payer", "Paid on", "Reference", "Bank text", "Refunded", "Note", "Currency"]]],
-  },
-  "commercial.settlements": {
-    key: ["Net", "Lines", "Period"],
-    groups: [["Settlement", ["Service provider", "Service area", "Unpriced lines", "Currency", "Calculated", "Closed"]]],
-  },
-  "commercial.service-provider-prices": {
-    key: ["Fee", "Bid", "Valid from"],
-    groups: [["Applies to", ["Product", "Service provider", "Service area", "Currency", "Index", "Valid to"]]],
+    key: ["Property type", "Access hours", "Project"],
+    groups: [["Location", ["Address", "Coordinates", "Address register", "Registry identifier", "Driver instructions"]]],
   },
   "service-providers.service-areas": {
     key: ["Service provider", "Waste fractions", "Valid from"],
@@ -150,7 +85,7 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
   "route-studio.pickups": {
     key: ["Reason", "Arrived at", "Route", "Stop", "Waste fraction"],
     groups: [
-      ["Stop", ["Stop", "Type", "Address", "Driver", "Subscription", "Added by", "Project"]],
+      ["Stop", ["Stop", "Type", "Address", "Driver", "Property", "Service frequency", "Added by", "Project"]],
       ["Container", ["Container ID", "Container Type", "Waste fraction", "Fill estimate", "Contaminant code", "Replacement", "Back to warehouse"]],
     ],
   },
@@ -172,19 +107,12 @@ const LAYOUTS: Partial<Record<LayoutKey, PanelLayout>> = {
     key: ["Net", "Gross", "Tare"],
     groups: [
       ["Load", ["Weighed in", "Weighed out", "Weighed on", "Trailer", "Container"]],
-      ["Visit", ["Plate", "For", "Customer", "Agreement", "Visitor", "Haulier", "Site", "Ticket"]],
+      ["Visit", ["Plate", "Vehicle", "Visitor", "Site", "Ticket"]],
     ],
   },
   "operate.inspections": {
     key: ["Verdict", "Container", "Property", "Inspected"],
     groups: [["Inspection", ["Findings", "Note", "Inspector", "Photos", "Closed", "Project"]]],
-  },
-  "operate.bulky-bookings": {
-    key: ["Day", "Property", "Waste fraction"],
-    groups: [
-      ["Collection", ["Items", "Note", "Route", "Cancelled because"]],
-      ["Booking", ["Customer", "Agreement", "Project"]],
-    ],
   },
   "operate.exceptions": {
     key: ["Severity", "Detected", "Acknowledged"],

@@ -69,7 +69,7 @@ test.describe("the account's refusal ends the session", () => {
   test("the next API call after a deactivation is refused, the session ends, and /login shows the API's sentence", async ({ deactivated: { page, context } }) => {
     // A full navigation: the first call the page makes is the provider's own `GET /me`, and it is the one refused.
     const me = page.waitForResponse((response) => new URL(response.url()).pathname === "/waste-api/me")
-    await page.goto("/customers?module=contacts")
+    await page.goto("/customers?module=properties")
     const refused = await me
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ type: "urn:waste:problem:no-active-account", status: 403 })

@@ -1,6 +1,6 @@
 // The pilot's configuration as the demo seed writes it (Issue #156, decided
-// in #143): Planning, Resources and Finance beside the Registry, on a fresh
-// database of this file's own. Every reading the three seed files state in
+// in #143): Planning and Resources beside the Registry, on a fresh
+// database of this file's own. Every reading the seed files state in
 // their headers — each mapping, derivation, invention and omission — is
 // pinned here by the row it produces, so a header sentence and the data it
 // describes cannot part. What is proved beyond the rows (that a second run
@@ -12,25 +12,20 @@
 import assert from "node:assert/strict"
 import { after, before, describe, test } from "node:test"
 
-import { resolvePrice, type PriceRow } from "@waste/domain/finance/pricing"
 import { planningAreaOutline } from "@waste/domain/map-planning/geo"
 import { groupDriverIssue, schemeLicenceDay, schemeStructureIssues } from "@waste/domain/planning/checks"
-import type { CustomerKind } from "@waste/domain/registry/vocabulary"
 import type { LicenceClass } from "@waste/domain/resources/vocabulary"
 import { holidayNamesFor } from "@waste/domain/planning/holiday-names"
-import { unfilledByReminder } from "@waste/domain/finance/dunning"
 import { CONTAINER_VEHICLE_COMPATIBILITY } from "@waste/fixtures/taxonomy"
 import { and, eq, getTableName } from "drizzle-orm"
 
 import { createDb, type Database } from "../client"
 import { migrateDatabase } from "../migrate"
-import { containerType, product } from "../schema/catalogue"
+import { containerType } from "../schema/catalogue"
 import { collectionCalendar } from "../schema/collection-calendars"
 import { dropOffPoint, dropOffPointHours } from "../schema/drop-off-points"
-import { priceList, priceListRow } from "../schema/finance"
 import { driver, vehicle, vehicleCompartment, vehicleCompartmentFraction } from "../schema/fleet"
 import { containerTypeVehicleType, vehicleType } from "../schema/fleet-types"
-import { messageTemplate } from "../schema/messaging"
 import { holidayList, holidayListHoliday, project } from "../schema/organisation"
 import { depot, unloadingStation, unloadingStationFraction, unloadingStationProject, warehouse } from "../schema/places"
 import { planningArea, planningAreaBoundary } from "../schema/planning-areas"
@@ -197,19 +192,16 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     )
   })
 
-  test("Drop-off points: Copenhagen Central is published, and its four points stand on the public map with their fractions, hours and notes (#701)", async () => {
+  test("Drop-off points: Copenhagen Central's four points stand with their fractions, hours and notes (#701)", async () => {
     const { dropOffPoints, projects, registry } = DEMO_IDS
-    const [published] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
-    assert.equal(published.publicSlug, "copenhagen-central")
-
     const points = await owner.db.select().from(dropOffPoint).orderBy(dropOffPoint.id)
     assert.deepEqual(
-      points.map((row) => [row.id, row.projectId, row.code, row.kind, row.status, row.openAlways, row.closedOnHolidays, row.location !== null]),
+      points.map((row) => [row.id, row.projectId, row.code, row.kind, row.status, row.openAlways, row.closedOnHolidays, row.location !== null, row.notes]),
       [
-        [dropOffPoints.dropOffPoints["gs-vermlandsgade"], projects.copenhagen, "GS-VERMLANDSGADE", "recycling-centre", "active", false, true, true],
-        [dropOffPoints.dropOffPoints["gs-sydhavn"], projects.copenhagen, "GS-SYDHAVN", "recycling-centre", "active", false, true, true],
-        [dropOffPoints.dropOffPoints["bb-strandboulevarden"], projects.copenhagen, "BB-STRANDBOULEVARDEN", "bring-bank", "active", true, false, true],
-        [dropOffPoints.dropOffPoints["bb-jagtvej"], projects.copenhagen, "BB-JAGTVEJ", "bring-bank", "active", true, false, true],
+        [dropOffPoints.dropOffPoints["gs-vermlandsgade"], projects.copenhagen, "GS-VERMLANDSGADE", "recycling-centre", "active", false, true, true, "Bring ID. Vans need a permit."],
+        [dropOffPoints.dropOffPoints["gs-sydhavn"], projects.copenhagen, "GS-SYDHAVN", "recycling-centre", "active", false, true, true, "Bring ID."],
+        [dropOffPoints.dropOffPoints["bb-strandboulevarden"], projects.copenhagen, "BB-STRANDBOULEVARDEN", "bring-bank", "active", true, false, true, "Glass bottles and jars, metal cans. Please keep the noise down after 22:00."],
+        [dropOffPoints.dropOffPoints["bb-jagtvej"], projects.copenhagen, "BB-JAGTVEJ", "bring-bank", "active", true, false, true, "Glass, paper and cardboard."],
       ],
     )
     // A bring bank open at all hours has none; a recycling centre has a window every day of the week.
@@ -219,26 +211,10 @@ describe("the pilot's configuration against a fresh database", { skip: database.
       hours.map((row) => [row.code, row.days]),
       [["BB-JAGTVEJ", 0], ["BB-STRANDBOULEVARDEN", 0], ["GS-SYDHAVN", 7], ["GS-VERMLANDSGADE", 7]],
     )
-    // What the public map's fraction filter shows: glass at all four, metal at three, organic at Sydhavn alone.
+    // Glass is taken at all four, metal at three, organic at Sydhavn alone.
     const takes = async (fraction: string) =>
       (await owner.sql<{ points: number }[]>`select count(*)::int as points from wms.drop_off_point_fraction where waste_fraction_id = ${registry.wasteFractions[fraction]}`)[0].points
     assert.deepEqual([await takes("glass"), await takes("metal"), await takes("organic")], [4, 3, 1])
-  })
-
-  test("Message templates: a first and a final payment reminder for each project that invoices, which a reminder step accepts", async () => {
-    const { messageTemplates, projects } = DEMO_IDS
-    const templates = await owner.db.select().from(messageTemplate).orderBy(messageTemplate.id)
-    assert.deepEqual(
-      templates.map((row) => [row.id, row.projectId, row.name, row.purpose, row.channel, row.status]),
-      [
-        [messageTemplates["copenhagen:payment-reminder"], projects.copenhagen, "Payment reminder", "billing", "email", "active"],
-        [messageTemplates["copenhagen:final-payment-reminder"], projects.copenhagen, "Final payment reminder", "billing", "email", "active"],
-        [messageTemplates["harbor:payment-reminder"], projects.harbor, "Payment reminder", "billing", "email", "active"],
-        [messageTemplates["harbor:final-payment-reminder"], projects.harbor, "Final payment reminder", "billing", "email", "active"],
-      ],
-    )
-    // What the API holds a reminder step's template to (routes/dunning.ts): every placeholder one a reminder fills.
-    for (const row of templates) assert.deepEqual([...unfilledByReminder(row.subject ?? ""), ...unfilledByReminder(row.body)], [], row.name)
   })
 
   test("Resources: five vehicles, one compartment per powered vehicle carrying its Fractions fact, and four drivers, Mads Jensen's profile on his account", async () => {
@@ -618,98 +594,6 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     )
   })
 
-  test("Finance: every product of both projects carries VAT 25 % and its fixture invoice name and code", async () => {
-    const { registry } = DEMO_IDS
-    const products = await owner.db.select().from(product)
-    assert.equal(products.length, 14)
-    const invoicing = {
-      "product-res-240": ["Residual waste collection 240L", "RES-240"],
-      "product-card-660": ["Cardboard collection 660L", "CRD-660"],
-      "product-glass-igloo": ["Glass igloo emptying", "GLS-IGL"],
-      "product-clean-monthly": ["Bin cleaning subscription", "SRV-CLN"],
-      "product-bulky": ["Bulky waste pickup", "SRV-BLK"],
-      "product-bagtag": ["Extra bag tag", "SRV-TAG"],
-      "product-xmas": ["Christmas tree collection", "SRV-XMS"],
-    }
-    for (const project of ["copenhagen", "harbor"] as const) {
-      for (const [key, [invoiceName, invoiceCode]] of Object.entries(invoicing)) {
-        const row = products.find((candidate) => candidate.id === registry.products[project][key])
-        assert.deepEqual([row?.vatPercent, row?.invoiceName, row?.invoiceCode], [25, invoiceName, invoiceCode], `${project} ${key}`)
-      }
-    }
-  })
-
-  test("Finance: a default DKK price list per project, and the rows #127 approved — amounts as DKK minor units — whose precedence resolves as the pilot's Explain price shows it", async () => {
-    const { finance, registry, projects } = DEMO_IDS
-    const lists = await owner.db.select().from(priceList).orderBy(priceList.id)
-    assert.deepEqual(
-      lists.map((row) => [row.id, row.projectId, row.code, row.name, row.currency, row.isDefault, row.validFrom, row.validTo, row.notes]),
-      [
-        [finance.priceLists["price-list-copenhagen-2026"], projects.copenhagen, "PL-Copenhagen-2026", "PL-Copenhagen-2026", "DKK", true, "2026-01-01", null, "Annual tariff for Copenhagen municipal collection."],
-        [finance.priceLists["price-list-harbor-2026"], projects.harbor, "PL-Harbor-2026", "PL-Harbor-2026", "DKK", true, "2026-01-01", null, "Annual tariff for the Harbor service area."],
-      ],
-    )
-
-    const rows = await owner.db.select().from(priceListRow).orderBy(priceListRow.id)
-    const osterbro = registry.customers["company-osterbro-housing"]
-    const expected = (project: "copenhagen" | "harbor", list: string) =>
-      (
-        [
-          ["price-row-res-default", "product-res-240", 1850, null, null, "2026-01-01", null],
-          ...(project === "copenhagen"
-            ? ([
-                // The fixture's Customer type Commercial, as the Registry's kind of such a customer.
-                ["price-row-res-com", "product-res-240", 2450, "organisation", null, "2026-01-01", null],
-                // To the seeded Østerbro Housing by its id; the fixture's inclusive 2027-02-02 made the first day out.
-                ["price-row-res-osterbro", "product-res-240", 1590, null, osterbro, "2026-02-03", "2027-02-03"],
-              ] as const)
-            : []),
-          ["price-row-card-default", "product-card-660", 2400, null, null, "2026-01-01", null],
-          ["price-row-glass-default", "product-glass-igloo", 4100, null, null, "2026-01-01", null],
-          ["price-row-bulky-default", "product-bulky", 4500, null, null, "2026-01-01", null],
-        ] as const
-      ).map(([row, productKey, unitPriceMinor, customerKind, customerId, validFrom, validTo]) => [
-        finance.priceListRows[project][row],
-        projects[project],
-        list,
-        registry.products[project][productKey],
-        unitPriceMinor,
-        null,
-        customerKind,
-        null,
-        null,
-        customerId,
-        null,
-        validFrom,
-        validTo,
-      ])
-    assert.deepEqual(
-      rows.map((row) => [
-        row.id,
-        row.projectId,
-        row.priceListId,
-        row.productId,
-        row.unitPriceMinor,
-        row.planningAreaId,
-        row.customerKind,
-        row.containerTypeId,
-        row.wasteFractionId,
-        row.customerId,
-        row.note,
-        row.validFrom,
-        row.validTo,
-      ]),
-      [...expected("copenhagen", finance.priceLists["price-list-copenhagen-2026"]), ...expected("harbor", finance.priceLists["price-list-harbor-2026"])],
-    )
-
-    // Residual 240 L on Copenhagen's list, as a pickup on 2026-10-13 prices it: the negotiated row for Østerbro Housing, the organisation row for another organisation, the default for a person.
-    const residual = rows.filter((row) => row.productId === registry.products.copenhagen["product-res-240"]) as PriceRow[]
-    const priced = (customerKind: CustomerKind, customerId: string) => resolvePrice(residual, { on: "2026-10-13", customerKind, customerId }).winner?.row.unitPriceMinor
-    assert.equal(priced("organisation", osterbro), 1590)
-    assert.equal(priced("organisation", registry.customers["customer-kab-bolig"]), 2450)
-    assert.equal(priced("person", registry.customers["owner-property-sundbyvej-91"]), 1850)
-  })
-
   test("every row is the company's, and holds what the API holds and the keys cannot: rows inside their periods, groups inside their schemes, the driver's project his account's, and the Driver App's chain", async () => {
     const { planning, resources, registry } = DEMO_IDS
     for (const name of CONFIGURATION_TABLES) {
@@ -723,9 +607,6 @@ describe("the pilot's configuration against a fresh database", { skip: database.
 
     const [strays] = await owner.sql<Record<string, number>[]>`
       select
-        -- A price row inside its list's period (routes/periods.ts).
-        (select count(*)::int from wms.price_list_row r join wms.price_list l on l.id = r.price_list_id
-          where r.valid_from < l.valid_from or (l.valid_to is not null and (r.valid_to is null or r.valid_to > l.valid_to))) as rows,
         -- A group's days among its scheme's.
         (select count(*)::int from wms.collection_group g join wms.route_scheme s on s.id = g.route_scheme_id where not g.days <@ s.service_days) as days,
         -- A group's vehicle powered, and a compartment only on a powered vehicle.
@@ -734,7 +615,7 @@ describe("the pilot's configuration against a fresh database", { skip: database.
         -- A driver's account works in the driver's project.
         (select count(*)::int from wms.driver d where d.user_account_id is not null and not exists (
           select 1 from wms.project_access a where a.user_account_id = d.user_account_id and a.project_id = d.project_id)) as accounts`
-    assert.deepEqual(strays, { rows: 0, days: 0, trailers: 0, compartments: 0, accounts: 0 })
+    assert.deepEqual(strays, { days: 0, trailers: 0, compartments: 0, accounts: 0 })
 
     // The Driver App's acceptance chain (#125, #143): RS-Central's rule fraction is what WH-24 carries and ARC Amager accepts, over a boundary in force when the scheme starts.
     const [chain] = await owner.sql<{ carried: boolean; accepted: boolean; bounded: boolean }[]>`
@@ -746,20 +627,20 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     assert.deepEqual(chain, { carried: true, accepted: true, bounded: true })
   })
 
-  test("the seed writes no operational row: no route, run, session, proof, command, event, ticket, money or movement, and the company's counters stand", async () => {
+  test("the seed writes no operational row: no route, run, session, proof, command, event, ticket or movement, and the company's counters stand", async () => {
     // Operational is every table of the schema but the ones the seed is declared to write, so a new table is operational unless it is added there.
     const schema = TABLES.map(getTableName)
     const seeded = SEEDED_TABLES
     assert.deepEqual(seeded.filter((name) => !schema.includes(name)), [], "every table the seed is declared to write is a table of the schema")
     const empty = schema.filter((name) => !seeded.includes(name))
-    assert.ok(empty.includes("route") && empty.includes("invoice"), "the operational tables are the rest")
+    assert.ok(empty.includes("route") && empty.includes("ticket"), "the operational tables are the rest")
     for (const table of empty) {
       const [{ rows }] = await owner.sql<{ rows: number }[]>`select count(*)::int as rows from ${owner.sql("wms")}.${owner.sql(table)}`
       assert.equal(rows, 0, `wms.${table} holds ${rows} rows`)
     }
-    const [counters] = await owner.sql<{ route: number; ticket: number; invoice: number }[]>`
-      select next_route_number as route, next_ticket_number as ticket, next_invoice_number as invoice from wms.company where id = ${DEMO_IDS.company}`
-    assert.deepEqual(counters, { route: 1000, ticket: 1000, invoice: 1000 })
+    const [counters] = await owner.sql<{ route: number; ticket: number }[]>`
+      select next_route_number as route, next_ticket_number as ticket from wms.company where id = ${DEMO_IDS.company}`
+    assert.deepEqual(counters, { route: 1000, ticket: 1000 })
   })
 
   /** Every configuration row without its stamps, keyed by table: what the seed says, whenever it was written. */
@@ -769,23 +650,18 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     )
 
   test("what someone edited by hand goes back to what the seed says, the sets the API replaces whole among it", async () => {
-    const { planning, resources, finance, registry, projects } = DEMO_IDS
+    const { planning, resources, registry, projects } = DEMO_IDS
     const seeded = await content()
     const tenant = { companyId: DEMO_IDS.company, projectId: projects.copenhagen }
 
-    // Rows edited in place: a scheme renamed and drafted, a driver named on RS-Østerbro's group and his licence renewed, a price and a rate changed.
+    // Rows edited in place: a scheme renamed and drafted, a driver named on RS-Østerbro's group and his licence renewed.
     await owner.db.update(routeScheme).set({ name: "RS-Central · renamed", status: "draft" }).where(eq(routeScheme.id, planning.routeSchemes["scheme-central-a"]))
     await owner.db.update(driver).set({ licenceExpiry: "2031-01-01" }).where(eq(driver.id, resources.drivers["driver-lars"]))
     await owner.db.update(collectionGroup).set({ driverId: resources.drivers["driver-lars"] }).where(eq(collectionGroup.id, planning.collectionGroups["scheme-osterbro-b:default"]))
-    await owner.db.update(priceListRow).set({ unitPriceMinor: 1 }).where(eq(priceListRow.id, finance.priceListRows.copenhagen["price-row-res-default"]))
-    await owner.db.update(product).set({ vatPercent: 0 }).where(eq(product.id, registry.products.harbor["product-bulky"]))
-    // The public door: the project unpublished, a drop-off point closed and its hours cleared, a billing template retired and reworded.
-    await owner.db.update(project).set({ publicSlug: null }).where(eq(project.id, projects.copenhagen))
+    // A drop-off point closed and its hours cleared.
     const sydhavn = DEMO_IDS.dropOffPoints.dropOffPoints["gs-sydhavn"]
     await owner.db.update(dropOffPoint).set({ status: "closed" }).where(eq(dropOffPoint.id, sydhavn))
     await owner.db.delete(dropOffPointHours).where(eq(dropOffPointHours.dropOffPointId, sydhavn))
-    const reminder = DEMO_IDS.messageTemplates["copenhagen:payment-reminder"]
-    await owner.db.update(messageTemplate).set({ status: "inactive", body: "Our own words, {{amountOwed}}." }).where(eq(messageTemplate.id, reminder))
     // Sets: a listed holiday renamed and one added; the picks reversed with a fifth; WH-24's compartment made to carry glass; a compatibility pair dropped; Central's rule restricted to one container type.
     const danish = DEMO_IDS.holidayLists[DANISH]
     await owner.db.update(holidayListHoliday).set({ name: "Renamed" }).where(and(eq(holidayListHoliday.holidayListId, danish), eq(holidayListHoliday.day, "2026-06-05")))
@@ -804,11 +680,6 @@ describe("the pilot's configuration against a fresh database", { skip: database.
     const report = await seedDemo(fresh.url)
     assert.ok(report.changed > 0)
     assert.equal(await content(), seeded, "every row as the seed says it, under the seed's ids")
-    const [republished] = await owner.db.select({ publicSlug: project.publicSlug }).from(project).where(eq(project.id, projects.copenhagen))
-    assert.equal(republished.publicSlug, "copenhagen-central")
-    // A template's words are the office's once seeded; its status is put back, since a reminder step needs an active one.
-    const [kept] = await owner.db.select({ status: messageTemplate.status, body: messageTemplate.body }).from(messageTemplate).where(eq(messageTemplate.id, reminder))
-    assert.deepEqual(kept, { status: "active", body: "Our own words, {{amountOwed}}." })
     assert.equal((await seedDemo(fresh.url)).changed, 0)
   })
 
@@ -852,9 +723,8 @@ describe("the pilot's configuration against a fresh database", { skip: database.
   })
 })
 
-/** Every table this seed's configuration writes, and the product, whose invoicing it fills. */
+/** Every table this seed's configuration writes. */
 const CONFIGURATION_TABLES = [
-  "product",
   "vehicle_type",
   "container_type_vehicle_type",
   "depot",
@@ -876,8 +746,6 @@ const CONFIGURATION_TABLES = [
   "collection_group_fraction",
   "collection_group_container_type",
   "collection_group_container",
-  "price_list",
-  "price_list_row",
   "drop_off_point",
   "drop_off_point_fraction",
   "drop_off_point_hours",
@@ -887,16 +755,14 @@ const CONFIGURATION_TABLES = [
  * Every table the seed is declared to write (#143: configuration and identity,
  * never a run): Organisation & Access (`KEPT_TABLES`), the configuration
  * above, the Registry, the company's own lists — contaminant codes,
- * decommission reasons, default ticket types — the projects' billing message
- * templates, and the audit trail its writes
- * leave. A table the seed comes to write goes here; every other table is
+ * decommission reasons, default ticket types — and the audit trail its writes leave. A table the seed comes to write goes here; every other table is
  * operational and holds no row after it.
  */
 const SEEDED_TABLES: readonly string[] = [
   ...KEPT_TABLES.map(getTableName),
   ...CONFIGURATION_TABLES,
-  ...["waste_fraction", "container_type", "service_frequency", "customer", "property", "property_party", "property_group", "property_group_member"],
-  ...["agreement", "subscription", "container", "container_service_placement"],
-  ...["contaminant_code", "contaminant_code_fraction", "decommission_reason", "ticket_type", "message_template"],
+  ...["waste_fraction", "container_type", "service_frequency", "property"],
+  ...["container", "container_service_placement"],
+  ...["contaminant_code", "contaminant_code_fraction", "decommission_reason", "ticket_type"],
   "audit_event",
 ]

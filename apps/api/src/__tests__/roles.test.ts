@@ -334,12 +334,12 @@ describe("the role endpoints", { skip: database.skip }, () => {
       })
       const replaced = await setGrants(olivia, created.id, [
         { moduleKey: "operate.tickets", actions: ["delete"] },
-        { moduleKey: "customers.contacts", actions: ["create"] },
+        { moduleKey: "customers.properties", actions: ["create"] },
         { moduleKey: "operate.tickets", actions: ["edit"] },
         { moduleKey: "resources.containers", actions: [] },
       ])
       assert.deepEqual(replaced.grants, [
-        { moduleKey: "customers.contacts", actions: ["view", "create"] },
+        { moduleKey: "customers.properties", actions: ["view", "create"] },
         { moduleKey: "operate.tickets", actions: ["view", "edit", "delete"] },
       ])
       assert.deepEqual(await one(olivia, created.id), replaced)

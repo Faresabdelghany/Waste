@@ -49,10 +49,10 @@ describe("a stop held to what its ticket is about", () => {
     assert.equal(aPointToClear("T-8831"), "Ticket T-8831 has no location; set the point to clear before booking a clearance")
   })
 
-  test("a ticket's place is the stop's: a delivery's by its subscription, a container's by its placement, an address-only stop's by its own", () => {
+  test("a ticket's place is the stop's: a container's by its placement, a delivery's and an address-only stop's by its own", () => {
     const ticket = { ...at, propertyId: "parkvej" }
     const elsewhere = { containerId: "bin-9", propertyId: "havnegade" }
-    assert.deepEqual(stopMismatch(ticket, { ...elsewhere, service: "deliver" }), { path: "subscriptionId", message: "Name a subscription at the ticket's place" })
+    assert.deepEqual(stopMismatch(ticket, { ...elsewhere, service: "deliver" }), { path: "propertyId", message: "Deliver to the ticket's place" })
     assert.deepEqual(stopMismatch(ticket, { ...elsewhere, service: "empty" }), { path: "containerId", message: "Name a container at the ticket's place" })
     assert.deepEqual(stopMismatch(ticket, { ...elsewhere, containerId: null, service: "empty" }), { path: "propertyId", message: "Collect at the ticket's place" })
     assert.equal(stopMismatch(ticket, { containerId: null, propertyId: "parkvej", service: "empty" }), undefined)

@@ -1,10 +1,11 @@
 // The work orders that move a container through the Stock Movement ledger
 // (O3b of #290): a delivery issues a container from stock into service at the
-// stop's place, under the subscription it was booked with; a removal returns
-// the container to the warehouse it was booked with; a swap returns the one
-// taken and issues its replacement under the same subscription, as one.
-// Each books what its movements need beside its container, and nothing else
-// (`BOOKED_WITH`); the movements run as the driver completes the stop, dated
+// stop's place, to be emptied there at the service frequency it was booked
+// with, or on no schedule where it was booked with none; a removal returns the
+// container to the warehouse it was booked with; a swap returns the one taken
+// and issues its replacement at the same place, fraction and frequency, as
+// one. Each may book what its movements take beside its container, and nothing
+// else (`BOOKED_WITH`); the movements run as the driver completes the stop, dated
 // by the completion (the API's driver door), and a movement the ledger
 // refuses never refuses the driver: the stop is done, and the office is given
 // an internal task to record it by hand (`ledgerNotRecorded`).
@@ -26,17 +27,16 @@ export type LedgerService = (typeof LEDGER_SERVICES)[number]
 
 export const isLedgerService = (service: PickupService): service is LedgerService => (LEDGER_SERVICES as readonly PickupService[]).includes(service)
 
-/** What a service books beside its container: the fields its booking names, every other refused. */
-export type BookedField = "subscriptionId" | "warehouseId" | "replacementContainerId"
+/** What a service books beside its container: the fields its booking may name, every other refused. */
+export type BookedField = "serviceFrequencyId" | "warehouseId" | "replacementContainerId"
 
 export const BOOKED_WITH: Readonly<Record<PickupService, readonly BookedField[]>> = {
   empty: [],
-  deliver: ["subscriptionId"],
+  deliver: ["serviceFrequencyId"],
   remove: ["warehouseId"],
   swap: ["replacementContainerId", "warehouseId"],
   repair: [],
   wash: [],
-  bulky: [],
   clear: [],
 }
 

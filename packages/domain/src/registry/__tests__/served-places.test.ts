@@ -9,9 +9,9 @@ import { refuseUnservedPlace } from "../served-places"
 
 describe("refuseUnservedPlace", () => {
   test("passes an active property, and a row not there", () => {
-    assert.doesNotThrow(() => refuseUnservedPlace("active", "subscription"))
+    assert.doesNotThrow(() => refuseUnservedPlace("active", "placement"))
     assert.doesNotThrow(() => refuseUnservedPlace(undefined, "stop"))
-    assert.doesNotThrow(() => refuseUnservedPlace(null, "booking"))
+    assert.doesNotThrow(() => refuseUnservedPlace(null, "placement"))
   })
 
   test("refuses an inactive property as a conflict naming its status and what the reference needs", () => {
@@ -25,6 +25,6 @@ describe("refuseUnservedPlace", () => {
       return assert.fail("an inactive property is refused")
     }
     assert.equal(sentenceOf("stop"), "The property is inactive; a stop needs an active property")
-    assert.equal(sentenceOf("placement"), "The subscription's property is inactive; a placement needs an active property")
+    assert.equal(sentenceOf("placement"), "The property is inactive; a placement needs an active property")
   })
 })

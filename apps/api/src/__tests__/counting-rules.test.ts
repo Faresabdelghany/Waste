@@ -185,7 +185,7 @@ describe("counting rules", { skip: database.skip || owner.skip }, () => {
             dueAt: null,
             assigneeUserAccountId: null,
             teamId,
-            links: { routeId: null, pickupId: null, containerId: null, propertyId: ex.properties.parkvej.id, customerId: null, agreementId: null, driverId: null, parentTicketId: null },
+            links: { routeId: null, pickupId: null, containerId: null, propertyId: ex.properties.parkvej.id, driverId: null, parentTicketId: null },
             alertId: null,
             countedBy: { countingRuleId: used.id, periodFrom: "2026-03-01", periodTo: "2026-04-01", count: 3 },
           },
@@ -193,7 +193,7 @@ describe("counting rules", { skip: database.skip || owner.skip }, () => {
           sourceEventId: newId(),
           newId,
           now: () => new Date(),
-          automation: { send: async () => null, by: null },
+          automation: { by: null },
         }),
       )
       assert.equal((await refused(await olivia(`/counting-rules/${used.id}`, { method: "DELETE" }), 409)).detail, ruleHasTickets("Has opened one"))

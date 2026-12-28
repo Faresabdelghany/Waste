@@ -1,30 +1,25 @@
 // The ledger's work orders on a stop (O3b of #290): the office books a
-// delivery of a container from stock under a subscription, a removal of one
+// delivery of a container from stock to a property, a removal of one
 // in service to a warehouse, and a swap of one for a replacement from stock;
 // a planned delivery or swap holds its container back from another booking,
 // the index deciding, and a planned removal or swap the container it takes
 // away; the driver's completion moves the containers through the ledger, a
 // refusal on the way leaving the completion standing, the ledger untouched,
 // and the office an internal task with its sentence; the office's correction
-// to completed moves them too, and one away from completed says they moved;
-// and a termination lists the deliveries booked under what it ends.
+// to completed moves them too, and one away from completed says they moved.
 import assert from "node:assert/strict"
-import { randomInt } from "node:crypto"
 import { after, before, describe, test } from "node:test"
 
-import { AgreementTerminated } from "@waste/contracts/agreements"
+import { ServiceFrequency } from "@waste/contracts/catalogue"
 import { DriverCommandBatchOutcome, type CommandOutcomeRow } from "@waste/contracts/driver-commands"
 import { PickupDetail } from "@waste/contracts/pickups"
 import { RouteDetail } from "@waste/contracts/routes"
 import { createDb, type Database, type Tx } from "@waste/db/client"
-import { OUTSIDE_SUBSCRIPTION } from "@waste/db/commands/stock-ledger"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { product } from "@waste/db/schema/catalogue"
 import { containerServicePlacement } from "@waste/db/schema/containers"
-import { customer } from "@waste/db/schema/customers"
 import { ticket } from "@waste/db/schema/resolution"
 import { stockMovement } from "@waste/db/schema/stock"
 import { withCompany } from "@waste/db/tenant"
+import { ENDS_AFTER_IT_STARTS } from "@waste/domain/periods"
 import { and, asc, eq } from "drizzle-orm"
 
 import { createApp } from "../app"
@@ -33,6 +28,7 @@ import { created } from "./created"
 import { databaseUnderTest, ownerUnderTest } from "./database"
 import { seedExecution, type ExecutionFixtures } from "./execution-fixtures"
 import { readProblem } from "./read-problem"
+import { setStatus } from "./registry"
 import { seedFleet, seedPlanning, type FleetFixtures } from "./scheme-fixtures"
 import { stocked, warehouseIn } from "./stock-fixtures"
 import { dropTenant, grantRole, seedTenant, testId, type Tenant } from "./tenant"
@@ -57,25 +53,22 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
   let mads: Call
   let warehouseId: string
   let closedWarehouseId: string
-  /** Parkvej's subscription, under which BIN-20 serves and a delivery is booked. */
-  let subscriptionId: string
-  /** A second subscription at Havnegade, for a replacement issued elsewhere meanwhile. */
-  let elsewhereId: string
-  let customerId: string
-  let productId: string
+  /** Copenhagen's weekly frequency. */
+  let weeklyId: string
   let bin = 30
 
-  const scoped = () => ({ companyId: a.companyId, projectId: a.projects.copenhagen.id })
+  /** Where the suite's containers are placed and delivered: Parkvej, for residual waste. */
+  const atParkvej = () => ({ propertyId: ex.properties.parkvej.id, wasteFractionId: ex.fractions.residual.id })
   const refused = async (response: Response, status: number) => {
     assert.equal(response.status, status, JSON.stringify(await response.clone().json()))
     return await readProblem(response)
   }
   /** A container from stock, in the warehouse: one the ledger would issue. */
   const inStock = async () => stocked(olivia, { projectId: a.projects.copenhagen.id, label: `BIN-${bin++}`, containerTypeId: ex.containerTypes.bin.id }, warehouseId)
-  /** A container in service at Parkvej under the subscription, issued through the ledger. */
-  const inService = async (under = subscriptionId) => {
+  /** A container in service at Parkvej, from January unless a day is said, issued through the ledger. */
+  const inService = async (validFrom = "2026-01-01") => {
     const into = await inStock()
-    const response = await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { subscriptionId: under, wasteFractionId: ex.fractions.residual.id, validFrom: "2026-01-01", occurredAt: "2026-01-01T08:00:00.000Z" } })
+    const response = await olivia(`/containers/${into.id}/placements`, { method: "POST", body: { ...atParkvej(), validFrom, occurredAt: `${validFrom}T05:00:00.000Z` } })
     assert.equal(response.status, 201, JSON.stringify(await response.clone().json()))
     return into
   }
@@ -111,19 +104,13 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
   const movementsOf = (containerId: string) =>
     withCompany(pool.db, a.companyId, (tx: Tx) => tx.select({ kind: stockMovement.kind, toKind: stockMovement.toKind, warehouseId: stockMovement.toWarehouseId }).from(stockMovement).where(and(eq(stockMovement.companyId, a.companyId), eq(stockMovement.containerId, containerId))).orderBy(asc(stockMovement.id)))
   const ticketsOf = (pickupId: string) => withCompany(pool.db, a.companyId, (tx: Tx) => tx.select().from(ticket).where(and(eq(ticket.companyId, a.companyId), eq(ticket.pickupId, pickupId))))
-  /** A subscription at Parkvej under an agreement of its own, for a test that ends one. */
-  const ownAgreement = async (): Promise<{ agreementId: string; subscriptionId: string }> => {
-    const ids = { agreementId: testId(), subscriptionId: testId() }
-    await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      await tx.insert(agreement).values({ id: ids.agreementId, ...scoped(), validFrom: "2026-01-01", number: `AGR-${bin++}`, customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values({ id: ids.subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId: ids.agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 })
-    })
-    return ids
-  }
+  /** Ends the container's placement on the day with no movement: the bin still stands there, in service by the ledger. */
+  const placementEnds = (containerId: string, validTo: string) =>
+    withCompany(pool.db, a.companyId, (tx: Tx) => tx.update(containerServicePlacement).set({ validTo }).where(and(eq(containerServicePlacement.companyId, a.companyId), eq(containerServicePlacement.containerId, containerId))))
   const placementsOf = (containerId: string) =>
     withCompany(pool.db, a.companyId, (tx: Tx) =>
       tx
-        .select({ subscriptionId: containerServicePlacement.subscriptionId, validFrom: containerServicePlacement.validFrom, validTo: containerServicePlacement.validTo })
+        .select({ propertyId: containerServicePlacement.propertyId, wasteFractionId: containerServicePlacement.wasteFractionId, serviceFrequencyId: containerServicePlacement.serviceFrequencyId, validFrom: containerServicePlacement.validFrom, validTo: containerServicePlacement.validTo })
         .from(containerServicePlacement)
         .where(and(eq(containerServicePlacement.companyId, a.companyId), eq(containerServicePlacement.containerId, containerId)))
         .orderBy(asc(containerServicePlacement.validFrom)),
@@ -140,23 +127,10 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
     await grantRole(pool, a.companyId, a.roles.viewer.id, [{ moduleKey: "operate.driver-app", actions: ["view", "edit"] }])
     warehouseId = await warehouseIn(pool, a.companyId, a.projects.copenhagen.id, "WO-1")
     closedWarehouseId = await warehouseIn(pool, a.companyId, a.projects.copenhagen.id, "WO-9", "closed")
-    subscriptionId = testId()
-    elsewhereId = testId()
-    customerId = testId()
-    productId = testId()
-    await withCompany(pool.db, a.companyId, async (tx: Tx) => {
-      const agreementId = testId()
-      await tx.insert(customer).values({ id: customerId, companyId: a.companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), status: "active" })
-      await tx.insert(product).values({ id: productId, ...scoped(), name: "Residual 240 L", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: ex.containerTypes.bin.id, wasteFractionId: ex.fractions.residual.id })
-      await tx.insert(agreement).values({ id: agreementId, ...scoped(), validFrom: "2026-01-01", number: "AGR-301", customerId, payerCustomerId: customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-      await tx.insert(subscription).values([
-        { id: subscriptionId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.parkvej.id, quantity: 100 },
-        { id: elsewhereId, ...scoped(), validFrom: "2026-01-01", agreementId, productId, propertyId: ex.properties.havnegade.id },
-      ])
-    })
     const app = createApp({ probe: pool, pool, verifier: keys.verifier, now: () => NOON })
     olivia = callingAs(app, keys, a.users.olivia, a.companyId)
     mads = callingAs(app, keys, ex.logins.mads, a.companyId)
+    weeklyId = (await created(olivia, "/service-frequencies", await olivia("/service-frequencies", { method: "POST", body: { projectId: a.projects.copenhagen.id, name: "Every week", collectionsPerWeek: 1, weeksBetween: 1 } }), ServiceFrequency)).id
   })
   after(async () => {
     if (a) await dropTenant(pool, a.companyId, ownerPool)
@@ -165,29 +139,43 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
   })
 
   describe("booking", () => {
-    test("a delivery of a container from stock goes where its subscription serves, with the product's fraction, and books the subscription", async () => {
+    test("a delivery of a container from stock goes to the property it names, with the fraction collected there and how often", async () => {
       const route = await running()
       const bin = await inStock()
-      const stop = await added(route.id, { service: "deliver", containerId: bin.id, subscriptionId })
-      assert.deepEqual([stop.service, stop.containerId, stop.subscriptionId, stop.propertyId, stop.wasteFractionId, stop.warehouseId], ["deliver", bin.id, subscriptionId, ex.properties.parkvej.id, ex.fractions.residual.id, null])
+      const stop = await added(route.id, { service: "deliver", containerId: bin.id, ...atParkvej(), serviceFrequencyId: weeklyId })
+      assert.deepEqual([stop.service, stop.containerId, stop.propertyId, stop.wasteFractionId, stop.serviceFrequencyId, stop.warehouseId], ["deliver", bin.id, ex.properties.parkvej.id, ex.fractions.residual.id, weeklyId, null])
+    })
+
+    test("a delivery names an active property of the project, a fraction of the company and a frequency of the project, each refused at its field", async () => {
+      const route = await running()
+      const bin = await inStock()
+      const deliver = (values: Record<string, unknown>) => add(route.id, { service: "deliver", containerId: bin.id, ...atParkvej(), ...values })
+      const paths = async (values: Record<string, unknown>) => (await refused(await deliver(values), 400)).errors?.map((error) => error.path)
+      assert.deepEqual(await paths({ propertyId: undefined }), ["propertyId"])
+      assert.deepEqual(await paths({ wasteFractionId: undefined }), ["wasteFractionId"])
+      assert.deepEqual(await paths({ propertyId: ex.properties.harbor.id }), ["propertyId"], "Harbor's property")
+      assert.deepEqual(await paths({ wasteFractionId: testId() }), ["wasteFractionId"])
+      assert.deepEqual(await paths({ serviceFrequencyId: testId() }), ["serviceFrequencyId"])
+      await setStatus(olivia, `/properties/${ex.properties.norrebrogade.id}`, "inactive")
+      await refused(await deliver({ propertyId: ex.properties.norrebrogade.id }), 409)
     })
 
     test("a planned delivery holds its container back: a second booking is refused naming the stop that holds it, until that stop is taken off", async () => {
       const first = await running()
       const second = await running()
       const bin = await inStock()
-      const holding = await added(first.id, { service: "deliver", containerId: bin.id, subscriptionId })
-      const problem = await refused(await add(second.id, { service: "deliver", containerId: bin.id, subscriptionId }), 409)
+      const holding = await added(first.id, { service: "deliver", containerId: bin.id, ...atParkvej() })
+      const problem = await refused(await add(second.id, { service: "deliver", containerId: bin.id, ...atParkvej() }), 409)
       assert.equal(problem.detail, `Container ${bin.label} is held for a delivery on route ${first.label}, stop ${holding.position}; take that stop off first`)
       assert.equal((await olivia(`/pickups/${holding.id}/remove`, { method: "POST", body: { reason: "Booked on the wrong route" } })).status, 200)
-      await added(second.id, { service: "deliver", containerId: bin.id, subscriptionId })
+      await added(second.id, { service: "deliver", containerId: bin.id, ...atParkvej() })
     })
 
     test("the ledger's state is the booking's: a container in service is not delivered, one in stock is not removed, a closed warehouse takes nothing back", async () => {
       const route = await running()
       const placed = await inService()
       const stock = await inStock()
-      assert.match((await refused(await add(route.id, { service: "deliver", containerId: placed.id, subscriptionId }), 409)).detail ?? "", /is in service at another placement; return it first/)
+      assert.match((await refused(await add(route.id, { service: "deliver", containerId: placed.id, ...atParkvej() }), 409)).detail ?? "", /is in service at another placement; return it first/)
       assert.match((await refused(await add(route.id, { service: "remove", containerId: stock.id, warehouseId }), 409)).detail ?? "", /has no placement in force on the route's service date/)
       assert.match((await refused(await add(route.id, { service: "remove", containerId: placed.id, warehouseId: closedWarehouseId }), 409)).detail ?? "", /is closed; a movement arrives only at an active or restricted warehouse/)
     })
@@ -214,44 +202,28 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       assert.equal(twice.detail, `Container ${placed.label} has a planned removal the office added to route ${first.label} already`)
     })
 
-    test("a removal of a container whose agreement has ended is booked where it stands, since the ledger has it in service until it is taken away", async () => {
-      const ended = await ownAgreement()
-      const placed = await inService(ended.subscriptionId)
-      const terminated = await olivia(`/agreements/${ended.agreementId}/terminate`, { method: "POST", body: { on: "2026-10-01" } })
-      assert.equal(terminated.status, 200, JSON.stringify(await terminated.clone().json()))
+    test("a removal of a container whose placement has ended is booked where it stands, since the ledger has it in service until it is taken away", async () => {
+      const placed = await inService()
+      await placementEnds(placed.id, "2026-10-01")
       const route = await running()
       const stop = await added(route.id, { service: "remove", containerId: placed.id, warehouseId })
       assert.deepEqual([stop.propertyId, stop.wasteFractionId], [ex.properties.parkvej.id, ex.fractions.residual.id])
       await startRoute(route.id)
       await complete(route.id, stop.id)
       assert.deepEqual((await movementsOf(placed.id)).map((movement) => movement.kind), ["receipt", "issue", "return"])
-      assert.deepEqual((await placementsOf(placed.id)).map((placement) => placement.validTo), ["2026-10-01"], "the placement keeps the end the termination gave it")
-    })
-
-    test("a termination lists a planned delivery booked under a subscription it ends among the stops to take off", async () => {
-      const own = await ownAgreement()
-      const route = await running()
-      const stock = await inStock()
-      const stop = await added(route.id, { service: "deliver", containerId: stock.id, subscriptionId: own.subscriptionId })
-      const response = await olivia(`/agreements/${own.agreementId}/terminate`, { method: "POST", body: { on: "2026-10-03" } })
-      assert.equal(response.status, 200, JSON.stringify(await response.clone().json()))
-      const { stopsToRemove } = AgreementTerminated.parse(await response.json())
-      assert.deepEqual(
-        stopsToRemove.map((toRemove) => [toRemove.pickupId, toRemove.containerId]),
-        [[stop.id, stock.id]],
-      )
+      assert.deepEqual((await placementsOf(placed.id)).map((placement) => placement.validTo), ["2026-10-01"], "the placement keeps the end it had")
     })
   })
 
   describe("completion", () => {
-    test("a delivery completed issues its container under the subscription from the completion's day", async () => {
+    test("a delivery completed issues its container at the property from the completion's day, with the frequency it was booked with", async () => {
       const route = await running()
       const bin = await inStock()
-      const stop = await added(route.id, { service: "deliver", containerId: bin.id, subscriptionId })
+      const stop = await added(route.id, { service: "deliver", containerId: bin.id, ...atParkvej(), serviceFrequencyId: weeklyId })
       await startRoute(route.id)
       await complete(route.id, stop.id)
       assert.deepEqual((await movementsOf(bin.id)).map((movement) => movement.kind), ["receipt", "issue"])
-      assert.deepEqual(await placementsOf(bin.id), [{ subscriptionId, validFrom: DAY, validTo: null }])
+      assert.deepEqual(await placementsOf(bin.id), [{ ...atParkvej(), serviceFrequencyId: weeklyId, validFrom: DAY, validTo: null }])
     })
 
     test("a removal completed returns its container to the booked warehouse, ending its placement on the day", async () => {
@@ -265,7 +237,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       assert.deepEqual((await placementsOf(placed.id)).map((placement) => placement.validTo), [DAY])
     })
 
-    test("a swap completed returns the container taken and issues its replacement under the same subscription, from the same day", async () => {
+    test("a swap completed returns the container taken and issues its replacement at the same property, from the same day", async () => {
       const route = await running()
       const placed = await inService()
       const replacement = await inStock()
@@ -273,7 +245,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       await startRoute(route.id)
       await complete(route.id, stop.id)
       assert.deepEqual((await placementsOf(placed.id)).map((placement) => placement.validTo), [DAY])
-      assert.deepEqual(await placementsOf(replacement.id), [{ subscriptionId, validFrom: DAY, validTo: null }])
+      assert.deepEqual(await placementsOf(replacement.id), [{ ...atParkvej(), serviceFrequencyId: null, validFrom: DAY, validTo: null }])
     })
 
     test("a swap whose replacement was issued elsewhere meanwhile: the stop completes, nothing of the ledger moves, and the office gets a task with the ledger's sentence", async () => {
@@ -282,7 +254,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       const replacement = await inStock()
       const stop = await added(route.id, { service: "swap", containerId: placed.id, replacementContainerId: replacement.id, warehouseId })
       // The office issues the replacement at Havnegade by hand after the booking.
-      const issued = await olivia(`/containers/${replacement.id}/placements`, { method: "POST", body: { subscriptionId: elsewhereId, wasteFractionId: ex.fractions.residual.id, validFrom: "2026-10-01" } })
+      const issued = await olivia(`/containers/${replacement.id}/placements`, { method: "POST", body: { propertyId: ex.properties.havnegade.id, wasteFractionId: ex.fractions.residual.id, validFrom: "2026-10-01" } })
       assert.equal(issued.status, 201, JSON.stringify(await issued.clone().json()))
       await startRoute(route.id)
       await complete(route.id, stop.id)
@@ -290,7 +262,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       assert.equal(done.status, "completed", "the driver's completion stands")
       assert.deepEqual((await placementsOf(placed.id)).map((placement) => placement.validTo), [null], "no half-swap: the container taken is still in service")
       assert.deepEqual((await movementsOf(placed.id)).map((movement) => movement.kind), ["receipt", "issue"])
-      assert.deepEqual((await placementsOf(replacement.id)).map((placement) => placement.subscriptionId), [elsewhereId])
+      assert.deepEqual((await placementsOf(replacement.id)).map((placement) => placement.propertyId), [ex.properties.havnegade.id])
       const [task] = await ticketsOf(stop.id)
       assert.deepEqual([task.kind, task.priority, task.source, task.createdBy], ["internal-task", "high", "driver-app", ex.logins.mads.id])
       assert.equal(task.subject, `Swap of ${placed.label} for ${replacement.label} at Parkvej 18, 2100 København Ø not recorded`)
@@ -298,13 +270,11 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
     })
 
     test("a swap whose container's placement ended by the day: the return is rolled back with the issue, and the office is told there is no placement for the replacement to take over", async () => {
-      const own = await ownAgreement()
-      const placed = await inService(own.subscriptionId)
+      const placed = await inService()
       const replacement = await inStock()
       const route = await running()
       const stop = await added(route.id, { service: "swap", containerId: placed.id, replacementContainerId: replacement.id, warehouseId })
-      const terminated = await olivia(`/agreements/${own.agreementId}/terminate`, { method: "POST", body: { on: DAY } })
-      assert.equal(terminated.status, 200, JSON.stringify(await terminated.clone().json()))
+      await placementEnds(placed.id, DAY)
       await startRoute(route.id)
       await complete(route.id, stop.id)
       assert.deepEqual((await movementsOf(placed.id)).map((movement) => movement.kind), ["receipt", "issue"], "no half-swap: the return went with the refused issue")
@@ -314,18 +284,15 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
     })
 
     test("a refusal the ledger gives at a field is told in the field's own sentence", async () => {
-      const own = await ownAgreement()
+      // Placed this same morning: a return today would end the placement on the day it begins.
+      const placed = await inService(DAY)
       const route = await running()
-      const stock = await inStock()
-      const stop = await added(route.id, { service: "deliver", containerId: stock.id, subscriptionId: own.subscriptionId })
-      // The subscription ends on the day after the booking: the delivery would begin outside it.
-      const patched = await olivia(`/subscriptions/${own.subscriptionId}`, { method: "PATCH", body: { validTo: DAY } })
-      assert.equal(patched.status, 200, JSON.stringify(await patched.clone().json()))
+      const stop = await added(route.id, { service: "remove", containerId: placed.id, warehouseId })
       await startRoute(route.id)
       await complete(route.id, stop.id)
       const [task] = await ticketsOf(stop.id)
-      assert.match(task.description, new RegExp(`refused the delivery: ${OUTSIDE_SUBSCRIPTION}\\. Record it`))
-      assert.deepEqual((await movementsOf(stock.id)).map((movement) => movement.kind), ["receipt"])
+      assert.match(task.description, new RegExp(`refused the removal: ${ENDS_AFTER_IT_STARTS}\\. Record it`))
+      assert.deepEqual((await movementsOf(placed.id)).map((movement) => movement.kind), ["receipt", "issue"])
     })
   })
 
@@ -333,7 +300,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
     test("a delivery the driver failed and the office corrects to completed is issued then, from the correction's day", async () => {
       const route = await running()
       const stock = await inStock()
-      const stop = await added(route.id, { service: "deliver", containerId: stock.id, subscriptionId })
+      const stop = await added(route.id, { service: "deliver", containerId: stock.id, ...atParkvej() })
       await startRoute(route.id)
       const [failed, ended] = await commands(route.id, [
         { kind: "fail-pickup", body: { pickupId: stop.id, reason: "inaccessible" }, time: "10:12" },
@@ -344,7 +311,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       const corrected = await olivia(`/pickups/${stop.id}/correct-outcome`, { method: "POST", body: { outcome: "completed", note: "Delivered; the wrong button was tapped" } })
       assert.equal(corrected.status, 200, JSON.stringify(await corrected.clone().json()))
       assert.deepEqual((await movementsOf(stock.id)).map((movement) => movement.kind), ["receipt", "issue"])
-      assert.deepEqual(await placementsOf(stock.id), [{ subscriptionId, validFrom: DAY, validTo: null }])
+      assert.deepEqual(await placementsOf(stock.id), [{ ...atParkvej(), serviceFrequencyId: null, validFrom: DAY, validTo: null }])
     })
 
     test("a completed swap the office corrects to failed leaves the ledger as it moved, and tells the office so", async () => {
@@ -356,7 +323,7 @@ describe("the ledger's work orders", { skip: database.skip || owner.skip }, () =
       await complete(route.id, stop.id)
       const corrected = await olivia(`/pickups/${stop.id}/correct-outcome`, { method: "POST", body: { outcome: "failed", reason: "inaccessible", note: "The gate was locked; nothing was swapped" } })
       assert.equal(corrected.status, 200, JSON.stringify(await corrected.clone().json()))
-      assert.deepEqual((await placementsOf(replacement.id)).map((placement) => placement.subscriptionId), [subscriptionId], "the ledger stands as it moved")
+      assert.deepEqual((await placementsOf(replacement.id)).map((placement) => placement.propertyId), [ex.properties.parkvej.id], "the ledger stands as it moved")
       const [task] = await ticketsOf(stop.id)
       assert.deepEqual([task.kind, task.priority, task.source, task.createdBy], ["internal-task", "high", "dispatch", a.users.olivia.id])
       assert.equal(task.subject, `Swap of ${placed.label} for ${replacement.label} at Parkvej 18, 2100 København Ø recorded, stop now failed`)

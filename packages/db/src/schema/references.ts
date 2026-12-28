@@ -10,11 +10,11 @@
 //
 // Where both tables are project-scoped the key carries the project too:
 // `(company_id, project_id, property_id) → property (company_id, project_id,
-// id)`, so a subscription cannot name a property of another project any more
+// id)`, so a placement cannot name a property of another project any more
 // than of another company (Issue #78). The referenced table carries `unique
 // (company_id, project_id, id)` for it. A reference from a project-scoped
-// table to a company-wide one — a placement's waste fraction, an agreement's
-// customer — stays a `tenantReference`: the target has no project to agree on.
+// table to a company-wide one — a placement's waste
+// fraction — stays a `tenantReference`: the target has no project to agree on.
 //
 // A reference may reach its row through another column of the target as well
 // (Issue #101): the Stock Movement ledger names a placement *of the container

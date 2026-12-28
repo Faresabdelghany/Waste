@@ -5,7 +5,7 @@
 // for the provider (#131). `GET /addresses?q=` answers the addresses whose
 // designation the text begins, `GET /addresses/:id` one address whole: its
 // parts, the property it lies on (a BFE number) and its point, which a
-// Property created or changed with its `addressId` stores (customers.ts).
+// Property created or changed with its `addressId` stores (properties.ts).
 //
 // An address id is the register's, a UUID of any version, never a record of
 // this system's. A register that does not answer is a 503 the office is told

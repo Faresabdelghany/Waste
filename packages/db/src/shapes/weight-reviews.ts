@@ -3,7 +3,7 @@
 // carries.
 import type { WeightReview } from "@waste/contracts/weight-control"
 
-import { weightReview } from "../schema/finance"
+import { weightReview } from "../schema/weight-reviews"
 
 export const reviewColumns = {
   id: weightReview.id,

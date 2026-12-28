@@ -44,8 +44,8 @@
 // what it set — and the routes hold them: a powered vehicle of the project, a
 // driver of the project who may take that vehicle, no vehicle or driver on
 // two groups a shared day (a validated scheme's structural rule), a depot of
-// the project, a station of the company. Not here: a scheme's own service
-// demand (a Subscription is the Registry's).
+// the project, a station of the company. Not here: how often a
+// container is emptied (its placement's, containers.ts).
 //
 // What the generation runs left is on the resource as a reading, `generation`
 // (Issue #177, carried from #97 part B): when the scheme's last run
@@ -348,7 +348,7 @@ export const RouteScheme = effectiveDated(
     generation: SchemeGeneration,
     /**
      * Non-blocking caveats, read on every read and never written (O22 of #290):
-     * the containers the scheme collects whose promised service frequency its
+     * the containers the scheme collects whose service frequency its
      * cadence under- or over-serves. A write that leaves one still succeeds.
      */
     warnings: z.array(z.string()),

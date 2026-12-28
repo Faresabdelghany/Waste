@@ -129,9 +129,6 @@ export type BusinessFormExecutionKind =
   | "create-record"
   | "append-event"
   | "generate-record"
-  | "send-message"
-  | "preview"
-  | "start-workflow"
 
 export type BusinessFormExecution = {
   kind: BusinessFormExecutionKind

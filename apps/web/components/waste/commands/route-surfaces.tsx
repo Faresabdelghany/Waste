@@ -92,7 +92,6 @@ import { ADD_STOP, applyBalance, ASSIGN_ROUTE, assignDriverOptions, licensedDriv
 import { DRIVERS_MODULE, VEHICLES_MODULE } from "@/lib/data/allocations"
 import type { BusinessFormValues } from "@/lib/data/business-form-types"
 import { PROPERTIES_MODULE } from "@/lib/data/properties"
-import { BULKY_BOOKINGS_MODULE, bookingsForRoute } from "@/lib/data/bulky"
 import { MASTER_DATA_MODULE, masterDataKindOf } from "@/lib/data/master-data"
 import { pickupReasonLabel } from "@/lib/data/route-labels"
 import { waitingSentence } from "@/lib/api/read-state"
@@ -517,8 +516,6 @@ type RoutePageParts = { information: ReactNode; tickets: { count: number; conten
 function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "sheet" | "page"; page?: RoutePageParts }) {
   const pickers = useRelationPickers()
   const grants = useGrants()
-  // The bookings Add stop may collect (O11 of #290): booked ones of the route's project for its day.
-  const bulkyBookings = useModuleRecords(BULKY_BOOKINGS_MODULE.workspaceId, BULKY_BOOKINGS_MODULE.moduleId)
   // The vehicles Assign offers, each judged against the route's open stops (#723), its trailers against the driver's licence (#756), and its drivers against the route's planned day (#769).
   const vehicles = useModuleRecords(VEHICLES_MODULE.workspaceId, VEHICLES_MODULE.moduleId)
   const drivers = useModuleRecords(DRIVERS_MODULE.workspaceId, DRIVERS_MODULE.moduleId)
@@ -781,7 +778,6 @@ function RouteSurface({ record, layout, page }: RowSurfaceProps & { layout: "she
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
           onSubmit={(values) => run(ROUTE_COMMAND_OF[open.name], values)}
           relationOptions={(field, values) => {
-            if (field.id === "bulkyBookingId") return bookingsForRoute(bulkyBookings.records, record)
             const picked = pickers.options(field, values, projectId)
             // The crew the route is planned with stays offered; one this account reads no row of (another provider's, for a provider) is named as the planned one, never by its id.
             const crewNoun = open.name === "assign" ? ({ vehicleId: "vehicle", driverId: "driver", trailerId: "trailer" } as Record<string, string>)[field.id] : undefined

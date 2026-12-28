@@ -28,15 +28,13 @@ export const LEGACY_MODULE_IDS: Readonly<Record<string, string>> = {
   contractors: "service-providers",
   "contract-areas": "service-areas",
   "contractor-workspace": "service-provider-workspace",
-  "contractor-prices": "service-provider-prices",
 }
 
 /**
  * `${workspaceId}.${moduleId}` keys (record store buckets, role access maps).
  * The rename entries are listed for documentation;
  * `migrateLegacyModuleKey` also rewrites any other key token-wise (see
- * LEGACY_ID_TOKENS), so a bucket such as `contractors.settlements` resolves
- * without an entry here. The `plan.areas` move is a real lookup: its tokens
+ * LEGACY_ID_TOKENS), so a bucket with no entry here still resolves. The `plan.areas` move is a real lookup: its tokens
  * are not legacy, only the module's home changed.
  */
 export const LEGACY_MODULE_KEYS: Readonly<Record<string, string>> = {
@@ -50,9 +48,6 @@ export const LEGACY_MODULE_KEYS: Readonly<Record<string, string>> = {
   "contractors.activities": "service-providers.activities",
   "contractors.contractor-workspace":
     "service-providers.service-provider-workspace",
-  "commercial.contractors": "commercial.service-providers",
-  "commercial.contractor-workspace": "commercial.service-provider-workspace",
-  "commercial.contractor-prices": "commercial.service-provider-prices",
 }
 
 /**
@@ -61,13 +56,10 @@ export const LEGACY_MODULE_KEYS: Readonly<Record<string, string>> = {
  * edges, `-` or `.`:
  *
  *   role-contractor-manager               → role-service-provider-manager
- *   contractor-price-nordren-res          → service-provider-price-nordren-res
  *   dashboard-contractor                  → dashboard-service-provider
  *   contract-areas-service-area-1725…     → service-areas-service-area-1725…
- *   commercial.contractor-prices.apply-index
- *                                         → commercial.service-provider-prices.apply-index
  *
- * A bare `contract` (an agreement) is not a token and is never touched, and
+ * A bare `contract` is not a token and is never touched, and
  * `subcontractor-…` has no token boundary before `contractor`, so it is left
  * alone too. New ids never contain a legacy token, which is what makes the
  * rewrite idempotent.
@@ -104,7 +96,6 @@ export const LEGACY_ENUM_VALUES: Readonly<Record<string, string>> = {
   "contract-areas": "service-areas",
   "contractor-operated": "service-provider-operated",
   "contractor-workspace": "service-provider-workspace",
-  "contractor-prices": "service-provider-prices",
 }
 
 /**
@@ -135,7 +126,6 @@ export const LEGACY_FACT_LABELS: Readonly<Record<string, string>> = {
   "Contract Area": "Service Area",
   "Contract Areas": "Service Areas",
   "Contractor role": "Service provider role",
-  "Contractor prices": "Service provider prices",
   "Owning contractor": "Owning service provider",
   "Responsible contractor": "Responsible service provider",
   "Previous contractor": "Previous service provider",
@@ -161,9 +151,8 @@ export const LEGACY_OBJECT_KEYS: Readonly<Record<string, string>> = {
 }
 
 /**
- * Whole-string values that are terms, not free text: `recordKind` values
- * (`record.recordKind === "Service provider price"` is a live comparison in
- * the workspace), the `Record kind` fact, the option labels a form writes into
+ * Whole-string values that are terms, not free text: `recordKind` values,
+ * the `Record kind` fact, the option labels a form writes into
  * `facts[field.label]`, the bare canonical terms, and the Title Case role
  * display names the organization store persists. The exact match is checked
  * before the prefix rewrite below, so "Contractor Manager" becomes
@@ -176,10 +165,6 @@ export const LEGACY_TERM_VALUES: Readonly<Record<string, string>> = {
   "Contract areas": "Service areas",
   "Contractor activity": "Service provider activity",
   "Contractor company": "Service provider company",
-  "Contractor price": "Service provider price",
-  "Contractor price indexation": "Service provider price indexation",
-  "Contractor price or settlement action":
-    "Service provider price or settlement action",
   "Contractor user": "Service provider user",
   "Contractor manager": "Service provider manager",
   "Contractor Manager": "Service Provider Manager",
@@ -276,8 +261,8 @@ function migratePlanModuleHref(href: string): string {
  * Modules that left the page an old address names, by path and `?module=`:
  * the Live board moved from Operate (and the bare home) to Route Studio,
  * keeping its records; the Driver App is the phone's (ADR-0014),
- * its address landing on the workspace; Route Studio's History became its stops; the customers' Inbox
- * is gone, its address landing on the workspace; and the Live board is gone
+ * its address landing on the workspace; Route Studio's History became its stops; the Properties
+ * workspace's Inbox is gone, its address landing on the workspace; and the Live board is gone
  * from Route Studio, a route it named opening in Routes.
  */
 const MOVED_MODULES: Readonly<Record<string, Readonly<Record<string, { to: string; keepsRecord?: true }>>>> = {

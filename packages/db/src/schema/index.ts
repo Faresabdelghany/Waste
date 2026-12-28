@@ -1,37 +1,20 @@
 // drizzle-kit's entry point and the shape `createDb` types its queries with.
-// Tables arrive context by context, in the order their migrations create
-// them: Organisation & Access (Issue #70, migration 0002) first, then the
-// Registry (Issue #78, migration 0004), whose four files are ordered so that a
-// table is exported after the tables it references, then Planning (Issue #97,
-// migration 0006), whose three files follow the same rule, then Resources
-// (Issue #101, migration 0007), whose five do too — and whose vehicle types,
-// vehicles, drivers, depots and stations Planning's route-schemes.ts now
-// references, which is an import there and no reordering here, since
-// drizzle-kit sorts a module's exports — then Execution (Issue #104,
-// migration 0008), one file of seven tables that reference all four contexts
-// before it — then Resolution (Issue #109, migration 0009), one file of three
-// tables that reference Execution's routes and pickups, Resources' fleet, the
-// Registry's records and Organisation & Access's accounts — then Finance &
-// Contracting (Issue #112, migration 0010), one file of sixteen tables that
-// reference every context before it, and which the Registry's agreements.ts
-// imports back for the list an agreement is priced under, a cycle drizzle
-// tolerates since every reference is read inside a table's extra-config
-// callback and never at a module's top level — then Generation (Issue #97
-// part B, migration 0012), one file of two tables that reference Planning's
-// scheme and group, and whose run Execution's `route` names back, which is
-// an import in execution.ts and no reordering here. What is exported here is
-// what `pnpm db:generate` sees — the CSV import's run and its rows (#291
-// slice 12, migration 0020), then the Pickup Exceptions' codes and rules (M5
-// of #293), which Execution's pickup and proof name back — and what the hand-written gate
-// (__tests__/hand-written.test.ts) holds to its fence and trigger, or to its
-// fence and revoke for a ledger. The Drop-off Points (Issue #293, M3) come
-// next: four tables over the project, the fractions and nothing later.
+// What is exported here is what `pnpm db:generate` sees, and what the
+// hand-written gate (__tests__/hand-written.test.ts) holds to its fence and
+// trigger, or to its fence and revoke for a ledger.
+//
+// The modules follow the contexts, a table exported after the ones it
+// references where that can be: Organisation & Access, the Registry (the
+// catalogue, properties, containers), Planning, Resources, Execution,
+// Resolution, then the Service Areas and the weight reviews, and the modules
+// that read several contexts. Where one reaches forward the import alone is
+// enough, since every reference is read inside a table's extra-config callback
+// and never at a module's top level, and drizzle-kit sorts what it writes.
 export * from "./wms"
 export * from "./organisation"
 export * from "./access"
 export * from "./catalogue"
-export * from "./customers"
-export * from "./agreements"
+export * from "./properties"
 export * from "./containers"
 export * from "./planning-areas"
 export * from "./collection-calendars"
@@ -44,15 +27,14 @@ export * from "./allocations"
 export * from "./availability"
 export * from "./execution"
 export * from "./resolution"
-export * from "./finance"
+export * from "./service-areas"
+export * from "./weight-reviews"
 export * from "./generation"
 export * from "./routing"
 export * from "./audit"
 export * from "./imports"
 export * from "./drop-off-points"
 export * from "./pickup-exceptions"
-export * from "./bulky"
-export * from "./applications"
 export * from "./service-provider-activities"
 export * from "./messaging"
 export * from "./notifications"
@@ -63,6 +45,3 @@ export * from "./route-messages"
 export * from "./inspections"
 export * from "./tanks"
 export * from "./haul-out"
-export * from "./dunning"
-export * from "./invoice-delivery"
-export * from "./portal"

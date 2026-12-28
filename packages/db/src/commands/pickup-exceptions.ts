@@ -1,96 +1,19 @@
-// The reads a Pickup Exception is judged from (Issue #293, M5), shared by the
-// API's history of a place (apps/api/src/routes/pickup-exceptions.ts, M5a)
-// and the Finance consumer that charges one at its stop's event (M5b,
-// apps/worker/src/finance/facts.ts): a project's rules with their
-// ladders, the stops at a place that are exceptions as their rows say so,
-// and the proof that recorded each stop's outcome. The judging is the
-// domain's (@waste/domain/execution/pickup-exceptions); these are the
-// statements it asks for, spelled once so the history and the charge read the
-// same rows.
-import type { PickupExceptionRuleFacts, PickupExceptionStop } from "@waste/domain/execution/pickup-exceptions"
+// The statements the API's history of a place's Pickup Exceptions reads
+// (apps/api/src/routes/pickup-exceptions.ts): which stops are exceptions as
+// their rows say so, and the proof that recorded each stop's outcome. What an
+// exception is stays the domain's (@waste/domain/execution/pickup-exceptions).
 import { CODED_PROOF_KINDS, MISSED_PICKUP_STATUSES, PICKUP_EXCEPTION_REASONS } from "@waste/domain/execution/vocabulary"
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, type SQL } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm"
 
 import type { Tx } from "../client"
-import { pickup, proofOfService, route } from "../schema/execution"
-import { pickupExceptionRule, pickupExceptionRuleStep } from "../schema/pickup-exceptions"
+import { pickup, proofOfService } from "../schema/execution"
 
-export async function laddersOf(tx: Tx, companyId: string, ruleIds: readonly string[]): Promise<Map<string, string[]>> {
-  const ladders = new Map<string, string[]>()
-  if (ruleIds.length === 0) return ladders
-  const steps = await tx
-    .select({ ruleId: pickupExceptionRuleStep.ruleId, productId: pickupExceptionRuleStep.productId })
-    .from(pickupExceptionRuleStep)
-    .where(and(eq(pickupExceptionRuleStep.companyId, companyId), inArray(pickupExceptionRuleStep.ruleId, [...ruleIds])))
-    .orderBy(asc(pickupExceptionRuleStep.ruleId), asc(pickupExceptionRuleStep.position))
-  for (const step of steps) ladders.set(step.ruleId, [...(ladders.get(step.ruleId) ?? []), step.productId])
-  return ladders
-}
-
-/** The rules of one project, any period, as the domain reads them. */
-export async function exceptionRulesOf(tx: Tx, companyId: string, projectId: string): Promise<PickupExceptionRuleFacts[]> {
-  const rows = await tx
-    .select({
-      id: pickupExceptionRule.id,
-      validFrom: pickupExceptionRule.validFrom,
-      validTo: pickupExceptionRule.validTo,
-      outcome: pickupExceptionRule.outcome,
-      reason: pickupExceptionRule.reason,
-      contaminantCodeId: pickupExceptionRule.contaminantCodeId,
-      freeCount: pickupExceptionRule.freeCount,
-      windowDays: pickupExceptionRule.windowDays,
-    })
-    .from(pickupExceptionRule)
-    .where(and(eq(pickupExceptionRule.companyId, companyId), eq(pickupExceptionRule.projectId, projectId)))
-  const ladders = await laddersOf(
-    tx,
-    companyId,
-    rows.map((row) => row.id),
-  )
-  return rows.map((row) => ({
-    id: row.id,
-    validFrom: row.validFrom,
-    validTo: row.validTo,
-    outcome: row.outcome,
-    reason: row.reason,
-    contaminantCodeId: row.contaminantCodeId,
-    freeCount: row.freeCount,
-    windowDays: row.windowDays,
-    ladder: ladders.get(row.id) ?? [],
-  }))
-}
-
-/** The stops that are exceptions as a row says so: missed for a reason the customer caused, or collected but tagged — the domain's `isPickupException` in SQL. */
+/** The stops that are exceptions as a row says so: missed for a reason caused at the property, or collected but tagged — the domain's `isPickupException` in SQL. */
 export const pickupExceptionRows = (): SQL | undefined =>
   or(
     and(inArray(pickup.status, [...MISSED_PICKUP_STATUSES]), inArray(pickup.reason, [...PICKUP_EXCEPTION_REASONS])),
     and(eq(pickup.status, "completed"), isNotNull(pickup.contaminantCodeId)),
   )
-
-/**
- * The exceptions at a property in one project with service dates from `from`
- * to `to`, both inclusive, as the domain counts them: what a stop's ladder is
- * judged over. Every row read is an exception by its row. A stop at no
- * property (a clearance at its point) is counted nowhere.
- */
-export async function exceptionStopsAt(tx: Tx, companyId: string, projectId: string, propertyId: string, from: string, to: string): Promise<PickupExceptionStop[]> {
-  const rows = await tx
-    .select({ id: pickup.id, status: pickup.status, reason: pickup.reason, contaminantCodeId: pickup.contaminantCodeId, origin: pickup.origin, service: pickup.service, serviceDate: route.serviceDate })
-    .from(pickup)
-    .innerJoin(route, and(eq(route.companyId, pickup.companyId), eq(route.id, pickup.routeId)))
-    .where(and(eq(pickup.companyId, companyId), eq(pickup.projectId, projectId), eq(pickup.propertyId, propertyId), gte(route.serviceDate, from), lte(route.serviceDate, to), pickupExceptionRows()))
-    .orderBy(asc(route.serviceDate), asc(pickup.id))
-  return rows.map((row) => ({
-    id: row.id,
-    status: row.status,
-    reason: row.reason,
-    contaminantCodeId: row.contaminantCodeId,
-    origin: row.origin,
-    service: row.service,
-    serviceDate: row.serviceDate,
-    place: propertyId,
-  }))
-}
 
 /** The latest proof recording each stop's outcome — the driver's completion, skip or failure, or the office's correction — by stop. */
 export async function latestOutcomeProofs(tx: Tx, companyId: string, pickupIds: readonly string[]): Promise<Map<string, string>> {

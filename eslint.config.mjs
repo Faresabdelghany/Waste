@@ -88,7 +88,7 @@ export default defineConfig([
               // #291 C5: a document is rendered server-side, from the ledger's rows,
               // and pdf-lib would weigh on every page that imported it.
               group: ["@waste/documents", "@waste/documents/*"],
-              message: "Documents are rendered server-side (#291 C5): the web downloads an invoice's file through the API in apps/api.",
+              message: "Documents are rendered server-side (#291 C5): the web downloads a transfer note's file through the API in apps/api.",
             },
             {
               group: ["@waste/process", "@waste/process/*", "@waste/server", "@waste/server/*"],

@@ -9,38 +9,38 @@ import { sampleCompany, screens } from "@/lib/screens"
 const people = [
   {
     who: "The office",
-    what: "Plans, dispatches, works the tickets, keeps the registry and bills, in the projects each person was given. Every change is kept with who made it.",
+    what: "Plans, dispatches, works the tickets and keeps the containers and the fleet, in the projects each person was given. Every change is kept with who made it.",
   },
   {
     who: "Drivers",
     what: "Work their own assigned Routes in the Driver App and see nothing of the office. It runs on Android and iOS and keeps working without signal.",
   },
   {
-    who: "Customers and residents",
-    what: "See their properties in the portal, and look up their Collection Day by address on a project's public pages.",
+    who: "Service providers",
+    what: "Haulers reach the Service Areas they were awarded, and their Routes there, in a workspace of their own.",
   },
   {
-    who: "Service providers",
-    what: "Haulers reach the Service Areas they were awarded, their Routes there and their own Settlements, in a workspace of their own.",
+    who: "Company Administrators",
+    what: "Invite people, give each one a role and the projects they work in, and reach every project of the company themselves.",
   },
 ]
 
 const guarantees = [
   {
     title: "Nothing is rewritten",
-    body: "Proof of Service, Stock Movements, Decisions and prices are appended. A correction is a new row that names what it replaces.",
+    body: "Proof of Service, Unloads and Stock Movements are appended. A correction is a new row that names what it replaces.",
   },
   {
     title: "Every date has a from and a to",
-    body: "Ask who was served at an address on any day, and the answer is the one that was true then.",
+    body: "Ask which containers stood at an address on any day, and the answer is the one that was true then.",
   },
   {
     title: "The round does not wait for signal",
     body: "The driver's actions queue on the device and are applied once, in order, when the server answers.",
   },
   {
-    title: "Every price can be explained",
-    body: "Each invoice line can be traced back to the Pickup, the weight or the day of hire behind it.",
+    title: "Every weight has its source",
+    body: "An Unload names its Route and its station, and the Weighbridge Ticket behind it is never edited.",
   },
 ]
 
@@ -62,7 +62,7 @@ export default function HomePage() {
       <section className="hero">
         <RoundHero>
           <h1>
-            Plan the round. Run&nbsp;the&nbsp;day. Bill&nbsp;what&nbsp;happened.
+            Plan the round. Run&nbsp;the&nbsp;day. Keep&nbsp;the&nbsp;proof.
           </h1>
           <p>One operations platform for waste and recycling, for municipalities and the haulers who serve them.</p>
           <PillLink href="/contact" tone="lime">
@@ -83,11 +83,11 @@ export default function HomePage() {
             Meet Waste: one record for the whole service
           </h2>
           <p>
-            Planning, dispatch, the driver&rsquo;s day, tickets, weighing and billing share one record. Nothing is
+            Containers, planning, dispatch, the driver&rsquo;s day, weighing and tickets share one record. Nothing is
             typed twice, and nothing is lost between the office and the road.
           </p>
           <p>When someone asks what happened on a street six months ago, the answer is there.</p>
-          <PillLink href="/customers">See customers and residents</PillLink>
+          <PillLink href="/resources">See containers and fleet</PillLink>
         </div>
         <div className="photo photo--road" />
       </section>
@@ -111,9 +111,9 @@ export default function HomePage() {
               <h3>Plan the round once</h3>
               <Arrow />
             </Link>
-            <Link href="/billing" className="tile tile--ink">
-              <p>Every invoice line shows where its price came from.</p>
-              <h3>Bill what happened</h3>
+            <Link href="/resolution" className="tile tile--ink">
+              <p>A missed bin becomes a Ticket, with a Team and a due date.</p>
+              <h3>Give every problem an owner</h3>
               <Arrow />
             </Link>
           </div>
@@ -144,10 +144,10 @@ export default function HomePage() {
       <section className="dark" id="lifecycle" aria-labelledby="lifecycle-title">
         <div className="wrap dark__row">
           <div>
-            <h2 id="lifecycle-title">From the Agreement to the Invoice</h2>
-            <p>Six steps, one after the other, all on the same record.</p>
+            <h2 id="lifecycle-title">From the container to the closed Ticket</h2>
+            <p>Four steps, one after the other, all on the same record.</p>
           </div>
-          <ol className="rail" tabIndex={0} aria-label="The six steps">
+          <ol className="rail" tabIndex={0} aria-label="The four steps">
             {lifecycle.map((slug, index) => {
               const feature = featureBySlug(slug)
               if (!feature) return null
@@ -204,7 +204,7 @@ export default function HomePage() {
           <h2 id="people-title" className="barred">
             Each person sees their part
           </h2>
-          <p>The office, the driver, the resident and the hauler each get their own view of the same work.</p>
+          <p>The office, the driver, the hauler and the administrator each get their own view of the same work.</p>
           <PillLink href="/contact">Book a walkthrough</PillLink>
         </div>
         <ul>

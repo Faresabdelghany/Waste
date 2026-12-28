@@ -20,7 +20,7 @@ export const UNMATCHED_LABELS: Readonly<Record<WeighbridgeUnmatchedReason, strin
   "unknown-vehicle": "No vehicle has this plate",
   "no-route": "The vehicle ran no route then",
   "several-routes": "The vehicle ran several routes that day",
-  "unknown-fraction": "No fraction matches the product",
+  "unknown-fraction": "No fraction matches the waste code",
   "fraction-not-accepted": "The station does not take the fraction",
 }
 

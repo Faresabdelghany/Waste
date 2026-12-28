@@ -31,7 +31,7 @@ import {
 } from "@waste/contracts/field-inspections"
 import type { Tx } from "@waste/db/client"
 import { container } from "@waste/db/schema/containers"
-import { property } from "@waste/db/schema/customers"
+import { property } from "@waste/db/schema/properties"
 import { fieldInspection, fieldInspectionPhoto } from "@waste/db/schema/inspections"
 import { loggable } from "@waste/db/sqlstate"
 import { StorageRefused, StorageSilent, type ProofStorage } from "@waste/db/storage"

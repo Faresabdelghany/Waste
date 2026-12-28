@@ -36,13 +36,6 @@ export const DEFAULT_LOCAL_LOGIN_PASSWORD = "local-waste-password"
  */
 export const E2E_TESTER_LOGIN = "e2e-tester@waste-e2e.example"
 
-/**
- * The API e2e suite's portal customer (apps/web/e2e-api/env.ts spells the same
- * address as its default): a Login of its own, since a Login is a User
- * Account's or a Portal Account's and never both (ADR-0013).
- */
-export const E2E_PORTAL_LOGIN = "e2e-portal@waste-e2e.example"
-
 export type LocalLoginsPlan = {
   /** The stack's API origin, loopback, no trailing slash (`http://127.0.0.1:54321`). */
   apiUrl: string
@@ -65,7 +58,7 @@ export function parseExtraLogins(value: string | undefined): string[] {
 
 /**
  * What `db:logins` will do, decided from the environment, the seed's own
- * list and the suite's two addresses, and refused when it would reach anything but
+ * list and the suite's tester, and refused when it would reach anything but
  * this machine. Pure, so the refusals are unit-tested.
  */
 export function planLocalLogins({
@@ -99,7 +92,7 @@ export function planLocalLogins({
     throw new Error(`LOCAL_LOGIN_PASSWORD has ${password.length} characters; local Auth requires at least ${minimum}`)
   }
   const emails: string[] = []
-  for (const address of [...seeded, E2E_TESTER_LOGIN, E2E_PORTAL_LOGIN, ...extra]) {
+  for (const address of [...seeded, E2E_TESTER_LOGIN, ...extra]) {
     const email = address.trim().toLowerCase()
     if (email === "" || !email.includes("@")) throw new Error(`"${address}" is not an e-mail address`)
     if (!emails.includes(email)) emails.push(email)

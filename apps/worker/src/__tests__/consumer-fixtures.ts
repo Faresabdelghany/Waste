@@ -30,17 +30,16 @@ import type { Database, Tx } from "@waste/db/client"
 import { nextNumber } from "@waste/db/commands/shared"
 import { createIdMinter } from "@waste/db/ids"
 import { projectAccess, role, roleGrant, userAccount } from "@waste/db/schema/access"
-import { agreement, subscription } from "@waste/db/schema/agreements"
-import { containerType, product, wasteFraction } from "@waste/db/schema/catalogue"
+import { containerType, wasteFraction } from "@waste/db/schema/catalogue"
 import { container, containerServicePlacement } from "@waste/db/schema/containers"
-import { customer, customerContact, property } from "@waste/db/schema/customers"
-import { message, messageTemplate } from "@waste/db/schema/messaging"
+import { message } from "@waste/db/schema/messaging"
 import { notificationPreference } from "@waste/db/schema/notifications"
 import { driverCommand, outboxEvent, pickup, proofOfService, route } from "@waste/db/schema/execution"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { vehicleType } from "@waste/db/schema/fleet-types"
 import { company, project } from "@waste/db/schema/organisation"
 import { depot, unloadingStation } from "@waste/db/schema/places"
+import { property } from "@waste/db/schema/properties"
 import { alert, countingRule, team, teamMember, ticket, ticketBooking, ticketEvent, ticketSla, ticketType } from "@waste/db/schema/resolution"
 import { plan, planLeg, planStop, routingQuota } from "@waste/db/schema/routing"
 import { collectionGroup, routeScheme, routeSchemeSeason } from "@waste/db/schema/route-schemes"
@@ -70,12 +69,9 @@ export type ConsumerTenant = {
   schemeId: string
   fractionId: string
   containerTypeId: string
-  /** Two service addresses with a bin each: `BIN-1` at Parkvej 18, `BIN-2` at Havnegade 3. */
+  /** Two service addresses with a bin each: `BIN-1` at Parkvej 18, placed there from 2026-01-01, and `BIN-2` at Havnegade 3, under no placement. */
   properties: { parkvej: { id: string; address: string }; havnegade: { id: string; address: string } }
   containers: { bin1: { id: string; label: string }; bin2: { id: string; label: string } }
-  /** Parkvej Boligforening and its AGR-1, the agreement BIN-1 serves under at Parkvej from 2026-01-01; BIN-2 is placed under none. */
-  customerId: string
-  agreementId: string
   /** Lars Mikkelsen, an office account, for a case a person made or works. */
   officeUserId: string
 }
@@ -99,16 +95,12 @@ export async function seedConsumerTenant(pool: Database): Promise<ConsumerTenant
       havnegade: { id: testId(), address: "Havnegade 3, 1058 København K" },
     },
     containers: { bin1: { id: testId(), label: "BIN-1" }, bin2: { id: testId(), label: "BIN-2" } },
-    customerId: testId(),
-    agreementId: testId(),
     officeUserId: testId(),
   }
   const roleId = testId()
-  const productId = testId()
-  const subscriptionId = testId()
   await withCompany(pool.db, companyId, async (tx: Tx) => {
     await tx.insert(company).values({ id: companyId, companyId, name: `Consumer Test ${slug}`, legalName: `Consumer Test ${slug} A/S`, registrationNumber: String(randomInt(10_000_000, 100_000_000)), postalAddress: "Havnegade 4\n2100 København Ø", country: "DK", status: "active" })
-    await tx.insert(project).values({ id: tenant.projectId, companyId, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active" })
+    await tx.insert(project).values({ id: tenant.projectId, companyId, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active" })
     await tx.insert(driver).values([
       { id: tenant.driverId, companyId, projectId: tenant.projectId, name: "Mads Jensen", employment: "employee", licenceClass: "ce", licenceExpiry: "2030-12-31", status: "active" },
       { id: tenant.otherDriverId, companyId, projectId: tenant.projectId, name: "Freja Holm", employment: "employee", licenceClass: "ce", licenceExpiry: "2030-12-31", status: "active" },
@@ -129,11 +121,7 @@ export async function seedConsumerTenant(pool: Database): Promise<ConsumerTenant
     await tx.insert(role).values({ id: roleId, companyId, key: null, name: "Dispatcher", scope: "Company", description: "Works the tickets", system: false })
     await tx.insert(userAccount).values({ id: tenant.officeUserId, companyId, authUserId: randomUUID(), email: `lars.mikkelsen@${slug}.example`, fullName: "Lars Mikkelsen", roleId, allProjects: true })
     const scoped = { companyId, projectId: tenant.projectId }
-    await tx.insert(customer).values({ id: tenant.customerId, companyId, kind: "organisation", name: "Parkvej Boligforening", registrationNumber: String(randomInt(10_000_000, 100_000_000)), billingAddress: "Parkvej 18\n2100 København Ø", status: "active" })
-    await tx.insert(product).values({ id: productId, ...scoped, name: "Residual 240 L weekly", kind: "container-collection", status: "active", unit: "pickup", containerTypeId: tenant.containerTypeId, wasteFractionId: tenant.fractionId })
-    await tx.insert(agreement).values({ id: tenant.agreementId, ...scoped, validFrom: "2026-01-01", number: "AGR-1", customerId: tenant.customerId, payerCustomerId: tenant.customerId, status: "active", billingCadence: "monthly", currency: "DKK" })
-    await tx.insert(subscription).values({ id: subscriptionId, ...scoped, validFrom: "2026-01-01", agreementId: tenant.agreementId, productId, propertyId: tenant.properties.parkvej.id })
-    await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: tenant.containers.bin1.id, subscriptionId, wasteFractionId: tenant.fractionId })
+    await tx.insert(containerServicePlacement).values({ id: testId(), ...scoped, validFrom: "2026-01-01", containerId: tenant.containers.bin1.id, propertyId: tenant.properties.parkvej.id, wasteFractionId: tenant.fractionId })
   })
   return tenant
 }
@@ -254,10 +242,9 @@ export function pickupPayload(tenant: ConsumerTenant, routeId: string, pickupId:
     propertyId: place.id,
     location: null,
     wasteFractionId: tenant.fractionId,
-    subscriptionId: null,
+    serviceFrequencyId: null,
     warehouseId: null,
     replacementContainerId: null,
-    bulkyBookingId: null,
     movedFromPickupId: null,
     fill: null,
     arrivedAt: null,
@@ -421,14 +408,8 @@ export async function dropConsumerTenant(pool: Database, owner: Database, compan
     await tx.delete(depot).where(eq(depot.companyId, companyId))
     await tx.delete(vehicleType).where(eq(vehicleType.companyId, companyId))
     await tx.delete(containerServicePlacement).where(eq(containerServicePlacement.companyId, companyId))
-    await tx.delete(subscription).where(eq(subscription.companyId, companyId))
-    await tx.delete(agreement).where(eq(agreement.companyId, companyId))
-    await tx.delete(product).where(eq(product.companyId, companyId))
-    // Messaging (#291 C15): the log before its templates, both before the customer and its contacts.
+    // The delivery log (#291 C15), before the accounts its messages go to.
     await tx.delete(message).where(eq(message.companyId, companyId))
-    await tx.delete(messageTemplate).where(eq(messageTemplate.companyId, companyId))
-    await tx.delete(customerContact).where(eq(customerContact.companyId, companyId))
-    await tx.delete(customer).where(eq(customer.companyId, companyId))
     // The staff notices (O16 of #290): a person's preferences, Project Access and a role's grants before the accounts and roles they name.
     await tx.delete(notificationPreference).where(eq(notificationPreference.companyId, companyId))
     await tx.delete(projectAccess).where(eq(projectAccess.companyId, companyId))

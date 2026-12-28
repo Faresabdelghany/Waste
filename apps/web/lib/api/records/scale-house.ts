@@ -9,21 +9,17 @@
 // A completed ticket of one of our own vehicles is its route's Unload, which
 // Weight Control reads again (`touches`). The words are
 // lib/data/scale-house.ts'.
-import type { ScaleTicket, ScaleTicketAmountDue, ScaleTicketComplete, ScaleTicketCreate, VehicleTare, VehicleTareCreate } from "@waste/contracts/scale-house"
-import { LITRES_PER_M3 } from "@waste/domain/finance/window"
+import type { ScaleTicket, ScaleTicketComplete, ScaleTicketCreate, VehicleTare, VehicleTareCreate } from "@waste/contracts/scale-house"
 import { scaleTicketLabel } from "@waste/domain/numbering"
 import { FOUR_DIGITS_PATTERN, MUNICIPALITY_CODE_SHAPE } from "@waste/domain/registry/address"
 import { VOID_SAYS_WHY } from "@waste/domain/scale-house/rules"
-import { SCALE_TICKET_PARTIES, SCALE_TICKET_VOID_REASONS, TARE_SOURCES, type ScaleTicketParty, type ScaleTicketVoidReason, type TareSource } from "@waste/domain/scale-house/vocabulary"
+import { SCALE_TICKET_VOID_REASONS, TARE_SOURCES, type ScaleTicketVoidReason, type TareSource } from "@waste/domain/scale-house/vocabulary"
 
-import { AGREEMENT_PREFIX, isAgreementRecord } from "@/lib/data/agreements"
-import { isProductRecord, PRODUCT_PREFIX } from "@/lib/data/commercial"
 import { type BusinessRecord } from "@/lib/data/business-modules"
 import { formLabels } from "@/lib/data/business-form-records"
 import { MASTER_DATA_KIND_DETAILS } from "@/lib/data/master-data-kinds"
-import { WEIGHTS_MODULE } from "@/lib/data/provider-money"
+import { WEIGHTS_MODULE } from "@/lib/data/provider-records"
 import {
-  PARTY_LABELS,
   SCALE_HOUSE_MODULE,
   SCALE_TICKET_PREFIX,
   SCALE_TICKET_RECORD_KIND,
@@ -47,16 +43,14 @@ import { isLocalRefusal, ofKind, typed, webIdOf, type LocalRefusal } from "@/lib
 import { kilograms } from "@/lib/format/measures"
 import { shownOn } from "@/lib/format/clock"
 import { projectServerIdOf, referenced, refusal } from "./places"
-import { nameVia, referencedServerId, typedReference } from "./references"
-import { customerAdapter } from "./registry"
+import { nameVia, referencedServerId } from "./references"
 
-const CUSTOMER_PREFIX = "customer"
 const STATION_PREFIX = "station"
 const FRACTION_PREFIX = MASTER_DATA_KIND_DETAILS["waste-fraction"].prefix
 
 export const KILOGRAMS = "A weight is a whole number of kilograms, 1 or more"
 
-const KEPT = "What was weighed and for whom is what the ticket is: void it and weigh again"
+const KEPT = "What was weighed is what the ticket is: void it and weigh again"
 
 function weightIn(value: string | undefined): number | undefined {
   if (value === undefined) return undefined
@@ -80,7 +74,6 @@ export function toScaleTicketRecord(ticket: ScaleTicket, context: MappingContext
   const projectRecord = context.resolve.byServerId(ticket.projectId)
   const timezone = projectRecord === undefined ? undefined : typed(projectRecord, "timezone")
   const site = nameVia(context, STATION_PREFIX, ticket.unloadingStationId)
-  const party = ticket.customerId === null ? (ticket.visitorName ?? PARTY_LABELS.cash) : nameVia(context, CUSTOMER_PREFIX, ticket.customerId)
   const route = ticket.routeId === null ? undefined : nameVia(context, "route", ticket.routeId)
   const lines = Object.fromEntries(
     ticket.lines.map((line) => [
@@ -89,14 +82,12 @@ export function toScaleTicketRecord(ticket: ScaleTicket, context: MappingContext
         nameVia(context, FRACTION_PREFIX, line.wasteFractionId),
         ...(line.originMunicipality === null ? [] : [line.originMunicipality]),
         kilograms(line.netKg),
-        ...(line.volumeLitres === null ? [] : [`${line.volumeLitres / LITRES_PER_M3} m³`]),
-        ...(line.productId === null ? [] : [nameVia(context, PRODUCT_PREFIX, line.productId)]),
       ].join(" · "),
     ]),
   )
   return {
     name: `${scaleTicketLabel(ticket.number)} · ${ticket.vehiclePlate}`,
-    context: `${site} · ${party}`,
+    context: ticket.visitorName === null ? site : `${site} · ${ticket.visitorName}`,
     status: SCALE_TICKET_STATUS_LABELS[ticket.status],
     value: ticket.netKg === null ? kilograms(ticket.grossKg) : kilograms(ticket.netKg),
     description:
@@ -114,9 +105,6 @@ export function toScaleTicketRecord(ticket: ScaleTicket, context: MappingContext
       ...(ticket.trailerPlate === null ? {} : { Trailer: ticket.trailerPlate }),
       ...(ticket.containerRef === null ? {} : { Container: ticket.containerRef }),
       ...(ticket.vehicleId === null ? {} : { Vehicle: nameVia(context, "vehicle", ticket.vehicleId) }),
-      For: PARTY_LABELS[ticket.party],
-      ...(ticket.customerId === null ? {} : { Customer: party }),
-      ...(ticket.agreementId === null ? {} : { Agreement: nameVia(context, AGREEMENT_PREFIX, ticket.agreementId) }),
       ...(ticket.visitorName === null ? {} : { Visitor: ticket.visitorName }),
       "Weighed in": shownOn(ticket.weighedInAt, timezone),
       Gross: kilograms(ticket.grossKg),
@@ -136,7 +124,6 @@ export function toScaleTicketRecord(ticket: ScaleTicket, context: MappingContext
     submittedValues: {
       projectId: project.webId,
       status: ticket.status,
-      party: ticket.party,
       vehiclePlate: ticket.vehiclePlate,
       unloadingStationId: webIdOf(STATION_PREFIX, ticket.unloadingStationId),
       ...(ticket.vehicleId === null ? {} : { vehicleId: webIdOf("vehicle", ticket.vehicleId) }),
@@ -145,9 +132,7 @@ export function toScaleTicketRecord(ticket: ScaleTicket, context: MappingContext
   }
 }
 
-const isParty = (value: string | undefined): value is ScaleTicketParty => SCALE_TICKET_PARTIES.includes(value as ScaleTicketParty)
-
-/** `POST /scale-tickets` from the record Weigh in made: every id by the server's, an account's customer and agreement, a walk-in's name. */
+/** `POST /scale-tickets` from the record Weigh in made: every id by the server's, and the visitor's name where one was typed. */
 export function toScaleTicketCreateBody(record: BusinessRecord, context: MappingContext): ScaleTicketCreate | LocalRefusal {
   const projectId = projectServerIdOf(record, context)
   if (isLocalRefusal(projectId)) return projectId
@@ -158,18 +143,8 @@ export function toScaleTicketCreateBody(record: BusinessRecord, context: Mapping
   if (vehiclePlate === undefined) return refusal("vehiclePlate", "Type the plate")
   const grossKg = weightIn(typed(record, "grossKg"))
   if (grossKg === undefined || Number.isNaN(grossKg)) return refusal("grossKg", KILOGRAMS)
-  const party = typed(record, "party") ?? "cash"
-  if (!isParty(party)) return refusal("party", "Pick an account customer or a walk-in")
   const optional = (key: string) => typed(record, key) ?? null
-  const body = { projectId, unloadingStationId, vehiclePlate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), grossKg, note: optional("note") }
-  if (party === "cash") return { ...body, party, visitorName: optional("visitorName") }
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
-  if (isLocalRefusal(customerId)) return customerId
-  if (customerId === undefined) return refusal("customerId", "Pick the account customer")
-  const agreementId = typedReference(record, "agreementId", AGREEMENT_PREFIX, context, "Pick an agreement", { owns: isAgreementRecord })
-  if (isLocalRefusal(agreementId)) return agreementId
-  if (agreementId === undefined) return refusal("agreementId", "Pick the agreement the ticket is charged under")
-  return { ...body, party, customerId, agreementId }
+  return { projectId, unloadingStationId, vehiclePlate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), grossKg, visitorName: optional("visitorName"), note: optional("note") }
 }
 
 /** `POST /scale-tickets/:id/complete` from the Weigh out form: the tare, and each line the form filled. */
@@ -195,13 +170,7 @@ export function toCompleteBody(input: CommandInput, context: MappingContext): Sc
     if (netKg === undefined || Number.isNaN(netKg)) return refusal(`net${n}`, KILOGRAMS)
     const origin = said(input, `origin${n}`)
     if (origin !== undefined && !new RegExp(FOUR_DIGITS_PATTERN).test(origin)) return refusal(`origin${n}`, MUNICIPALITY_CODE_SHAPE)
-    const productWebId = said(input, `product${n}`)
-    const productId = productWebId === undefined ? undefined : referencedServerId(productWebId, PRODUCT_PREFIX, context, { owns: isProductRecord })
-    if (productWebId !== undefined && productId === undefined) return refusal(`product${n}`, "Pick a product")
-    const volume = said(input, `volume${n}`)
-    const volumeLitres = volume === undefined ? undefined : Math.round(Number(volume) * LITRES_PER_M3)
-    if (volumeLitres !== undefined && !(Number.isFinite(volumeLitres) && volumeLitres >= 1)) return refusal(`volume${n}`, "A volume is cubic metres above 0: 1.5")
-    lines.push({ wasteFractionId, netKg, ...(origin === undefined ? {} : { originMunicipality: origin }), ...(productId === undefined ? {} : { productId }), ...(volumeLitres === undefined ? {} : { volumeLitres }) })
+    lines.push({ wasteFractionId, netKg, ...(origin === undefined ? {} : { originMunicipality: origin }) })
   }
   if (lines.length === 0) return refusal("fraction1", "Split the load into at least one line")
   return { tare, lines }
@@ -216,8 +185,6 @@ const WEIGH_OUT_LABELS = formLabels(WEIGH_OUT_FORM, {
       [`lines.${index}.wasteFractionId`, `fraction${index + 1}`],
       [`lines.${index}.netKg`, `net${index + 1}`],
       [`lines.${index}.originMunicipality`, `origin${index + 1}`],
-      [`lines.${index}.productId`, `product${index + 1}`],
-      [`lines.${index}.volumeLitres`, `volume${index + 1}`],
     ]).flat(),
   ),
 })
@@ -271,10 +238,9 @@ export const tareCommandsOffered = (record: { submittedValues?: Record<string, u
 export function toVehicleTareRecord(tare: VehicleTare, context: MappingContext): RecordFields {
   const project = referenced(context, "project", tare.projectId)
   const keys = [tare.plate, tare.trailerPlate, tare.containerRef].filter((part) => part !== null).join(" + ")
-  const owner = tare.customerId === null ? undefined : nameVia(context, CUSTOMER_PREFIX, tare.customerId)
   return {
     name: tare.label === null ? keys : `${keys} · ${tare.label}`,
-    context: `Registered tare${owner === undefined ? "" : ` · ${owner}`}`,
+    context: "Registered tare",
     status: VEHICLE_TARE_STATUS_LABELS[tare.status],
     value: kilograms(tare.tareKg),
     description: `Weighed empty on ${tare.weighedOn}.`,
@@ -284,9 +250,8 @@ export function toVehicleTareRecord(tare: VehicleTare, context: MappingContext):
       ...(tare.containerRef === null ? {} : { Container: tare.containerRef }),
       Tare: kilograms(tare.tareKg),
       "Weighed on": tare.weighedOn,
-      ...(owner === undefined ? {} : { Haulier: owner }),
     },
-    related: owner === undefined ? [] : [owner],
+    related: [],
     allowedTransitions: [],
     projectIds: [project.webId],
     recordKind: VEHICLE_TARE_RECORD_KIND,
@@ -304,10 +269,8 @@ export function toVehicleTareCreateBody(record: BusinessRecord, context: Mapping
   if (tareKg === undefined || Number.isNaN(tareKg)) return refusal("tareKg", KILOGRAMS)
   const weighedOn = typed(record, "weighedOn")
   if (weighedOn === undefined) return refusal("weighedOn", "Pick the day it was weighed empty")
-  const customerId = typedReference(record, "customerId", CUSTOMER_PREFIX, context, "Pick a customer", { owns: customerAdapter.owns })
-  if (isLocalRefusal(customerId)) return customerId
   const optional = (key: string) => typed(record, key) ?? null
-  return { projectId, plate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), tareKg, weighedOn, customerId: customerId ?? null, label: optional("label") }
+  return { projectId, plate, trailerPlate: optional("trailerPlate"), containerRef: optional("containerRef"), tareKg, weighedOn, label: optional("label") }
 }
 
 export const VEHICLE_TARE_COMMANDS: Readonly<Record<string, RecordCommand<VehicleTare>>> = {
@@ -349,10 +312,5 @@ export const vehicleTareAdapter: ResourceAdapter<VehicleTare, VehicleTareCreate>
   commands: VEHICLE_TARE_COMMANDS,
 }
 
-/** Operate › Scale house: the tickets and the tares, read after the projects, the stations, the customers, the agreements, the vehicles, the routes and the fractions they name. */
+/** Operate › Scale house: the tickets and the tares, read after the projects, the stations, the vehicles, the routes and the fractions they name. */
 export const scaleHouseModule = { ...SCALE_HOUSE_MODULE, resources: [scaleTicketAdapter, vehicleTareAdapter] } satisfies ServerModule
-
-/** `GET /scale-tickets/:id/amount-due` (M16b of #293): what a completed ticket comes to at the window, each line priced as Finance would price it. A read; nothing is stored or paid. */
-export function amountDueOf(client: ApiClient, serverId: string): Promise<ScaleTicketAmountDue> {
-  return get<ScaleTicketAmountDue>(client, `/scale-tickets/${serverId}/amount-due`)
-}

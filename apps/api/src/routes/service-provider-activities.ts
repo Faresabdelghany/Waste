@@ -31,7 +31,7 @@
 // foundation, #291 C15).
 //
 // The number is the company's running count, `ACT-<n>`, the highest plus one
-// under the company's row lock, as an Application's is.
+// under the company's row lock.
 import { Page } from "@waste/contracts/pagination"
 import type { RouteScheme, RouteSchemeCreate } from "@waste/contracts/route-schemes"
 import {
@@ -44,7 +44,7 @@ import {
   type ActivityKind,
 } from "@waste/contracts/service-provider-activities"
 import type { Tx } from "@waste/db/client"
-import { serviceArea, serviceAreaAssignment } from "@waste/db/schema/finance"
+import { serviceArea, serviceAreaAssignment } from "@waste/db/schema/service-areas"
 import { driver, vehicle } from "@waste/db/schema/fleet"
 import { serviceProvider } from "@waste/db/schema/organisation"
 import { collectionGroup, collectionGroupContainer, collectionGroupFraction, routeScheme } from "@waste/db/schema/route-schemes"

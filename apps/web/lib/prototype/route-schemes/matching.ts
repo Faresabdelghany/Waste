@@ -21,7 +21,7 @@ import { CONTAINER_VEHICLE_COMPATIBILITY, STOP_MATCH_VEHICLE_TYPES, type Fixture
 
 /**
  * Only containers in service can be planned into routes — the prototype
- * analog of the server's in-force-agreement gate. Future, On hold, Defect, In storage, In transit,
+ * analog of the server's in-force-placement gate. Future, On hold, Defect, In storage, In transit,
  * and Ended containers are excluded with a visible reason.
  */
 export const ELIGIBLE_CONTAINER_STATUSES = new Set(["Available"])
@@ -29,10 +29,9 @@ export const ELIGIBLE_CONTAINER_STATUSES = new Set(["Available"])
 /**
  * Where a container the API holds says when and where it is in service (#207,
  * #232): JSON `ServingReading` — for each of its placements not ended by the
- * project's day it was read on, the period that placement serves it in under
- * its subscription and that subscription's agreement (the three intersected,
- * the worker's eligibility in apps/worker's stop-matching) and the planning
- * areas its place lies in. Areas overlap and the worker holds a point to each
+ * project's day it was read on, the period that placement serves it in (the
+ * worker's eligibility in apps/worker's stop-matching) and the planning areas
+ * its place lies in. Areas overlap and the worker holds a point to each
  * scheme's own area, so a container counts in each that contains it. A record
  * that carries it is held to it and not to its status, which is its asset
  * state there (every seeded container has no movement yet), and named by its
@@ -58,8 +57,6 @@ export type ServingPeriod = {
   place?: string
   /** The placement the record shows, whose place the map's marker stands at. */
   shown?: true
-  /** The subscription it serves under, by its web id (#754). */
-  subscriptionId?: string
 }
 
 /** A container's serving as read on `asOf`, the project's day. */
@@ -86,7 +83,7 @@ function parseReading(raw: string): ServingReading {
     const asOf = day(parsed.asOf)
     if (asOf !== null && Array.isArray(parsed.periods)) {
       const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [])
-      const periods = parsed.periods.flatMap((entry: { from?: unknown; until?: unknown; areaIds?: unknown; areaNames?: unknown; fractions?: unknown; place?: unknown; shown?: unknown; subscriptionId?: unknown }): ServingPeriod[] => {
+      const periods = parsed.periods.flatMap((entry: { from?: unknown; until?: unknown; areaIds?: unknown; areaNames?: unknown; fractions?: unknown; place?: unknown; shown?: unknown }): ServingPeriod[] => {
         const from = day(entry?.from)
         const until = entry?.until === null || entry?.until === undefined ? null : day(entry.until)
         // A period it cannot read serves nowhere: an end it cannot read is no open end.
@@ -100,7 +97,6 @@ function parseReading(raw: string): ServingReading {
             fractions: strings(entry.fractions),
             ...(typeof entry.place === "string" ? { place: entry.place } : {}),
             ...(entry.shown === true ? { shown: true as const } : {}),
-            ...(typeof entry.subscriptionId === "string" ? { subscriptionId: entry.subscriptionId } : {}),
           },
         ]
       })

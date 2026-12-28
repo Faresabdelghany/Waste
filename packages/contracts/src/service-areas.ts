@@ -11,9 +11,8 @@
 // `Label` bounded to `SERVICE_AREA_CODE_MAX` and not a `Slug`, since a slug
 // would refuse the letter, §7.27), its `boundaryText`, and two sets that
 // travel with it and are replaced whole: the planning areas it covers and
-// the waste fractions it is awarded for. It stores no polygon and no
-// products — a provider is paid per product through its prices, not scoped
-// by them. A create may ride the first assignment, since an award is made to
+// the waste fractions it is awarded for. It stores no polygon.
+// A create may ride the first assignment, since an award is made to
 // someone, and answers `ServiceAreaCreated`, the area with the assignment it
 // wrote or null (the `PlanningAreaCreated` precedent). The area's patch
 // moves its name, its text, its notes and its period, never its code; the

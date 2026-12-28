@@ -33,12 +33,12 @@ The domain glossary is `CONTEXT.md` at the repository root, not here. Every term
 - [ADR-0007 Hosting the API, the worker and Valhalla](adr/0007-hosting-api-worker-valhalla.md) — deferred (ADR-0008)
 - [ADR-0008 Zero-cost hosting for the Pilot](adr/0008-zero-cost-hosting-for-the-pilot.md) — proposed
 - [ADR-0009 The pilot Plan](adr/0009-the-pilot-plan.md) — proposed
-- [ADR-0010 The public door](adr/0010-the-public-door.md) — proposed
+- [ADR-0010 The public door](adr/0010-the-public-door.md) — deprecated
 - [ADR-0011 Automatic Pilot releases, without an approval gate](adr/0011-automatic-pilot-releases.md) — accepted
 - [ADR-0012 Machine principals and API keys](adr/0012-machine-principals-and-api-keys.md) — proposed
-- [ADR-0013 The portal principal](adr/0013-the-portal-principal.md) — accepted
+- [ADR-0013 The portal principal](adr/0013-the-portal-principal.md) — deprecated
 - [ADR-0014 The native Driver App](adr/0014-the-native-driver-app.md) — proposed
 - [ADR-0015 The Platform Operator](adr/0015-the-platform-operator.md) — accepted
-- [ADR-0016 A portal customer's Tickets and Invoices are fenced by the Customer](adr/0016-portal-tickets-and-invoices-by-customer.md) — proposed
+- [ADR-0016 A portal customer's Tickets and Invoices are fenced by the Customer](adr/0016-portal-tickets-and-invoices-by-customer.md) — deprecated
 - [ADR-0017 A Company's administrator is invited by e-mail](adr/0017-invitations-by-e-mail.md) — accepted
 - [ADR-0018 A forgotten password is chosen again by e-mail](adr/0018-a-forgotten-password-by-e-mail.md) — accepted

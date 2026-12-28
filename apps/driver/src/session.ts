@@ -1,9 +1,9 @@
 // The native Driver App's session apart from React and from the phone
 // (ADR-0014): who is signed in on this phone, and the one place that decides
 // when that begins and ends. It is the web's session (apps/web/lib/api/
-// session.ts) cut to what a phone needs — one app, no tabs, no portal, no
-// `/me` — over the same calls to Auth (@waste/client/auth) and under the same
-// rules, so a driver is signed in and out on the phone as in the browser:
+// session.ts) cut to what a phone needs — one app, no tabs, no `/me` — over
+// the same calls to Auth (@waste/client/auth) and under the same rules, so a
+// driver is signed in and out on the phone as in the browser:
 //
 //   signed out  — the driver asked; the session is dropped at once and
 //                 revoked at Auth best-effort;

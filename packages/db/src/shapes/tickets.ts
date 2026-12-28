@@ -1,7 +1,7 @@
 // A ticket and its history on the wire (Issue #109): the column sets a
 // statement selects or returns, the row types those give, and the functions
 // that put a row on the wire — `ticketOf` with `label` = `ticketLabel(number)`,
-// `linksOf` (the nine link columns as the wire's one `links` object, the one
+// `linksOf` (the six link columns as the wire's one `links` object, the one
 // place the two meet), `eventOf`. The office's routes answer a ticket through
 // these, and the commands both processes run — `openTicket`, `moveTicket`,
 // `assignTicket` — emit `ticket-opened`, `ticket-completed`,
@@ -41,15 +41,12 @@ export const ticketColumns = {
   pickupId: ticket.pickupId,
   containerId: ticket.containerId,
   propertyId: ticket.propertyId,
-  customerId: ticket.customerId,
   location: ticket.location,
-  agreementId: ticket.agreementId,
   driverId: ticket.driverId,
   parentTicketId: ticket.parentTicketId,
   resolution: ticket.resolution,
   recollectionRouteId: ticket.recollectionRouteId,
   recollectionPickupId: ticket.recollectionPickupId,
-  chargeProductId: ticket.chargeProductId,
   closedAt: ticket.closedAt,
   bookedRouteId: ticket.bookedRouteId,
   bookedPickupId: ticket.bookedPickupId,
@@ -71,14 +68,12 @@ export const linksOf = (row: Pick<TicketRow, keyof TicketLinks>): TicketLinks =>
   pickupId: row.pickupId,
   containerId: row.containerId,
   propertyId: row.propertyId,
-  customerId: row.customerId,
-  agreementId: row.agreementId,
   driverId: row.driverId,
   parentTicketId: row.parentTicketId,
 })
 
-/** The nine links, none named: what a writer spreads its own links over. */
-export const NO_TICKET_LINKS: TicketLinks = { routeId: null, pickupId: null, containerId: null, propertyId: null, customerId: null, agreementId: null, driverId: null, parentTicketId: null }
+/** The six links, none named: what a writer spreads its own links over. */
+export const NO_TICKET_LINKS: TicketLinks = { routeId: null, pickupId: null, containerId: null, propertyId: null, driverId: null, parentTicketId: null }
 
 export function ticketOf(row: TicketRow): Ticket {
   return {
@@ -106,7 +101,6 @@ export function ticketOf(row: TicketRow): Ticket {
     resolution: row.resolution,
     recollectionRouteId: row.recollectionRouteId,
     recollectionPickupId: row.recollectionPickupId,
-    chargeProductId: row.chargeProductId,
     closedAt: instantOf(row.closedAt),
     bookedRouteId: row.bookedRouteId,
     bookedPickupId: row.bookedPickupId,

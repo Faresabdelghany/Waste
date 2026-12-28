@@ -6,7 +6,7 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import type { ContainerType, WasteFraction } from "@waste/contracts/catalogue"
-import { ContainerCreate, ContainerServicePlacementCreate, SubscriptionMove, type Container } from "@waste/contracts/containers"
+import { ContainerCreate, ContainerServicePlacementCreate, type Container } from "@waste/contracts/containers"
 import type { Project } from "@waste/contracts/organisation"
 import { Adjust, Decommission, Receive, Return, Transfer } from "@waste/contracts/stock"
 
@@ -20,11 +20,11 @@ import { CONTAINER_COMMAND_FORMS, CONTAINER_COMMANDS_OFFERED, CONTAINER_FORM, co
 
 const NOW = new Date("2026-09-30T12:00:00Z")
 const STAMPS = { createdAt: "2026-09-24T09:00:00.000Z", updatedAt: "2026-09-25T09:30:00.000Z" }
-const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", currency: "DKK", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", publicSlug: null, weightTolerancePercent: 5, paymentTermsDays: 30, paymentReferenceScheme: "none", holdForReview: false, branding: { brandColor: null, logoUrl: null, accessibilityStatementUrl: null } }
+const copenhagen: Project = { id: "01a0d2a4-a280-7002-8000-000000000001", ...STAMPS, name: "Copenhagen Central", kind: "Municipality", language: "da", timezone: "Europe/Copenhagen", status: "active", weekend: ["saturday", "sunday"], holidayList: "Danish public holidays", weightTolerancePercent: 5 }
 const organic: WasteFraction = { id: "01a0d2a4-a280-7007-8000-000000000002", ...STAMPS, key: "organic", name: "Organic", wasteCode: null, treatment: null, densityKgPerCubicMetre: null, hazardous: false }
 const bin240: ContainerType = { id: "01a0d2a4-a280-7008-8000-000000000002", ...STAMPS, name: "Two-wheel bin · 240 L", volumeLitres: 240, serviceSeconds: null }
 const warehouseId = "01a0d2a4-a280-7021-8000-000000000001"
-const subscriptionId = "01a0d2a4-a280-7013-8000-000000000001"
+const propertyId = "01a0d2a4-a280-700c-8000-000000000001"
 
 const projectRecord = recordFrom(projectAdapter, copenhagen, { resolve: NOTHING_RESOLVED, now: NOW })
 const masterContext: MappingContext = { resolve: NOTHING_RESOLVED, now: NOW }
@@ -64,7 +64,7 @@ describe("the container form on the Pilot", () => {
     const unplacedForm = containerEditForm(unplaced)
     assert.ok(unplacedForm.sections.flatMap((section) => section.fields).find((field) => field.id === "projectId")?.readOnly)
     assert.ok(!fieldIdsOf(unplacedForm).includes("wasteFraction"))
-    const placed = recordFrom(containerAdapter, { ...bin91007, placements: [{ id: "01a0d2a4-a280-7015-8000-000000000007", ...STAMPS, projectId: copenhagen.id, containerId: bin91007.id, subscriptionId, wasteFractionId: organic.id, serviceFrequencyId: null, effectiveServiceFrequencyId: null, validFrom: "2026-01-01", validTo: "2026-09-01" }] }, context)
+    const placed = recordFrom(containerAdapter, { ...bin91007, placements: [{ id: "01a0d2a4-a280-7015-8000-000000000007", ...STAMPS, projectId: copenhagen.id, containerId: bin91007.id, propertyId, wasteFractionId: organic.id, serviceFrequencyId: null, validFrom: "2026-01-01", validTo: "2026-09-01" }] }, context)
     assert.deepEqual(fieldIdsOf(containerEditForm(placed)).slice(-3), ["wasteFraction", "serviceFrequencyId", "placementTo"])
     const values = containerFormValues(placed)
     assert.equal(values.containerId, "BIN-91007")
@@ -83,14 +83,13 @@ describe("the container's command dialogs", () => {
   const warehouse = `warehouse-${warehouseId}`
   const filled: Record<ContainerCommand, BusinessFormValues> = {
     receive: { warehouseId: warehouse, occurredAt: "", reference: "DN-4471" },
-    issue: { subscriptionId, wasteFractionId: organicRecord.id, serviceFrequencyId: "", validFrom: "2026-10-01", occurredAt: "", reference: "" },
-    moveSubscription: { from: "2026-12-14", toSubscriptionId: `subscription-${subscriptionId}` },
+    issue: { propertyId: `property-${propertyId}`, wasteFractionId: organicRecord.id, serviceFrequencyId: "", validFrom: "2026-10-01", occurredAt: "", reference: "" },
     return: { warehouseId: warehouse, toKind: "warehouse", lastDay: "2026-09-29", occurredAt: "", reason: "", reference: "" },
     transfer: { warehouseId: warehouse, toKind: "maintenance", occurredAt: "", reason: "Cracked lid", reference: "" },
     decommission: { decommissionReasonId: wornOutRecord.id, reason: "Burnt out", lastDay: "", occurredAt: "", reference: "" },
     adjust: { toKind: "warehouse", warehouseId: warehouse, reason: "Imported without its receipt", correctsMovementId: "", occurredAt: "" },
   }
-  const contracts: Record<ContainerCommand, { safeParse: (value: unknown) => { success: boolean } }> = { receive: Receive, issue: ContainerServicePlacementCreate, moveSubscription: SubscriptionMove, return: Return, transfer: Transfer, decommission: Decommission, adjust: Adjust }
+  const contracts: Record<ContainerCommand, { safeParse: (value: unknown) => { success: boolean } }> = { receive: Receive, issue: ContainerServicePlacementCreate, return: Return, transfer: Transfer, decommission: Decommission, adjust: Adjust }
 
   test("are offered for every command the container has, in the ledger's order", () => {
     assert.deepEqual([...CONTAINER_COMMANDS_OFFERED].sort(), Object.keys(containerAdapter.commands ?? {}).sort())
@@ -105,16 +104,13 @@ describe("the container's command dialogs", () => {
     }
   })
 
-  test("the door into service picks its subscription from the switched subscriptions, by web id (#184)", () => {
-    const field = CONTAINER_COMMAND_FORMS.issue.sections.flatMap((section) => section.fields).find((candidate) => candidate.id === "subscriptionId")
+  test("the door into service picks the property it stands at among the active ones, by web id, and may leave the service frequency out", () => {
+    const issue = CONTAINER_COMMAND_FORMS.issue
+    const field = issue.sections.flatMap((section) => section.fields).find((candidate) => candidate.id === "propertyId")
     assert.equal(field?.type, "select")
-    assert.deepEqual(field?.relation, { workspaceId: "customers", moduleId: "agreements" })
-    const body = containerAdapter.commands?.issue?.toBody?.({ ...filled.issue, subscriptionId: `subscription-${subscriptionId}` }, record, context) as { subscriptionId?: string }
-    assert.equal(body?.subscriptionId, subscriptionId)
-  })
-
-  test("the move to another subscription sends the subscription by its server id and the first day under it (#771)", () => {
-    assert.deepEqual(containerAdapter.commands?.moveSubscription?.toBody?.(filled.moveSubscription, record, context), { subscriptionId, on: "2026-12-14" })
+    assert.deepEqual(field?.relation, { workspaceId: "customers", moduleId: "properties", allowedStatuses: ["active"] })
+    assert.deepEqual(requiredOf(issue), ["propertyId", "wasteFractionId", "validFrom"])
+    assert.deepEqual(containerAdapter.commands?.issue?.toBody?.(filled.issue, record, context), { propertyId, wasteFractionId: organic.id, validFrom: "2026-10-01" })
   })
 
   test("a required field left blank is refused under that field's own id", () => {
@@ -129,11 +125,11 @@ describe("the container's command dialogs", () => {
 
 
 describe("the container commands a state takes", () => {
-  test("by the movement shapes: receive only a container never received, issue and transfer from stock, return and a move to another subscription only from service, nothing but adjust once retired", () => {
+  test("by the movement shapes: receive only a container never received, issue and transfer from stock, return only from service, nothing but adjust once retired", () => {
     assert.deepEqual(containerCommandsTaken(NO_STOCK_RECORD), ["receive", "adjust"])
     assert.deepEqual(containerCommandsTaken("In warehouse"), ["issue", "transfer", "decommission", "adjust"])
     assert.deepEqual(containerCommandsTaken("In maintenance"), ["issue", "transfer", "decommission", "adjust"])
-    assert.deepEqual(containerCommandsTaken("In service"), ["moveSubscription", "return", "decommission"])
+    assert.deepEqual(containerCommandsTaken("In service"), ["return", "decommission"])
     assert.deepEqual(containerCommandsTaken("Retired"), ["adjust"])
     assert.deepEqual(containerCommandsTaken("Somewhere new"), CONTAINER_COMMANDS_OFFERED, "a state it does not know leaves the API to decide")
   })

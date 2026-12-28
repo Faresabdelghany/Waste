@@ -32,7 +32,7 @@
 // stop's open one a stop's event folds into or supersedes — is `cases.ts` (§3, #258). The route's own events, the completions, the corrections and the
 // unloads are news nobody has to act on here — a `route-cancelled` makes
 // nothing of its own, since its closed stops each arrive as `pickup-skipped ·
-// route-cancelled` (#104 §5) — and Finance reads three of them.
+// route-cancelled` (#104 §5).
 //
 // The priority and the source follow the table: a failure is `high`, a
 // closed stop `medium`, a problem `medium`, a rejection `low`; the source is
@@ -84,9 +84,6 @@ export type PickupEventFacts = {
   /** The route's Actual Assignment driver — null while nobody started it — and its Planned one. */
   actualDriverId: string | null
   plannedDriverId: string | null
-  /** Read beside the payload: the agreement the container served under on the route's service date — its placement valid that day, through the placement's subscription — and the agreement's customer, where it has one. */
-  agreementId: string | null
-  customerId: string | null
   /** Read beside the payload of a stop the dispatcher's cancellation closed (#672): when and why its route was cancelled, and the route's days. Absent on every other event, and where the worker found no route, when the stop is taken as due. */
   cancellation?: RouteCancellationFacts
 }
@@ -167,8 +164,6 @@ export type TicketDraftLinks = {
   containerId: string | null
   propertyId: string | null
   driverId: string | null
-  customerId: string | null
-  agreementId: string | null
 }
 
 /** The ticket the consumer opens: what the API's create takes from the draft, the rest being the event's. */
@@ -215,7 +210,7 @@ export const boundedSubject = (subject: string): string => bounded(subject, LABE
 /** A description cut to `PARAGRAPH_MAX` the same way: a 5000-character note from a device is a note cut short, not a ticket the API's create refuses. */
 export const boundedDescription = (description: string): string => bounded(description, PARAGRAPH_MAX)
 
-const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", bulky: "Bulky collection", clear: "Clearance" }
+const WORK_ORDER_NAMES: Readonly<Record<Exclude<PickupService, "empty">, string>> = { deliver: "Delivery", remove: "Removal", swap: "Swap", repair: "Repair", wash: "Wash", clear: "Clearance" }
 
 /** "Wash not done: BIN-82014 at Parkvej 18": a work order the stop did not get done, with whichever of the two the worker found. */
 export const workOrderNotDoneSubject = (service: Exclude<PickupService, "empty">, containerLabel: string | null, address: string | null): string =>
@@ -274,19 +269,15 @@ const pickupLinks = (facts: PickupEventFacts, driverId: string | null): TicketDr
   containerId: facts.containerId,
   propertyId: facts.propertyId,
   driverId,
-  customerId: facts.customerId,
-  agreementId: facts.agreementId,
 })
 
-/** The route's links, with the driver given, and the stop where the event names one: nothing of a container, a place or a customer, which an event about the route does not know. */
+/** The route's links, with the driver given, and the stop where the event names one: nothing of a container or a place, which an event about the route does not know. */
 const routeLinks = (routeId: string | null, driverId: string | null, pickupId: string | null = null): TicketDraftLinks => ({
   routeId,
   pickupId,
   containerId: null,
   propertyId: null,
   driverId,
-  customerId: null,
-  agreementId: null,
 })
 
 const reportedProblem = (problem: { reason: PickupReason | null; note: string | null }, subject: string, links: TicketDraftLinks): TicketDraft => ({

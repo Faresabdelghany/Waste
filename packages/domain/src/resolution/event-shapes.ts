@@ -15,7 +15,7 @@
 // and a resolution exactly when the status it moved to is `completed` — the
 // history's copy of `ticket_resolution_shape`, so the history reads without
 // the row. `comment` carries a body, may carry an attachment's Storage key,
-// may be read by the customer (`visibility`), and carries no resolution, since
+// may be read by the route's Service Provider (`visibility`), and carries no resolution, since
 // a comment changes nothing of the case. `edited` (#767) is the patch of the
 // case's own fields: it carries `changes`, each field it moved as
 // `[before, after]`, and nothing else — no body, no attachment, internal, no

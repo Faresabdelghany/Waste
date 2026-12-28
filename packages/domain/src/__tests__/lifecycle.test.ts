@@ -2,8 +2,6 @@ import assert from "node:assert/strict"
 import { describe, test } from "node:test"
 
 import { anyToAny, fromDraft, movesFrom, movesTo } from "../lifecycle"
-import { AGREEMENT_LIFECYCLE, agreementTakesChanges, CUSTOMER_LIFECYCLE, PRODUCT_LIFECYCLE } from "../registry/lifecycles"
-import { AGREEMENT_STATUSES, CUSTOMER_STATUSES, PRODUCT_STATUSES } from "../registry/vocabulary"
 import { DEPOT_LIFECYCLE, DRIVER_LIFECYCLE, DROP_OFF_POINT_LIFECYCLE, UNLOADING_STATION_LIFECYCLE, VEHICLE_LIFECYCLE, WAREHOUSE_LIFECYCLE } from "../resources/lifecycles"
 import { DEPOT_STATUSES, DRIVER_STATUSES, DROP_OFF_POINT_STATUSES, VEHICLE_STATUSES, WAREHOUSE_STATUSES } from "../resources/vocabulary"
 import { SERVICE_PROVIDER_LIFECYCLE } from "../service-providers/lifecycle"
@@ -32,9 +30,6 @@ describe("a status lifecycle", () => {
       [DEPOT_LIFECYCLE, DEPOT_STATUSES],
       [UNLOADING_STATION_LIFECYCLE, DEPOT_STATUSES],
       [DROP_OFF_POINT_LIFECYCLE, DROP_OFF_POINT_STATUSES],
-      [CUSTOMER_LIFECYCLE, CUSTOMER_STATUSES],
-      [PRODUCT_LIFECYCLE, PRODUCT_STATUSES],
-      [AGREEMENT_LIFECYCLE, AGREEMENT_STATUSES],
       [SERVICE_PROVIDER_LIFECYCLE, SERVICE_PROVIDER_STATUSES],
     ] as const
     for (const [table, statuses] of tables) {
@@ -57,16 +52,5 @@ describe("the lifecycles the issue names (#726)", () => {
     assert.deepEqual(movesFrom(WAREHOUSE_LIFECYCLE, "draft"), ["active", "restricted", "closed"])
     assert.deepEqual(movesFrom(DEPOT_LIFECYCLE, "draft"), ["active", "seasonal", "closed"])
     assert.deepEqual(movesFrom(DEPOT_LIFECYCLE, "closed"), ["active", "seasonal"])
-  })
-
-  test("an inactive customer is reactivated", () => {
-    assert.deepEqual(movesFrom(CUSTOMER_LIFECYCLE, "inactive"), ["active"])
-  })
-
-  test("a cancelled agreement is final and takes no change", () => {
-    assert.deepEqual(movesFrom(AGREEMENT_LIFECYCLE, "cancelled"), [])
-    assert.equal(agreementTakesChanges("cancelled"), false)
-    assert.equal(agreementTakesChanges("draft"), true)
-    assert.equal(agreementTakesChanges("active"), true)
   })
 })

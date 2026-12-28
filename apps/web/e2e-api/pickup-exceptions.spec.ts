@@ -4,24 +4,16 @@ import { dispatchedRouteFor } from "./dispatched-route"
 import { seededDriverDoor } from "./driver-door"
 import { uniqueName } from "./env"
 import { expect, test } from "./fixtures"
-import { answerOf, pick, toasts } from "./routes-support"
-import { listAll } from "./tester"
+import { answerOf, pick } from "./routes-support"
 
 // Pickup Exceptions on the Pilot (#293 M5). A route generated on a seeded
 // scheme and dispatched (dispatched-route.ts) is run by the seeded driver:
 // a stop at a property failed for contamination, the day ended. The office
-// adds a charge rule in Settings › Commercial › Exception charges — a
-// failure for contamination coded with a code of this run's, none free, a
-// ladder of two products — tags the stop with the code through Correct
-// outcome, and the property's details list the exception, charged the
-// ladder's first product as the first in the window. The rule is then ended
-// on the stop's service date through its edit, which the judgement survives:
-// the rule was in force that day. Every body is the one the contracts take,
-// read off the browser's own request. The code is this run's, so the rule
-// never overlaps an earlier run's on a long-lived stack; it is retired
-// at the end.
+// tags the stop with a contaminant code of this run's through Correct
+// outcome, and the property's details list the exception under it. Every
+// body is the one the contracts take, read off the browser's own request.
+// The code is retired at the end.
 
-type Product = { id: string; name: string }
 type Code = { id: string; code: string; name: string }
 
 /** One command as the Driver App queues it: an id the device mints, the route, the instant, the device. */
@@ -34,9 +26,7 @@ const commandOf = (kind: string, routeId: string, body: Record<string, unknown>,
   body,
 })
 
-const nextDay = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-
-test("the office charges a coded contamination by a rule in Settings, tags the stop with the code, and the property lists the exception charged the ladder's first product", async ({ api, page, browser }) => {
+test("the office tags a contaminated stop with a contaminant code, and the property lists the exception under it", async ({ api, page, browser }) => {
   test.setTimeout(180_000)
   const { route } = await dispatchedRouteFor(api)
   if (route.planned.vehicleId === null) throw new Error(`${route.label} was dispatched with no vehicle`)
@@ -44,13 +34,6 @@ test("the office charges a coded contamination by a rule in Settings, tags the s
   if (stop === undefined || stop.propertyId === null) throw new Error(`${route.label} has no stop at a property`)
   const propertyId = stop.propertyId
 
-  const products = await listAll<Product>(api, "/products", { projectId: route.projectId })
-  const productNamed = (name: string) => {
-    const found = products.find((product) => product.name === name)
-    if (found === undefined) throw new Error(`the seed holds no product named ${name}`)
-    return found
-  }
-  const [bulky, bagTag] = [productNamed("Bulky waste pickup"), productNamed("Extra bag tag")]
   const slug = `e2e-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const madeCode = await api.post("/contaminant-codes", { data: { code: slug, name: uniqueName("E2E Paint tins") } })
   expect(madeCode.status(), await madeCode.text()).toBe(201)
@@ -71,34 +54,6 @@ test("the office charges a coded contamination by a rule in Settings, tags the s
     } finally {
       await asDriver.dispose()
     }
-
-    const project = (await (await api.get(`/projects/${route.projectId}`)).json()) as { id: string; name: string }
-    const read = answerOf(page, "GET", "/pickup-exception-rules")
-    await page.goto("/settings?pane=pickup-exception-charges")
-    // The pane renders inside Settings, outside the workspace's main landmark.
-    const pane = page.locator("body")
-    await pick(pane, page, "Project", project.name)
-    expect((await read).status()).toBe(200)
-    await pane.getByRole("button", { name: "Add rule" }).click()
-    const add = page.getByRole("dialog", { name: "Add rule" })
-    await pick(add, page, "Outcome", "Failed")
-    await pick(add, page, "Reason", "Contamination")
-    await pick(add, page, "Contaminant code", code.name)
-    await add.getByLabel("Free in the window").fill("0")
-    await add.getByLabel("Window (days)").fill("30")
-    await pick(add, page, "Step 1", bulky.name)
-    await add.getByRole("button", { name: "Add step" }).click()
-    await pick(add, page, "Step 2", bagTag.name)
-    await add.getByLabel("First day in force").fill(route.serviceDate)
-    const [created] = await Promise.all([answerOf(page, "POST", "/pickup-exception-rules"), add.getByRole("button", { name: "Add rule" }).click()])
-    expect(created.status(), await created.text()).toBe(201)
-    expect(created.request().postDataJSON()).toEqual({ projectId: project.id, outcome: "failed", reason: "contamination", contaminantCodeId: code.id, freeCount: 0, windowDays: 30, ladder: [bulky.id, bagTag.id], validFrom: route.serviceDate })
-    const rule = (await created.json()) as { id: string }
-    const matches = `Failed for contamination, coded ${code.name}`
-    await expect(toasts(page)).toContainText(`${matches}: 1st ${bulky.name} · then ${bagTag.name} each time.`)
-    const row = pane.getByRole("row", { name: matches })
-    await expect(row).toContainText("None free · counted over 30 days")
-    await expect(row).toContainText(`From ${route.serviceDate}`)
 
     await page.goto(`/route-studio?module=pickups&record=pickup-${stop.id}`)
     const stopDetails = page.getByRole("dialog").filter({ has: page.getByTestId("pickup-commands") })
@@ -121,21 +76,7 @@ test("the office charges a coded contamination by a rule in Settings, tags the s
     expect((await history).status()).toBe(200)
     const exception = sheet.getByTestId("pickup-exceptions").getByRole("listitem").filter({ hasText: code.name })
     await expect(exception).toContainText(`${route.serviceDate} Failed: contamination, coded ${code.name}`, { timeout: 30_000 })
-    await expect(exception).toContainText(`${bulky.name} 1st in the window`)
     await expect(exception.getByRole("link", { name: "Open stop" })).toHaveAttribute("href", new RegExp(`record=pickup-${stop.id}`))
-
-    // The rule ends on the stop's service date through its edit; the stop was judged under it that day, so its charge stands.
-    await page.goto("/settings?pane=pickup-exception-charges")
-    await pick(pane, page, "Project", project.name)
-    await pane.getByRole("button", { name: `Edit ${matches}` }).click()
-    const edit = page.getByRole("dialog", { name: "Edit rule" })
-    await edit.getByLabel("Last day in force").fill(route.serviceDate)
-    const [ended] = await Promise.all([answerOf(page, "PATCH", `/pickup-exception-rules/${rule.id}`), edit.getByRole("button", { name: "Save rule" }).click()])
-    expect(ended.status(), await ended.text()).toBe(200)
-    expect(ended.request().postDataJSON()).toEqual({ validTo: nextDay(route.serviceDate) })
-    await expect(pane.getByRole("row", { name: matches })).toContainText(`${route.serviceDate} to ${route.serviceDate}`)
-    const judged = (await (await api.get(`/properties/${propertyId}/pickup-exceptions`)).json()) as { items: { pickupId: string; judgement: { productId: string | null } | null }[] }
-    expect(judged.items.find((item) => item.pickupId === stop.id)?.judgement?.productId).toBe(bulky.id)
   } finally {
     // Retired, so the next run's pickers never offer it; the stop keeps its tag.
     expect((await api.patch(`/contaminant-codes/${code.id}`, { data: { status: "inactive" } })).status()).toBe(200)

@@ -56,7 +56,6 @@ import {
 } from "@/lib/data/business-form-records"
 import { migrateLegacyId, migrateLegacyModuleId } from "@/lib/data/legacy-ids"
 import { getBusinessFormSchema, withFormRules } from "@/lib/data/business-form-schemas"
-import { CUSTOMERS_MODULE, customerFormSchemaOnApi } from "@/lib/data/customer-form"
 import { formSchemaOnApi } from "@/lib/data/forms-on-api"
 import { MASTER_DATA_MODULE, masterDataKindForField, masterDataKindOf } from "@/lib/data/master-data"
 import { quickSchemeFormOnApi } from "@/lib/data/business-form-schemas-operations"
@@ -134,22 +133,6 @@ import { workspaceHref } from "@/lib/data/workspace-href"
 import { accountsLinkedElsewhere } from "@/lib/records/user-accounts"
 import { moduleAt, moduleKeyOf } from "@/lib/modules/keys"
 import { moduleSpecOfKey, moduleSpecOf, type ModuleDetails, type ProviderForm } from "@/lib/modules/manifest"
-import {
-  agreementFills,
-  agreementFormSchemaOnApi,
-  agreementPriceListOptions,
-  AGREEMENTS_MODULE,
-  isAgreementRecord,
-  isSubscriptionRecord,
-  SUBSCRIPTION_RECORD_KIND,
-  subscriptionEditSchema,
-  subscriptionFormSchemaFor,
-  subscriptionInitialValues,
-  subscriptionProductOptions,
-  projectCurrencyOf,
-  subscriptionProjectOf,
-  takesAgreementChanges,
-} from "@/lib/data/agreements"
 import { STATION_PROJECTS_KEY, stationServes, statusOffered } from "@/lib/data/place-pickers"
 import { awaitedRowsSentence, listCountLabel } from "@/lib/table-copy"
 import { cn, slugify } from "@/lib/utils"
@@ -267,11 +250,10 @@ import { MAP_PLANNING_LOAD_FIRST, listLoadFirst } from "@/lib/api/records/page-m
 import type { ServerModule } from "@/lib/api/records/adapter"
 import { adapterFor, lifecycleTransitions, spellsStatus, type WriteOutcome } from "@/lib/api/records/server-records"
 import { useActiveRoutes } from "@/components/platform/active-routes-store"
-import { PRICE_ROWS_MODULE, PRODUCTS_MODULE } from "@/lib/data/commercial"
 import { SERVICE_AREAS_MODULE } from "@/lib/data/service-areas"
-import { isInactiveProvider, providerTakesNewWork, serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-money"
+import { isInactiveProvider, providerTakesNewWork, serviceAreaKindForField, serviceAreaKindOf } from "@/lib/data/provider-records"
 import { DEACTIVATE_PROVIDER, REACTIVATE_PROVIDER, serviceProviderAdapter } from "@/lib/api/records/organisation"
-import { pilotProviderCreate, pilotServiceAreaCreate } from "@/lib/data/provider-money-forms"
+import { pilotProviderCreate, pilotServiceAreaCreate } from "@/lib/data/service-area-forms"
 import { teamInviteForm, teamRoleOptions } from "@/lib/data/provider-workspace"
 import { settingsHref } from "@/lib/modules/settings-panes"
 import { exportShownRows, teamMemberRole } from "@/lib/data/workspace-export"
@@ -303,7 +285,6 @@ type BusinessWorkspaceProps = {
   workspaceId: WorkspaceId
   initialModuleId?: string
   allowedModuleIds?: readonly string[]
-  allowedRecordIds?: readonly string[]
   workspaceLabel?: string
   fixedProjectScope?: ProjectScope
   fixedScopeLabel?: string
@@ -338,7 +319,6 @@ const PROVIDER_TEAM = moduleAt("service-providers.service-provider-workspace")
 const PROVIDER_IDENTITY_SECTION = "company"
 /** The company's accounts, a provider's users among them, as the office reads them (Settings › Users & roles). */
 const ACCESS = moduleAt("configure.access")
-const PROVIDER_PRICES = moduleAt("commercial.service-provider-prices")
 
 // What a page draws only once a person asks for it, or on one module alone:
 // each a chunk of its own (`lazyComponent`), so no page waits for another's.
@@ -907,7 +887,6 @@ export function BusinessWorkspace({
   workspaceId,
   initialModuleId,
   allowedModuleIds,
-  allowedRecordIds,
   workspaceLabel,
   fixedProjectScope,
   fixedScopeLabel,
@@ -969,8 +948,6 @@ export function BusinessWorkspace({
       modules: viewableModules.length > 0 ? viewableModules : modules,
     }
   }, [allowedModuleIds, grants, sourceWorkspace])
-  // The records a restricted shell shows, of all its module holds (the citizen portal's one property).
-  const recordAllowed = useCallback((record: BusinessRecord) => allowedRecordIds === undefined || allowedRecordIds.includes(record.id), [allowedRecordIds])
   const hasRoleViewableModules = workspace.modules.some((module) =>
     mayOn(grants, moduleKeyOf(workspace.id, module.id), "view"),
   )
@@ -1098,20 +1075,7 @@ export function BusinessWorkspace({
   const activeModuleSwitched = activeModuleOnApi !== null
   // A provider's own fleet forms pick the project, the type and the fractions by name from the API's options (`providerForm.named`).
   const fleetOptions = useFleetOptions(Boolean(serviceProviderScopeId) && activeModuleSwitched && activeModule.providerForm?.named !== undefined)
-  // Agreements and subscriptions (slice 9a of #81): the module holds two
-  // kinds, its form is the registry's trimmed to what the wire takes, and a
-  // standard view offers no row Edit, so the sheet's actions carry the edit
-  // and the subscription's own create.
-  const isAgreementsView =
-    workspace.id === AGREEMENTS_MODULE.workspaceId &&
-    activeModule.id === AGREEMENTS_MODULE.moduleId
-  // What an agreement's price list and a subscription's product are picked
-  // from there (#291): the server's rows alone — a fixture row offered on the
-  // Pilot is a row the API does not hold — and whether the role reads them.
-  const agreementPriceRows = useModuleRecords(PRICE_ROWS_MODULE.workspaceId, PRICE_ROWS_MODULE.moduleId)
-  const agreementProducts = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
   const schemeMasterData = useModuleRecords(MASTER_DATA_MODULE.workspaceId, MASTER_DATA_MODULE.moduleId)
-  const productsViewed = !agreementProducts.notGranted
   const hasGrant = (action: Action) => mayOn(grants, moduleKeyOf(workspace.id, activeModule.id), action)
   // A grant on another module — Map Planning creates Service Areas, so it
   // follows the Service Areas module's create grant, not Plan's.
@@ -1153,20 +1117,17 @@ export function BusinessWorkspace({
   )
   const activeModuleFormSchema = useMemo(() => {
     const registered = getBusinessFormSchema(workspace.id, activeModule.id)
-    // The customer form as the API takes it: its kind, name and details alone (lib/data/customer-form.ts).
-    const customersOnApi = activeModuleSwitched && workspace.id === CUSTOMERS_MODULE.workspaceId && activeModule.id === CUSTOMERS_MODULE.moduleId
     // The fleet, provider, warehouse and depot forms as the API takes them: only what their adapters send (lib/data/forms-on-api.ts, #725).
     const trimmed = activeModuleSwitched && registered ? formSchemaOnApi(registered) : registered
     // The scheme quick form on the API offers the company's master data, not the demo's lists (quickSchemeFormOnApi).
     const onApi = activeModuleSwitched && trimmed && activeModule.writes === "scheme" ? quickSchemeFormOnApi(trimmed, schemeMasterData.records) : trimmed
     return serviceProviderScopedFormSchema(
-      // The agreement form as the API takes it: the fields the wire has no home for gone (lib/data/agreements.ts).
-      isAgreementsView && registered ? agreementFormSchemaOnApi(registered) : customersOnApi && registered ? customerFormSchemaOnApi(registered) : onApi,
+      onApi,
       activeModule.providerForm,
       serviceProviderScopeId,
       fleetOptions,
     )
-  }, [activeModule.id, activeModule.providerForm, activeModule.writes, activeModuleSwitched, fleetOptions, isAgreementsView, schemeMasterData.records, serviceProviderScopeId, workspace.id])
+  }, [activeModule.id, activeModule.providerForm, activeModule.writes, activeModuleSwitched, fleetOptions, schemeMasterData.records, serviceProviderScopeId, workspace.id])
   const relatedCreateModule = relatedCreateTarget ? resolveFormModule(relatedCreateTarget) : null
   const schemaOverride = relatedCreateTarget?.schemaOverride
   const formSchema = useMemo(
@@ -1192,7 +1153,7 @@ export function BusinessWorkspace({
   // the API has not read holds its submit and says why, and lets it go once
   // the module is read, rather than refusing a filled form (#650).
   const formGate =
-    formSchema?.execution !== undefined && formSchema.execution.kind !== "preview" && formWriteTarget
+    formSchema?.execution !== undefined && formWriteTarget
       ? writeGate({
           target: formTargetOnApi,
           label: formWriteTarget.module.label,
@@ -1205,7 +1166,7 @@ export function BusinessWorkspace({
   const isSchemeCreateFlow =
     activeModuleFormSchema !== undefined && activeModule.writes === "scheme"
   const activeRecords = useMemo(() => {
-    let records = getRecords(workspace.id, activeModule.id).filter(recordAllowed)
+    let records = getRecords(workspace.id, activeModule.id)
     // Scheme status is always the derived lifecycle status (issue #25) —
     // no surface renders the raw stored string, so every downstream reader
     // (table, filters, grouping, detail, row actions) sees one truth. The
@@ -1233,7 +1194,7 @@ export function BusinessWorkspace({
     return serviceProviderScopeId && !fencedByApi(workspace.id, activeModule.id)
       ? records.filter((record) => record.serviceProviderId === serviceProviderScopeId)
       : records
-  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, workspace.id])
+  }, [activeModule, serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, workspace.id])
   // A command or an edit replaces its row in the store: details with a row
   // surface read the live row, and so do details on any other module the API
   // backs, as the list shows it, so what the API answered shows at once rather
@@ -1299,7 +1260,6 @@ export function BusinessWorkspace({
   const relatedServiceProviderVehicles = useMemo(() => providerRowsOf(VEHICLES), [providerRowsOf])
   const relatedServiceProviderDrivers = useMemo(() => providerRowsOf(DRIVERS), [providerRowsOf])
   const relatedServiceAreas = useMemo(() => providerRowsOf(SERVICE_AREAS_MODULE), [providerRowsOf])
-  const relatedServiceProviderPrices = useMemo(() => providerRowsOf(PROVIDER_PRICES), [providerRowsOf])
   // Record scoping compares against the selected project record's id, so a
   // project the fixture union never knew shows exactly its own records and
   // leaks into no other scope (issue #44).
@@ -1553,7 +1513,7 @@ export function BusinessWorkspace({
     [filteredRecords, timelineDay, timelineFacts],
   )
   const effectiveShowPrimaryAction = showPrimaryAction && hasGrant("create") && !keptOnApi
-  // A surface's own dialog stands with its actions' grants — the create grant unless it names others — whatever the fixture form (#186: Settlements').
+  // A surface's own dialog stands with its actions' grants — the create grant unless it names others — whatever the fixture form.
   const primary = primaryOf(
     commandSurface,
     showPrimaryAction && !keptOnApi && primaryGranted(commandSurface, { workspaceId: workspace.id, moduleId: activeModule.id }, grants),
@@ -1578,8 +1538,8 @@ export function BusinessWorkspace({
     hasGrant("edit") &&
     (RowSurface === undefined || commandSurface?.genericEdit === true)
   // A record's details offer Edit by `detailsEditOffered`: besides the rows
-  // above, a row a surface keeps it for (M7 of #293: an Application while
-  // undecided) on any list, where the row the rule reads is known.
+  // above, a row a surface keeps it for on any list, where the row the rule reads is
+  // known.
   // The API has no delete (Issue #81): a switched module's record is
   // deactivated or moved to another status, never soft-deleted, so the
   // action is not offered there — and the store refuses one that arrives
@@ -1618,42 +1578,6 @@ export function BusinessWorkspace({
         : undefined,
     [canRunRecordActions, isSchemesView, recordsAt, upsertRecord],
   )
-  // The agreements module's sheet actions on the API (slice 9a of #81): the
-  // edit a standard view offers no row action for — an agreement's period
-  // and notes, a subscription's quantity and period — and Add subscription
-  // on an agreement, which opens the subscription form under it for the
-  // agreement's own period. Nothing in fixture mode, which never had either.
-  const canEditAgreements = isAgreementsView && hasGrant("edit")
-  const canAddSubscriptions = isAgreementsView && hasGrant("create")
-  const agreementExtraActions = useCallback(
-    (record: BusinessRecord): RecordExtraAction[] | undefined => {
-      const actions: RecordExtraAction[] = []
-      // A cancelled agreement takes no change (#726): no edit and no subscription under it.
-      if (!takesAgreementChanges(record)) return undefined
-      if (canEditAgreements) {
-        actions.push({
-          label: isSubscriptionRecord(record) ? "Edit subscription" : "Edit agreement",
-          icon: <PencilSimple className="h-4 w-4" />,
-          onSelect: (target: BusinessRecord) => setEditingRecord(target),
-        })
-      }
-      if (canAddSubscriptions && isAgreementRecord(record)) {
-        actions.push({
-          label: "Add subscription",
-          icon: <Plus className="h-4 w-4" />,
-          onSelect: (target: BusinessRecord) =>
-            setRelatedCreateTarget({
-              workspaceId: AGREEMENTS_MODULE.workspaceId,
-              moduleId: AGREEMENTS_MODULE.moduleId,
-              initialValues: subscriptionInitialValues(target),
-              schemaOverride: subscriptionFormSchemaFor(productsViewed),
-            }),
-        })
-      }
-      return actions.length === 0 ? undefined : actions
-    },
-    [canAddSubscriptions, canEditAgreements, productsViewed],
-  )
   // A provider is deactivated and reactivated by the API's two commands
   // (#739), from its page and its list's rows, with the edit grant and from
   // the office alone: a provider's own account is refused them. A refusal —
@@ -1678,8 +1602,8 @@ export function BusinessWorkspace({
     [canMoveProviders, moveProvider],
   )
   const recordExtraActions = useCallback(
-    (record: BusinessRecord): RecordExtraAction[] | undefined => schemeExtraActions(record) ?? agreementExtraActions(record) ?? providerExtraActions(record),
-    [agreementExtraActions, providerExtraActions, schemeExtraActions],
+    (record: BusinessRecord): RecordExtraAction[] | undefined => schemeExtraActions(record) ?? providerExtraActions(record),
+    [providerExtraActions, schemeExtraActions],
   )
   const factColumnOptions = useMemo(
     () => collectFactColumnOptions(activeModule, visibleScopedRecords),
@@ -1881,7 +1805,7 @@ export function BusinessWorkspace({
       const heldId = recordIdAt(workspace.id, module.id, recordId)
       let record =
         getRecords(workspace.id, module.id).find(
-          (candidate) => candidate.id === heldId && recordAllowed(candidate),
+          (candidate) => candidate.id === heldId,
         ) ?? null
       // Deep-linked schemes show the derived lifecycle status (issue #25)
       // and derived row context (issue #30) too.
@@ -1904,7 +1828,7 @@ export function BusinessWorkspace({
       }
       return record
     },
-    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordAllowed, recordIdAt, workspace],
+    [serviceProviderScopeId, fencedByApi, getRecords, moduleRecords, projectLabels, recordIdAt, workspace],
   )
 
   const addressIdOfRecord = useCallback(
@@ -2091,14 +2015,6 @@ export function BusinessWorkspace({
     }
   }
 
-  /** The agreement form (slice 9a of #81): the API holds the number's rule, so the workspace's uniqueness check stands aside. */
-  const agreementsOnApi = formSchema?.key === `${AGREEMENTS_MODULE.workspaceId}.${AGREEMENTS_MODULE.moduleId}`
-  // The agreement form's project brings its currency, and a project or a currency changed lets a named price list go (#747, lib/data/agreements.ts).
-  const formFills = useMemo(
-    () => (isAgreementsView ? (fieldId: string, values: BusinessFormValues) => agreementFills(fieldId, values, projectRecords) : undefined),
-    [isAgreementsView, projectRecords],
-  )
-
   const getFormRelationOptions = useCallback(
     (
       field: BusinessFormField,
@@ -2121,28 +2037,15 @@ export function BusinessWorkspace({
       const permittedIds = field.relation.allowedRecordIds
         ? new Set(field.relation.allowedRecordIds)
         : null
-      // A subscription names its agreement's project, which its form holds no field for (#748).
       const selectedProjectId =
         typeof values.projectId === "string" && values.projectId !== ""
           ? values.projectId
-          : isAgreementsView && formSchema?.recordKind === SUBSCRIPTION_RECORD_KIND
-            ? subscriptionProjectOf(values, getRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)) ?? ""
-            : ""
+          : ""
       const relationRecords = getRecords(
         resolved.workspaceId,
         resolved.module.id)
       const drivers = formSchema?.recordKind === DRIVER_RECORD_KIND && field.id === "linkedUserId" ? resolveFormModule(DRIVERS) : undefined
       const linkedElsewhere = drivers ? accountsLinkedElsewhere(getRecords(drivers.workspaceId, drivers.module.id), editingRecord?.id) : new Set<string>()
-      // On the API an agreement's price list is one of its project's lists in
-      // its currency, the project's default list first, and a subscription's
-      // product one of its agreement's project's (#291, lib/data/agreements.ts).
-      if (isAgreementsView && field.id === "priceListId") {
-        return agreementPriceListOptions(agreementPriceRows.records, values)
-      }
-      if (isAgreementsView && formSchema?.recordKind === SUBSCRIPTION_RECORD_KIND && field.id === "productId") {
-        return subscriptionProductOptions(agreementProducts.records, values, getRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId))
-      }
-
       const permittedRecords = relationRecords
         .filter((record) => {
           if (
@@ -2152,16 +2055,6 @@ export function BusinessWorkspace({
             const assignedServiceProviderId =
               typeof values.serviceProviderId === "string" ? values.serviceProviderId : ""
             return record.serviceProviderId !== assignedServiceProviderId
-          }
-          // A service provider price belongs inside one of the service provider's own
-          // awarded areas; until a service provider is picked, every area shows.
-          if (
-            formSchema?.recordKind === "Service provider price" &&
-            field.id === "serviceAreaId"
-          ) {
-            const selectedServiceProviderId =
-              typeof values.serviceProviderId === "string" ? values.serviceProviderId : ""
-            return !selectedServiceProviderId || record.serviceProviderId === selectedServiceProviderId
           }
           return true
         })
@@ -2205,21 +2098,9 @@ export function BusinessWorkspace({
             const kind = masterDataKindOf(record)
             if (kind !== null && kind !== masterDataKindForField(field.id)) return false
           }
-          // A picker at the agreements module offers the agreements alone
-          // (slice 9a of #81): on the API the module holds the subscriptions
-          // too, and a field that names an agreement names no subscription.
-          // A `subscriptionId` (M7 of #293: an Application's) names a
-          // subscription, and offers the subscriptions alone.
-          if (
-            resolved.workspaceId === AGREEMENTS_MODULE.workspaceId &&
-            resolved.module.id === AGREEMENTS_MODULE.moduleId &&
-            !(field.id === "subscriptionId" ? isSubscriptionRecord(record) : isAgreementRecord(record))
-          ) {
-            return false
-          }
           // A picker at the service areas module offers the kind its field
           // names (slice 11 of #81): the module holds the awards and their
-          // assignments, and a price names an assignment, never an award.
+          // assignments, and a field names an award.
           if (
             resolved.workspaceId === SERVICE_AREAS_MODULE.workspaceId &&
             resolved.module.id === SERVICE_AREAS_MODULE.moduleId
@@ -2242,7 +2123,7 @@ export function BusinessWorkspace({
               return false
             }
           }
-          // The module's own rule for which of its rows a field of this id is offered (a contact field's persons, a trailer field's trailers).
+          // The module's own rule for which of its rows a field of this id is offered (a trailer field's trailers).
           if (resolved.module.picked?.offers?.(field.id, record) === false) return false
           // A route's or a scheme's unloading station serves its project (#759): the projects it names, or every one where it names none.
           if (field.id === "unloadingStationId" && !stationServes(record, selectedProjectId || (pinnedProjectId(projectScope) ?? undefined))) return false
@@ -2288,23 +2169,20 @@ export function BusinessWorkspace({
       }
       return options
     },
-    [schemeMasterData.records, editingRecord?.submittedValues, isAgreementsView, agreementPriceRows.records, agreementProducts.records, editingRecord?.id, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
+    [schemeMasterData.records, editingRecord?.submittedValues, editingRecord?.id, serviceProviderScopeId, fencedByApi, formModule?.writes, formSchema?.recordKind, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   const formInitialValues = useMemo<BusinessFormValues>(() => {
     // The project pinned, or the one the switcher chose (insight-4): preselected, and the form's picker still offers every project the pin allows.
     const pinnedProject = pinnedProjectId(listProjectScope)
-    // A new agreement in a pinned project is billed in that project's currency until the person says otherwise (#747); a record's own wins on its edit.
-    const pinnedCurrency = isAgreementsView && pinnedProject !== null ? projectCurrencyOf(projectRecords, pinnedProject) : undefined
     return {
       ...(pinnedProject === null ? {} : { projectId: pinnedProject }),
-      ...(pinnedCurrency === undefined ? {} : { currency: pinnedCurrency }),
       ...(serviceProviderScopeId
         ? { serviceProviderId: serviceProviderScopeId, invitedBy: actorName }
         : {}),
       ...(relatedCreateTarget?.initialValues ?? {}),
     }
-  }, [actorName, serviceProviderScopeId, listProjectScope, relatedCreateTarget, isAgreementsView, projectRecords])
+  }, [actorName, serviceProviderScopeId, listProjectScope, relatedCreateTarget, projectRecords])
 
   const editInitialValues = useMemo<BusinessFormValues>(() => {
     if (!editingRecord || !activeModuleFormSchema) return formInitialValues
@@ -2431,10 +2309,9 @@ export function BusinessWorkspace({
         } else if (field.required) {
           // Only a required date needs a same-page fallback so the form
           // isn't born invalid. An optional date with no matching fact (e.g.
-          // a price row's Effective to / Scheduled revert on) must stay
+          // a period's last day) must stay
           // empty — defaulting it to today would silently write a real
-          // value the record never had (ending the row's effective period,
-          // or reverting a schedule before it starts).
+          // value the record never had, ending the period.
           values[field.id] = localDateInputValue()
         }
         continue
@@ -2454,7 +2331,7 @@ export function BusinessWorkspace({
       }
 
       // Some records link a relation only through relationRefs and never
-      // duplicate it as a display fact (e.g. a price row's Product) — prefer
+      // duplicate it as a display fact (e.g. a scheme's planned vehicle) — prefer
       // that authoritative link over fuzzy label-matching when it names this
       // exact field. Multiselect fields can carry several refs per fieldId,
       // so they keep using the fact-based candidate matching below.
@@ -2502,9 +2379,6 @@ export function BusinessWorkspace({
 
   const editFormSchema = useMemo<BusinessFormSchema | undefined>(() => {
     if (!editingRecord || !activeModuleFormSchema?.execution) return undefined
-    // A subscription is the agreements module's second kind (slice 9a of
-    // #81): its own form, not the agreement's, edits it.
-    if (isAgreementsView && isSubscriptionRecord(editingRecord)) return subscriptionEditSchema
     const entity = activeModule.entityLabel
     // A multi-group scheme's groups own its assignment and stop selection
     // (D36): the schema dialog edits scheme-level fields only — the groups
@@ -2537,17 +2411,13 @@ export function BusinessWorkspace({
         completionMessage: `The ${entity.toLowerCase()} was updated and its audit history extended.`,
       },
     }
-  }, [activeModule.entityLabel, activeModule.id, activeModule.writes, activeModuleFormSchema, activeModuleSwitched, editingRecord, isAgreementsView, workspace.id])
+  }, [activeModule.entityLabel, activeModule.id, activeModule.writes, activeModuleFormSchema, activeModuleSwitched, editingRecord, workspace.id])
 
   const validateFormValues = useCallback(
     (values: BusinessFormValues) => {
       if (!formSchema) return {}
-      // An agreement's number is not unique on the API: one agreement of a
-      // number is valid at a time, and the next may follow it (ADR-0005),
-      // which the API refuses in its own sentence when the periods overlap.
       const errors: Record<string, string> = duplicateFieldErrors(formSchema, values, formTargetRecords, {
         except: [editingRecord?.id, formSaving ? formWrittenId : null],
-        skip: (fieldId) => agreementsOnApi && fieldId === formSchema.nameField,
         // On the API the server judges uniqueness; the form refuses only what it certainly would.
         onApi: formTargetOnApi !== null,
       })
@@ -2580,7 +2450,7 @@ export function BusinessWorkspace({
 
       return errors
     },
-    [agreementsOnApi, editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetOnApi, formTargetRecords, formWrittenId, getRecords, projectScope, schemeLicenceDayOf],
+    [editingRecord?.id, formModule?.writes, formSchema, formSaving, formTargetOnApi, formTargetRecords, formWrittenId, getRecords, projectScope, schemeLicenceDayOf],
   )
 
   // What the open form says under a field without refusing it (the feature round's warnings): a name another record of the kind already carries, with a link to it (`duplicateNameNotice`), and the scheme quick form's planned vehicle in maintenance or unavailable (`vehicleWarnings`).
@@ -2646,19 +2516,6 @@ export function BusinessWorkspace({
     // eslint-disable-next-line react-hooks/purity -- submit handler, not render; the rule cannot tell through the dialogs' onSubmit prop
     const now = Date.now()
     if (!formSchema?.execution) return
-
-    if (formSchema.execution.kind === "preview") {
-      setIsCreateOpen(false)
-      setRelatedCreateTarget(null)
-      toast.success(formSchema.recordKind, {
-        description: formSchema.execution.completionMessage,
-      })
-      // A preview whose module says so opens the surface it is shown on (the citizen portal's).
-      if (formModule?.previewOpens === "deepLink" && formModule.deepLink !== undefined) {
-        router.push(formModule.deepLink)
-      }
-      return
-    }
 
     const resolvedTarget = formWriteTarget
     if (!resolvedTarget) {
@@ -3014,8 +2871,7 @@ export function BusinessWorkspace({
         setSelectedRecord((current) => (current?.id === updatedRecord.id ? savedRecord : current))
         // The dialog this edit was made in, and no other the person has opened since.
         if (stillOpen) setEditingRecord(null)
-        // The edit form's own kind: a subscription edited in the agreements module is a subscription (#728);
-        // of a form serving several kinds, the one the saved row is (a depot, not "Depot or Unloading Station").
+        // The edit form's own kind (#728); of a form serving several kinds, the one the saved row is (a depot, not "Depot or Unloading Station").
         toast.success(`${editedKindOf((editFormSchema ?? formSchema).recordKind, savedRecord)} updated`, {
           description: `${savedRecord.name} was updated and its audit history extended.`,
         })
@@ -3044,13 +2900,7 @@ export function BusinessWorkspace({
         "Audit history created",
       ],
       source:
-        formSchema.execution.kind === "send-message"
-          ? "Customer communication workflow"
-          : formSchema.execution.kind === "append-event"
-            ? "Controlled operational action"
-            : formSchema.execution.kind === "start-workflow"
-              ? "Governed workflow"
-              : "Office workspace",
+        formSchema.execution.kind === "append-event" ? "Controlled operational action" : "Office workspace",
       freshness: "Now",
       allowedTransitions: resolvedTarget.module.lifecycle.slice(1, 3),
       projectIds,
@@ -3364,14 +3214,14 @@ export function BusinessWorkspace({
     createSchemeFromDraft(data, { method: "Guided Setup" })
 
   const requestServiceProviderRelatedCreate = (
-    target: "user" | "vehicle" | "driver" | "service-area" | "service-provider-price",
+    target: "user" | "vehicle" | "driver" | "service-area",
   ) => {
     if (!selectedRecord) return
     const serviceProviderId = selectedRecord.id
 
-    // An award and a price are the API's forms (slice 11 of #81): an award to this provider, a price under one of its assignments.
-    if (target === "service-area" || target === "service-provider-price") {
-      setRelatedCreateTarget(pilotProviderCreate(target, serviceProviderId, localDateInputValue(), getRecords(SERVICE_AREAS_MODULE.workspaceId, SERVICE_AREAS_MODULE.moduleId)))
+    // An award to this provider is the API's form (slice 11 of #81).
+    if (target === "service-area") {
+      setRelatedCreateTarget(pilotProviderCreate(serviceProviderId, localDateInputValue()))
       return
     }
 
@@ -3541,7 +3391,6 @@ export function BusinessWorkspace({
           vehicles={relatedServiceProviderVehicles}
           drivers={relatedServiceProviderDrivers}
           serviceAreas={relatedServiceAreas}
-          serviceProviderPrices={relatedServiceProviderPrices}
           usersAt={providerUsersAt}
           onBack={closeRecord}
           onCreate={requestServiceProviderRelatedCreate}
@@ -4361,7 +4210,6 @@ export function BusinessWorkspace({
           initialValueOverrides={formInitialValues}
           validateValues={validateFormValues}
           fieldNotices={formFieldNotices}
-          fills={formFills}
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
@@ -4405,7 +4253,6 @@ export function BusinessWorkspace({
           initialValueOverrides={editInitialValues}
           validateValues={validateFormValues}
           fieldNotices={formFieldNotices}
-          fills={formFills}
           reviewSummary={getFormReviewSummary}
           submitting={formSaving}
           heldBecause={formHeldBecause}
@@ -4594,7 +4441,7 @@ function RecordDetailsDialog({
               </Button>
               <div className="flex flex-wrap justify-end gap-2">
                 {showActions &&
-                  panelMoves(transitions, isSubscriptionRecord(record) ? SUBSCRIPTION_RECORD_KIND : module.entityLabel).map((move) => (
+                  panelMoves(transitions, module.entityLabel).map((move) => (
                     <Button
                       key={move.status}
                       variant="outline"

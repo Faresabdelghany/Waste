@@ -71,7 +71,7 @@ describe("links into Improve", () => {
   })
 
   test("a related item naming imports links to the Imports page on the Pilot; exports no longer link there", () => {
-    assert.equal(resolveBusinessRelation("Customer imports", { onApi: true })?.href, "/improve/imports")
+    assert.equal(resolveBusinessRelation("File imports", { onApi: true })?.href, "/improve/imports")
     assert.notEqual(resolveBusinessRelation("Scheduled exports")?.moduleId, "imports")
   })
 })

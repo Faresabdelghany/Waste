@@ -88,8 +88,8 @@ export function moduleOffersRowActions(module: Viewed): boolean {
  * Whether a record's details offer the generic Edit. A rich module's rows
  * keep it while no row surface changes them instead (#179); a row surface
  * that keeps it for the row (`genericEdit`, judged by `keptBySurface`) keeps
- * it whatever the list's layout, so a customer, a warehouse or an undecided
- * Application on the standard list is edited from its details too. Never
+ * it whatever the list's layout, so a warehouse on the standard list is
+ * edited from its details too. Never
  * without the form's execution or the edit grant.
  */
 export function detailsEditOffered(

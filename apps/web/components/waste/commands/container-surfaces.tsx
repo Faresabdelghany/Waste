@@ -2,8 +2,7 @@
 // Containers on the Pilot (Issue #181, slice 5b of #81): the command
 // surfaces of `resources.containers`. Add container registers the identity
 // the wire carries; a container's details offer its edit, the ledger's five
-// commands, the door into service and the move to another subscription where
-// it stands (#771), and its own ledger read from the API.
+// commands and the door into service, and its own ledger read from the API.
 // Every command is offered whatever the container's state, and the API's 409
 // says why one does not apply (the rules on #81). The forms are
 // lib/data/containers.ts's, their values the adapter's input. Nothing is
@@ -15,7 +14,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Parts } from "@/components/ui/parts"
 import { BusinessRecordFormDialog } from "@/components/platform/business-record-form-dialog"
-import { useBusinessRecordStore, useModuleRecords } from "@/components/platform/business-record-store"
+import { useBusinessRecordStore } from "@/components/platform/business-record-store"
 import type { PrimarySurfaceProps, RowSurfaceProps } from "@/components/platform/surface-props"
 import { CreateSurface } from "@/components/waste/commands/create-surface"
 import { useCommandRunner, useModuleReady, useRelationPickers, useRowHistory, useServerNames } from "@/components/platform/use-command-support"
@@ -23,9 +22,6 @@ import { PanelCommands, PanelRows } from "@/components/platform/record-panel"
 import { shownOn } from "@/lib/format/clock"
 import { containerMovements } from "@/lib/api/records/containers"
 import { CONTAINERS_MODULE } from "@/lib/data/containers"
-import { AGREEMENTS_MODULE } from "@/lib/data/agreements"
-import { PRODUCTS_MODULE } from "@/lib/data/commercial"
-import { containerSource, moveTargetOptions } from "@/lib/data/subscription-moves"
 import type { BusinessFormField, BusinessFormSchema, BusinessFormValues } from "@/lib/data/business-form-types"
 import type { BusinessRecord } from "@/lib/data/business-modules"
 import { waitingSentence } from "@/lib/api/read-state"
@@ -75,16 +71,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
   const [open, setOpen] = useState<Open | null>(null)
   const projectId = typeof record.submittedValues?.projectId === "string" ? record.submittedValues.projectId : undefined
   const timezone = pickers.timezoneOf(projectId)
-  const agreements = useModuleRecords(AGREEMENTS_MODULE.workspaceId, AGREEMENTS_MODULE.moduleId)
-  const products = useModuleRecords(PRODUCTS_MODULE.workspaceId, PRODUCTS_MODULE.moduleId)
-  const containers = useModuleRecords(workspaceId, moduleId)
-  // A move to another subscription (#771) offers the project's at the place the container serves, in force from the day picked, whose product takes its type and fraction, a full one disabled (#779).
-  const moveSource = containerSource(record, agreements.records)
-  const moveFit = { container: record, products: products.records, containers: containers.records }
-  const options = (field: BusinessFormField, values: BusinessFormValues) =>
-    field.id === "toSubscriptionId" ? moveTargetOptions(agreements.records, moveSource === undefined ? [] : [moveSource], typeof values.from === "string" ? values.from : undefined, moveFit) : pickers.options(field, values, projectId)
-  // Issue into service offers the subscriptions this container's type and their quantity take (#754).
-  const issueOptions = (field: BusinessFormField, values: BusinessFormValues) => pickers.options(field, values, projectId, undefined, record)
+  const options = (field: BusinessFormField, values: BusinessFormValues) => pickers.options(field, values, projectId)
   const offered = (schema: BusinessFormSchema) => moduleReady && !busy && pickers.readyFor(schema)
 
   const openEdit = (row: BusinessRecord) => setOpen({ kind: "edit", schema: containerEditForm(row), values: containerFormValues(row) })
@@ -128,7 +115,7 @@ export function ContainerCommandsSurface({ record }: RowSurfaceProps) {
         <BusinessRecordFormDialog schema={open.schema} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={saveEdit} relationOptions={options} initialValueOverrides={open.values} />
       )}
       {open?.kind === "command" && (
-        <BusinessRecordFormDialog schema={CONTAINER_COMMAND_FORMS[open.name]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(open.name, values)} relationOptions={open.name === "issue" ? issueOptions : options} />
+        <BusinessRecordFormDialog schema={CONTAINER_COMMAND_FORMS[open.name]} open onOpenChange={(isOpen) => !isOpen && setOpen(null)} onSubmit={(values) => run(open.name, values)} relationOptions={options} />
       )}
     </>
   )

@@ -60,8 +60,8 @@ type At = { containerId: string | null; propertyId: string | null }
  * The first way the stop is not about what its ticket is, at the field that
  * names it; undefined where it is. A ticket's container is the stop's — but a
  * delivery's, which brings another — and a ticket's place is the stop's: a
- * delivery's through its subscription, a container's through its placement,
- * an address-only stop's its own.
+ * container's through its placement, a delivery's and an address-only stop's
+ * its own.
  */
 export function stopMismatch(ticket: At, stop: At & { service: PickupService }): { path: string; message: string } | undefined {
   // A clearance stands at its ticket's point, which it takes from the ticket: there is no place of its own to hold.
@@ -69,7 +69,7 @@ export function stopMismatch(ticket: At, stop: At & { service: PickupService }):
   if (ticket.containerId !== null && stop.service !== "deliver" && stop.containerId !== ticket.containerId) return { path: "containerId", message: "Name the container the ticket is about" }
   const samePlace = ticket.propertyId === null || stop.propertyId === ticket.propertyId
   if (samePlace) return undefined
-  if (stop.service === "deliver") return { path: "subscriptionId", message: "Name a subscription at the ticket's place" }
+  if (stop.service === "deliver") return { path: "propertyId", message: "Deliver to the ticket's place" }
   if (stop.containerId !== null) return { path: "containerId", message: "Name a container at the ticket's place" }
   return { path: "propertyId", message: "Collect at the ticket's place" }
 }

@@ -6,8 +6,7 @@
 // waste, and the vehicle and driver it came on — in its project's language,
 // Danish for a Danish project and English for any other, every string
 // WinAnsi, the PDF standard fonts' encoding, spelled through
-// ../document-text, as the invoice's is, so the two documents write a day and
-// a character alike.
+// ../document-text.
 //
 // The note's number is the unload's id: the ledger row is never rewritten,
 // so the note it makes stands as long as the row does, and a weight review's
